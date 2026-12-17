@@ -179,14 +179,15 @@ async function detectOutline(isCurrent=detectionGuard()){
   if(!box){canvas.width=0;canvas.height=0;
     $('status').textContent='No unambiguous red or magenta card outline found. Verify and enter trim dimensions manually.';return false;
   }
-  const pixelsPerPointX=canvas.width/a.width,pixelsPerPointY=canvas.height/a.height;
+  const sampleWidth=canvas.width,sampleHeight=canvas.height;
+  const pixelsPerPointX=sampleWidth/a.width,pixelsPerPointY=sampleHeight/a.height;
   canvas.width=0;canvas.height=0;
   if(!isCurrent())return false;
   const values={
     left:box.x0/pixelsPerPointX/MM,
-    right:(canvas.width-box.x1)/pixelsPerPointX/MM,
+    right:(sampleWidth-box.x1)/pixelsPerPointX/MM,
     top:box.y0/pixelsPerPointY/MM,
-    bottom:(canvas.height-box.y1)/pixelsPerPointY/MM
+    bottom:(sampleHeight-box.y1)/pixelsPerPointY/MM
   };
   if(Object.values(values).some(value=>!Number.isFinite(value)||value<0)){
     $('status').textContent='Unusable cut line geometry. Enter trim measurements manually.';return false;
@@ -340,7 +341,7 @@ $('template').addEventListener('change',async e=>{
   if(templateImageUrl)URL.revokeObjectURL(templateImageUrl);
   template=null;templateBytes=null;templateImage=null;templateImageUrl=null;
   disposeDocument(previousTemplate);
-  let pendingDoc=null,pendingUrl=null,loadingTask=null;
+  let pendingDoc=null,pendingUrl=null,loadingTask=null,adopted=false;
   try{
     if(!file){
       if(previewMode===2)previewMode=0;
@@ -350,14 +351,14 @@ $('template').addEventListener('change',async e=>{
       return;
     }
     let nextBytes=null,nextImage=null;
-    if(file.type==='application/pdf'||/\\.pdf$/i.test(file.name)){
+    if(file.type==='application/pdf'||/\.pdf$/i.test(file.name)){
       nextBytes=await file.arrayBuffer();
       if(token!==templateLoadSeq)return;
       loadingTask=pdfjsLib.getDocument({data:new Uint8Array(nextBytes.slice(0))});
       pendingDoc=await loadingTask.promise;
       if(token!==templateLoadSeq)return;
       if(!pendingDoc.numPages)throw Error('Template PDF has no pages.');
-    }else if(file.type==='image/png'||file.type==='image/jpeg'||/\\.(png|jpe?g)$/i.test(file.name)){
+    }else if(file.type==='image/png'||file.type==='image/jpeg'||/\.(png|jpe?g)$/i.test(file.name)){
       if(file.size>50*1024*1024)throw Error('Template image exceeds 50 MB.');
       pendingUrl=URL.createObjectURL(file);
       const url=pendingUrl;
@@ -374,7 +375,7 @@ $('template').addEventListener('change',async e=>{
     if(token!==templateLoadSeq)return;
     // Commit only fully decoded data for the latest selection. A slow earlier
     // PDF or image cannot replace this template or revoke its object URL.
-    template=pendingDoc;pendingDoc=null;
+    template=pendingDoc;pendingDoc=null;adopted=true;
     templateBytes=nextBytes;templateImage=nextImage;
     templateImageUrl=pendingUrl;pendingUrl=null;
     const check=token===templateLoadSeq&&geometryVersion===detectSeq?detectionGuard():()=>false;
@@ -402,7 +403,7 @@ $('template').addEventListener('change',async e=>{
   }finally{
     disposeDocument(pendingDoc);
     if(pendingUrl)URL.revokeObjectURL(pendingUrl);
-    if(loadingTask&&!template&&typeof loadingTask.destroy==='function'){
+    if(loadingTask&&!adopted&&typeof loadingTask.destroy==='function'){
       try{Promise.resolve(loadingTask.destroy()).catch(()=>{});}catch(_){}
     }
   }
