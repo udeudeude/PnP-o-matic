@@ -26,7 +26,7 @@ Panda standard cards use 3 mm bleed and 2.5 mm corner radius according to the [P
 ## Accuracy and platform limits
 
 - Red/magenta detection is only a candidate outline. It does not replace the manufacturer's actual die geometry.
-- Nonzero page rotation and nontrivial CropBox data currently block vector PDF export rather than producing an inaccurate result.
+- Nonzero page rotation still blocks vector PDF export rather than risking incorrect positioning. A nontrivial CropBox is now supported: the exporter intersects CropBox with MediaBox, applies the bleed and rounded cut within that visible rectangle, and preserves vector drawing commands. Cross-browser regression tests cover a CropBox nested inside MediaBox.
 - PDF output retains original vector artwork inside a rounded clipping path. Its PDF page boundary remains rectangular; PNG corners have true alpha transparency.
 - Tabletop Simulator card sheets reserve the last grid cell for its hidden face and stay within 4096 pixels per side. Face order is preserved even when card copies differ.
 - Other tabletop platform folders contain image assets, *not* playable game packages. Board Game Arena requires development of game logic independently.
