@@ -183,3 +183,45 @@ test('repeated cards cross the 69-card sheet boundary without duplicating PNG fa
     await browser.close();await new Promise(resolve=>server.close(resolve));
   }
 });
+
+test('detects trim from matching PNG template, previews it, and rejects mismatched images', {timeout:90000},async()=>{
+  const server=await serve(),browser=await chromium.launch({headless:true,args:['--no-sandbox']});
+  try{
+    const page=await browser.newPage();
+    const libs={
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js':'node_modules/pdfjs-dist/build/pdf.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js':'node_modules/pdfjs-dist/build/pdf.worker.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js':'node_modules/pdf-lib/dist/pdf-lib.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js':'node_modules/jszip/dist/jszip.min.js'
+    };
+    for(const [url,file] of Object.entries(libs))await page.route(url,route=>route.fulfill({path:path.join(root,file)}));
+    await page.goto('http://127.0.0.1:'+server.address().port+'/',{waitUntil:'load'});
+    await page.locator('#art').setInputFiles({
+      name:'art.pdf',mimeType:'application/pdf',buffer:await fixture(false)
+    });
+    const w=720,h=1020,im=new PNG({width:w,height:h});
+    for(let i=0;i<im.data.length;i+=4)im.data.set([255,255,255,255],i);
+    function red(x,y){const offset=(y*w+x)*4;im.data.set([244,0,32,255],offset);}
+    // Artwork is 240x340 PDF points, so this RGB image maps at 3 pixels per point.
+    for(let x=36;x<=684;x++){red(x,36);red(x,984);}
+    for(let y=36;y<=984;y++){red(36,y);red(684,y);}
+    await page.locator('#template').setInputFiles({
+      name:'die.png',mimeType:'image/png',buffer:PNG.sync.write(im)
+    });
+    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Possible cut line detected'),null,{timeout:20000});
+    for(const edge of ['left','right','top','bottom']){
+      assert.ok(Math.abs(Number(await page.locator('#'+edge).inputValue())-12/72*25.4)<.15,
+        edge+' cutline did not scale from template pixels into PDF points');
+    }
+    await page.locator('#mode').click(); // source overlay -> image template preview
+    assert.match(await page.locator('#page').textContent(),/Template 1 \/ 1/);
+    await page.locator('#next').click(); // image is only one page
+    assert.match(await page.locator('#page').textContent(),/Template 1 \/ 1/);
+    const bad=new PNG({width:600,height:600});
+    bad.data.fill(255);
+    await page.locator('#template').setInputFiles({
+      name:'wrong.png',mimeType:'image/png',buffer:PNG.sync.write(bad)
+    });
+    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('aspect ratio differs'),null,{timeout:15000});
+  }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
+});
