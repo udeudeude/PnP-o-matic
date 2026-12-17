@@ -4,7 +4,7 @@ This module belongs in PnP-o-matic, alongside the existing macOS print-and-play 
 
 ## Current implementation
 
-The browser application is in [index.html](./index.html). It uses [deck-layout.js](./deck-layout.js), [card-quantities.js](./card-quantities.js), [template-detect.js](./template-detect.js), and the [bounded-canvas export pipeline](./export-pipeline.js). It is committed alongside the original macOS application without replacing it.
+The browser application is in [index.html](./index.html). It uses [deck-layout.js](./deck-layout.js), [card-quantities.js](./card-quantities.js), [template-detect.js](./template-detect.js), the [bounded-canvas export pipeline](./export-pipeline.js), and the [resource preflight estimator](./export-budget.js). It is committed alongside the original macOS application without replacing it.
 
 The ZIP includes:
 
@@ -16,6 +16,8 @@ The ZIP includes:
 - Shared platform artwork, import instructions, and a machine-readable manifest.
 
 **Direct imports into the third-party services are not yet verified.** The Screentop.gg output currently requires manual variant mapping and Board Game Arena requires game programming. See [PLATFORMS.md](./PLATFORMS.md) for precise instructions and current limits.
+
+**Large-deck safeguards:** The app now displays a preflight estimate of uncompressed pixel workload, gives a lower-resolution suggestion when resources are likely to be strained, and requests explicit confirmation before high-risk exports. These numbers are *not* predictions of ZIP size or guarantees about Safari memory. The export engine still constructs its final ZIP in memory, so very large decks can exhaust browser resources. Automated tests exercise a 210-page distinct-card export in Chromium at 144 pixels/inch and a cancelled high-risk export in both Chromium and Linux WebKit; actual Apple devices and higher-resolution large decks remain unverified.
 
 **Deployment remains blocked** until GitHub Pages is enabled under the repository Pages settings. See [DEPLOYMENT.md](./DEPLOYMENT.md). Automated Chromium, Linux WebKit and unit tests run under [GitHub Actions](https://github.com/udeudeude/PnP-o-matic/actions/workflows/web-tests.yml).
 
