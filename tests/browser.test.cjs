@@ -19,7 +19,7 @@ const root = path.resolve(__dirname,'..');
 function serve() {
   const server=http.createServer((req,res)=>{
     const name=(req.url==='/'?'index.html':req.url.slice(1));
-    if(!['index.html','deck-layout.js','template-detect.js','export-pipeline.js'].includes(name)){res.writeHead(404);res.end();return;}
+    if(!['index.html','deck-layout.js','card-quantities.js','template-detect.js','export-pipeline.js'].includes(name)){res.writeHead(404);res.end();return;}
     const data=fs.readFileSync(path.join(root,'web',name));
     res.writeHead(200,{'content-type':name.endsWith('.js')?'text/javascript':'text/html'});
     res.end(data);
@@ -280,5 +280,49 @@ test('touch-first narrow viewport keeps controls accessible and previews respons
     await page.locator('#mode').tap();
     await page.waitForFunction(()=>document.querySelector('#page').textContent.startsWith('Finished card 1'));
     await context.close();
+  }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
+});
+
+
+test('non-uniform per-face quantities expand in PDF face order, with validation', {timeout:180000},async()=>{
+  const server=await serve();
+  const browser=await browserType.launch({headless:true,...(browserType===chromium?{args:['--no-sandbox']}:{})});
+  try{
+    const page=await browser.newPage({acceptDownloads:true});
+    const libs={
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js':'node_modules/pdfjs-dist/build/pdf.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js':'node_modules/pdfjs-dist/build/pdf.worker.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js':'node_modules/pdf-lib/dist/pdf-lib.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js':'node_modules/jszip/dist/jszip.min.js'
+    };
+    for(const [url,file] of Object.entries(libs))await page.route(url,route=>route.fulfill({path:path.join(root,file)}));
+    await page.goto('http://127.0.0.1:'+server.address().port+'/',{waitUntil:'load'});
+    await page.locator('#art').setInputFiles({
+      name:'quantities.pdf',mimeType:'application/pdf',buffer:await fixture(true)
+    });
+    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Applied explicit artwork TrimBox'));
+    await page.locator('#back').selectOption('last'); // two faces, last PDF page is the back.
+    await page.locator('#copies').fill('2');
+    await page.locator('#copies').dispatchEvent('change');
+    await page.locator('#overrides').fill('1:3, 2:1');
+    assert.match(await page.locator('#quantitySummary').textContent(),/4 cards across 2 faces/);
+    assert.equal(await page.locator('#export').isEnabled(),true);
+    await page.locator('#overrides').fill('1:3, 1:4');
+    assert.equal(await page.locator('#export').isDisabled(),true,'Duplicate face indices must disable export.');
+    await page.locator('#overrides').fill('1:3, 2:1');
+    const download=page.waitForEvent('download',{timeout:120000});
+    await page.locator('#export').click();
+    const zip=await JSZip.loadAsync(fs.readFileSync(await (await download).path()));
+    const manifest=JSON.parse(await zip.file('manifest.json').async('string'));
+    assert.equal(manifest.version,3);
+    assert.equal(manifest.deck_cards,4);
+    assert.deepEqual(manifest.face_quantities,[3,1]);
+    assert.equal(manifest.tabletop_simulator[0].count,4);
+    const names=Object.keys(zip.files).filter(name=>/^playingcards-io\/card-\d+\.png$/.test(name)).sort();
+    assert.equal(names.length,4);
+    const contents=await Promise.all(names.map(name=>zip.file(name).async('nodebuffer')));
+    assert.ok(contents[0].equals(contents[1])&&contents[1].equals(contents[2]),
+      'The first three copies should contain the first face.');
+    assert.ok(!contents[2].equals(contents[3]),'The final card should use the second face.');
   }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
 });
