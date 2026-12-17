@@ -61,3 +61,28 @@ test('does not invent a corner radius for square or incomplete cut lines',()=>{
  assert.ok(detected);
  assert.equal(detected.radiusPixels,null);
 });
+
+
+test('rejects unrelated red bars that only resemble a cut line in projections',()=>{
+ const w=250,h=350,{data,dot}=raster(w,h);
+ // Each of these four bars is strong enough to create a projected peak,
+ // but none connects to a neighboring edge or forms a complete die line.
+ for(let y=110;y<=250;y++){dot(13,y);dot(238,y);}
+ for(let x=68;x<=177;x++){dot(x,9);dot(x,327);}
+ assert.equal(locate(data,w,h),null);
+});
+test('accepts an otherwise coherent cut line with short repeated gaps',()=>{
+ const w=250,h=350,{data,dot}=raster(w,h);
+ const left=13,right=238,top=9,bottom=327;
+ // 3/4 of line pixels remain: common dashed or partially rasterized guides.
+ for(let x=left;x<=right;x++){
+  if(x%4!==0){dot(x,top);dot(x,bottom);}
+ }
+ for(let y=top;y<=bottom;y++){
+  if(y%4!==0){dot(left,y);dot(right,y);}
+ }
+ const box=locate(data,w,h);
+ assert.ok(box,'A mostly continuous four-sided outline should be detected');
+ assert.ok(Math.abs(box.x0-left)<.5);
+ assert.ok(Math.abs(box.y1-bottom)<.5);
+});
