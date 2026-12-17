@@ -910,7 +910,7 @@ test('JPEG EXIF orientation 6 rotates image pixels and accepts an upright common
     }
     // EXIF orientation=6: stored 600x400 landscape displays as 400x600.
     const stored=await jpeg(600,400,true),app1=Buffer.alloc(32);
-    app1.write('Exif\\0\\0',0,'ascii');
+    app1.set([69,120,105,102,0,0],0);
     app1.write('II',6,'ascii');
     app1.writeUInt16LE(42,8);
     app1.writeUInt32LE(8,10);
