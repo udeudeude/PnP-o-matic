@@ -1,0 +1,37 @@
+# Digital card finishing (web app)
+
+This module belongs in PnP-o-matic, alongside the existing macOS print-and-play imposition tool. Do not replace or modify the Mac app.
+
+## Goal
+Convert one-card-per-page, print-ready PDFs with bleed into accurately trimmed digital card assets. Accept a manufacturer's template PDF (for example Panda Game Manufacturing or The Game Crafter), extract or manually calibrate the finished cut rectangle and corner radius, and reuse that profile for a deck.
+
+## Required processing
+1. Upload template PDF and artwork PDF; keep source files local in the browser.
+2. Inspect PDF page boxes, trim/crop marks and template paths. Never infer an authoritative die line from a PDF page edge alone.
+3. Show zoomable overlays and numerical adjustments for cut rectangle, rotation, radius, and bleed. Require user confirmation when automatic detection is uncertain.
+4. Apply one calibrated transform to every page, with per-page exceptions if necessary.
+5. Produce individually named transparent rounded-corner PNGs at user-selectable resolution, with antialiased edges.
+6. Produce a trimmed, one-card-per-page PDF preserving vector content when feasible. A conventional PDF crop box is rectangular; for visible rounded corners, use a clipping path or raster mask rather than claiming the crop box alone makes rounded corners.
+7. Include a deck manifest, shared backs, quantities, page order, and import instructions in a ZIP.
+8. Provide preview, transparency checkerboard, page count, aspect-ratio validation, and edge alignment checks.
+
+## Platform exports
+- **Tabletop Simulator:** rectangular deck atlas and separate back image, with grid dimensions and card order documented. Rounded alpha PNGs are separate deliverables, not a replacement for its atlas.
+- **Tabletop Playground:** individual front/back images and compatible sheets as needed.
+- **Tabletopia:** individual front/back image assets and instructions.
+- **PlayingCards.io:** individual card assets and import guidance.
+- **Screentop.gg:** card assets and sheet arrangement appropriate to its editor; verify current importer specifications before encoding a fixed format.
+- **Board Game Arena:** individual card artwork, optional spritesheets, dimensions, and machine-readable manifest for developers. This is *not* a one-click playable game export: game logic and platform integration are separate.
+- **VirtualTabletop.io:** images plus optional structured metadata; full playable configuration is out of scope.
+
+## Acceptance tests
+- Geometry tests with deliberately offset die lines and unequal bleed.
+- Pixel alpha tests at all four corners; no white matte fringe.
+- Multiple page sizes and rotations, shared backs, and repeated quantities.
+- Visual comparison against the manufacturer's exact cut line.
+- Verify PDF vectors remain vectors where claimed.
+- Test large decks and Safari on iPad, including memory limits.
+- Verify each platform's current import format with a real sample upload before labeling an export compatible.
+
+## Implementation boundaries
+Keep a separate core geometry/crop module and exporter adapters. Avoid inventing template geometry or platform specifications. Keep all source files on-device by default.
