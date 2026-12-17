@@ -242,3 +242,22 @@ Outstanding work remains genuine manufacturer templates, actual platform imports
 2. Address asynchronous template-selection races and stale auto-detection, which could apply the wrong cutline if the template is replaced mid-load.
 3. Obtain genuine manufacturer template files; test actual service imports and physical Apple devices.
 4. Reduce final ZIP buffering for large decks; complete public deployment when Pages activation is available.
+
+## Cycle 12 — December 17, 2026
+
+### Defect repaired
+- Inspected the latest repository code and the [previous browser test failure](https://github.com/udeudeude/PnP-o-matic/actions/runs/50096829356). Its new template-race test attempted to replace PDF.js's read-only `getDocument` export, so the intended delay never occurred; both Chromium and Linux WebKit timed out before exercising the race.
+- Replaced that ineffective mock with a delayed `File.arrayBuffer()` read. The regression now genuinely verifies that an obsolete manufacturer-template selection cannot replace a newer PDF, change its cut dimensions, or leave exporting disabled.
+- Repaired two real concurrency hazards: entering trim values now cancels an in-flight auto-calibration on the `input` event, even before focus changes; starting an export cancels any pending detector so it cannot rewrite geometry partway through a deck.
+- Failed card and source previews now release their temporary canvas backing stores, reducing memory retained after rendering exceptions.
+- Extended browser acceptance to verify a mid-typing override and an export begun while TrimBox detection is pending, including the generated PDF's exact width.
+
+### Verification
+- [Passing Digital Card Finisher Tests, run 50098153290](https://github.com/udeudeude/PnP-o-matic/actions/runs/50098153290), on [code commit 373cb34](https://github.com/udeudeude/PnP-o-matic/commit/373cb34ea5b65001a32f7e189d66ad44634dae04): **32/32 unit tests, 16/16 Chromium browser cases, 15/15 executed Linux WebKit cases**, one intentionally skipped WebKit large-deck stress case, zero failures. This supersedes a preceding run that exposed an invalid test assertion; the assertion was corrected and the complete suite rerun.
+- Browser tests use synthetic PDFs and controlled asynchronous races. No physical Apple Safari, real manufacturer template, or verified third-party import was obtained.
+
+### Remaining work
+1. Acquire and evaluate authentic Panda and The Game Crafter templates against measured cut positions and radii.
+2. Reduce high-resolution ZIP assembly memory use; test hundreds of cards and physical Apple devices.
+3. Perform actual imports into all seven target tabletop services; format-level checks are not in-service import evidence.
+4. Enable GitHub Pages through repository Settings → Pages and verify a deployed public site. The previously denied deployment workflow should not be retried until access is corrected.
