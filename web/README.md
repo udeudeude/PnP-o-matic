@@ -12,7 +12,10 @@ The ZIP includes:
 - A vector-preserving (where supported) trimmed PDF, and a nine-per-page contact sheet.
 - Tabletop Simulator face-sheet grids with the last cell reserved as the hidden face, and a common back.
 - Screentop.gg sprite sheets with grid metadata, and Board Game Arena artwork sprites in WebP where supported.
-- PlayingCards.io numbered image files with validated default and per-face duplicate quantities. The version 3 manifest includes `face_quantities` and the actual `deck_cards` total.
+- PlayingCards.io numbered image files with validated default and per-face duplicate quantities.
+- Tabletop Playground ready-sized sprite grids with a separate card back, and machine-readable card quantities.
+- Tabletopia and VirtualTabletop.io manual-import packs with card maps and shared card backs that reuse the unique face PNGs rather than duplicating them in the archive.
+- A version 4 manifest and `card-map.csv` with copy counts and the exact instance ranges of each face.
 - Shared platform artwork, import instructions, and a machine-readable manifest.
 
 **Direct imports into the third-party services are not yet verified.** The Screentop.gg output currently requires manual variant mapping and Board Game Arena requires game programming. See [PLATFORMS.md](./PLATFORMS.md) for precise instructions and current limits.
