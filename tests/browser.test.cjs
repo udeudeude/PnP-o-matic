@@ -155,6 +155,22 @@ test('repeated cards cross the 69-card sheet boundary without duplicating PNG fa
     assert.equal(manifest.copies,36);
     assert.deepEqual(manifest.tabletop_simulator.map(s=>s.count),[69,3]);
     assert.deepEqual(manifest.tabletop_simulator.map(s=>s.first_card),[1,70]);
+
+    assert.equal(zip.file(/playingcards-io\/card-\d+\.png$/).length,72);
+    assert.ok(zip.file('screentop/cards-01.png'));
+    assert.ok(zip.file('screentop/back.png'));
+    assert.ok(zip.file('board-game-arena/back.png'));
+    assert.equal(manifest.screentop.length,1);
+    assert.equal(manifest.screentop[0].count,2);
+    const spriteManifest=manifest.screentop[0];
+    const sprite=PNG.sync.read(await zip.file('screentop/'+spriteManifest.file).async('nodebuffer'));
+    assert.equal(sprite.width,spriteManifest.columns*spriteManifest.card_pixels[0]);
+    assert.equal(sprite.height,spriteManifest.rows*spriteManifest.card_pixels[1]);
+    assert.ok(sprite.width<=4096&&sprite.height<=4096);
+    const bgaSprite=manifest.board_game_arena[0];
+    assert.ok(zip.file('board-game-arena/'+bgaSprite.file));
+    assert.ok(bgaSprite.file.endsWith('.webp')||bgaSprite.file.endsWith('.png'));
+
     for(const sheet of manifest.tabletop_simulator) {
       assert.equal(sheet.hidden_slot_index,sheet.columns*sheet.rows-1);
       const image=PNG.sync.read(await zip.file('tabletop-simulator/'+sheet.file).async('nodebuffer'));
