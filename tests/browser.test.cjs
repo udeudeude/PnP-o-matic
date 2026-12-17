@@ -919,7 +919,7 @@ test('rapid template replacement ignores a late PDF file read', {timeout:90000},
     await page.waitForTimeout(300);
     assert.ok(Math.abs(Number(await page.locator('#left').inputValue())-newInset)<.001,
       'Old template completion must not overwrite the new trim geometry.');
-    assert.notMatch(await page.locator('#status').textContent(),/Template:|Preview:/);
+    assert.doesNotMatch(await page.locator('#status').textContent(),/Template:|Preview:/);
     await page.locator('#mode').click();
     await page.locator('#mode').click();
     await page.waitForFunction(()=>document.querySelector('#page').textContent.includes('Template'));
