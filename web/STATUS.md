@@ -88,7 +88,17 @@ GitHub Pages is **not enabled** for this repository. GitHub Actions cannot creat
 
 ### Next priorities
 1. Exercise real manufacturer templates rather than only synthetic test fixtures; document detector failure cases and add appropriately licensed fixtures.
-2. Add robust handling of nontrivial PDF CropBox and page rotations in both raster and vector exports, with tests.
+2. Add safe handling of 90°/180°/270° rotated PDF pages with verified raster/vector alignment and manufacturer-template tests; CropBox intersections are now supported.
 3. Improve large-deck memory safeguards and run realistic multi-hundred-card stress tests.
 4. Verify real imports into third-party services; the image formats are prepared but have not yet been imported successfully in service.
 5. GitHub Pages still requires administrator activation before public deployment can be verified; avoid rerunning a workflow known to fail until that setting changes.
+
+### Additional PDF page-box correction in cycle 4
+
+- Implemented a shared MediaBox/CropBox intersection helper used to interpret the visible artwork rectangle.
+- TrimBox insets are now measured relative to the *visible* PDF rectangle, not incorrectly relative to MediaBox when CropBox differs.
+- Vector PDF export embeds only the exact finished bounding box using pdf-lib's vector page embedding, preserving original drawing commands and the rounded clipping path.
+- Added an integration fixture with MediaBox 300 × 400 points, inset CropBox 250 × 330 points and TrimBox 200 × 280 points. It checks trim measurements, PNG dimensions/pixels, and the rendered vector PDF's artwork placement.
+- [Final cycle-4 three-job test run passed](https://github.com/udeudeude/PnP-o-matic/actions/runs/50008294619) in unit tests, Chromium and Linux WebKit. An initial browser test failed only because it used strict floating-point equality for PDF points; this was corrected to a 0.001-point tolerance, and the complete revised suite passed.
+
+Outstanding work remains genuine manufacturer templates, actual platform imports, rotated pages, large-deck stress tests, device-level Safari, and the repository-admin GitHub Pages activation. None is represented as verified.
