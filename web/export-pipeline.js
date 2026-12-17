@@ -136,6 +136,7 @@
         .join(',')).join('\r\n')+'\r\n';
     for(const folder of [playing,playground,tabletopia,virtual])
       folder.file('card-map.csv',cardCsv);
+    zip.file('card-map.csv',cardCsv);
     manifest.card_map='card-map.csv';
     manifest.tabletop_playground=[];
     manifest.tabletopia={card_map:'tabletopia/card-map.csv',
