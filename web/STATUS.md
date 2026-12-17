@@ -135,7 +135,7 @@ Outstanding work remains genuine manufacturer templates, actual platform imports
 - Added Chromium and Linux WebKit acceptance coverage verifying a user can decline an estimated multi-gigabyte raw-workload export without triggering rendering.
 
 ### Evidence and limits
-- Tests run in GitHub Actions under `.github/workflows/web-tests.yml`; see the most recent workflow result before claiming these cases passed.
+- [Cycle-6 passing GitHub Actions run](https://github.com/udeudeude/PnP-o-matic/actions/runs/50028179116) completed **all three jobs successfully**: unit and syntax tests, Chromium PDF-to-ZIP integration (10/10 browser cases including the 210-card stress case), and Linux WebKit PDF-to-ZIP integration (the 210-card stress case is intentionally Chromium-only; the high-risk cancellation test runs in both engines).
 - The browser stores the final ZIP and PDF buffers in memory, so **large-deck exports remain bounded by browser and device RAM/storage**. No iOS hardware stress result has been obtained.
 - Manufacturer template precision and direct import to external game services remain unverified. The Game Crafter's official documentation confirms a one-eighth-inch cut inset, and Tabletop Simulator's official documentation confirms that the last sheet cell is a hidden-card slot; documentation alone does not constitute an import test.
 - GitHub Pages is still awaiting administrator activation, so public deployment remains unverified.
