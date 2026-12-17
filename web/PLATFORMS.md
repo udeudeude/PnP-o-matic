@@ -42,9 +42,9 @@ Official reference: [Board Game Arena Studio: Images](https://doc.studio.boardga
 ## PlayingCards.io
 
 - ZIP folder: `playingcards-io/`.
-- The folder contains one numbered image per card instance, **including duplicate copies**, and `back.png`.
+- The folder contains one numbered image per card instance, **including duplicate copies**, and `back.png`. Individual quantities can be overridden by entering `face:copies` pairs such as `1:3, 5:2` in the web app; faces not mentioned use the default copies setting.
 - In a custom deck, use the card-image uploader to import the images in file-name order, then configure the common back. The default source `individual-cards/` folder instead includes only one image per unique face.
-- No automatic room creation or game rules are included.
+- The root `manifest.json` version 3 records `face_quantities` in artwork page order and `deck_cards` as the total number of card instances. No automatic room creation or game rules are included.
 
 ## Tabletopia
 
