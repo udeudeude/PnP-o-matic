@@ -19,7 +19,18 @@ pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/p
 const fields=['left','right','top','bottom','radius','dpi','copies'];
 const num=id=>Number($(id).value);
 function dimensions(w,h){const l=num('left')*MM,r=num('right')*MM,t=num('top')*MM,b=num('bottom')*MM;const cw=w-l-r,ch=h-t-b,rad=num('radius')*MM;if(![l,r,t,b,rad].every(v=>Number.isFinite(v)&&v>=0)||cw<=0||ch<=0||rad>Math.min(cw,ch)/2)throw Error('Invalid trim or corner radius. Check measurements.');return {l,r,t,b,cw,ch,rad};}
-function roundPath(ctx,x,y,w,h,r){r=Math.min(r,w/2,h/2);ctx.beginPath();ctx.moveTo(x+r,y);ctx.lineTo(x+w-r,y);ctx.quadraticCurveTo(x+w,y,x+w,y+r);ctx.lineTo(x+w,y+h-r);ctx.quadraticCurveTo(x+w,y+h,x+w-r,y+h);ctx.lineTo(x+r,y+h);ctx.quadraticCurveTo(x,y+h,x,y+h-r);ctx.lineTo(x,y+r);ctx.quadraticCurveTo(x,y,x+r,y);ctx.closePath();}
+function roundPath(ctx,x,y,w,h,r){
+  r=Math.min(r,w/2,h/2);const k=r*0.5522847498307936;
+  ctx.beginPath();ctx.moveTo(x+r,y);ctx.lineTo(x+w-r,y);
+  ctx.bezierCurveTo(x+w-r+k,y,x+w,y+r-k,x+w,y+r);
+  ctx.lineTo(x+w,y+h-r);
+  ctx.bezierCurveTo(x+w,y+h-r+k,x+w-r+k,y+h,x+w-r,y+h);
+  ctx.lineTo(x+r,y+h);
+  ctx.bezierCurveTo(x+r-k,y+h,x,y+h-r+k,x,y+h-r);
+  ctx.lineTo(x,y+r);
+  ctx.bezierCurveTo(x,y+r-k,x+r-k,y,x+r,y);
+  ctx.closePath();
+}
 async function load(file){return pdfjsLib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise;}
 async function detectTrimBox(){
   if(!artBytes){$('status').textContent='Load artwork before detecting the trim box.';return;}
