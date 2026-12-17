@@ -226,3 +226,37 @@ test('detects trim from matching PNG template, previews it, and rejects mismatch
     await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('aspect ratio differs'),null,{timeout:15000});
   }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
 });
+
+test('touch-first narrow viewport keeps controls accessible and previews responsive', {timeout:90000},async()=>{
+  const server=await serve(),browser=await browserType.launch({
+    headless:true,...(browserType===chromium?{args:['--no-sandbox']}:{})
+  });
+  try{
+    const context=await browser.newContext({viewport:{width:320,height:720},hasTouch:true,isMobile:true});
+    const page=await context.newPage();
+    const libs={
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js':'node_modules/pdfjs-dist/build/pdf.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js':'node_modules/pdfjs-dist/build/pdf.worker.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js':'node_modules/pdf-lib/dist/pdf-lib.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js':'node_modules/jszip/dist/jszip.min.js'
+    };
+    for(const [url,file] of Object.entries(libs))await page.route(url,route=>route.fulfill({path:path.join(root,file)}));
+    await page.goto('http://127.0.0.1:'+server.address().port+'/',{waitUntil:'load'});
+    await page.locator('#art').setInputFiles({
+      name:'touch-art.pdf',mimeType:'application/pdf',buffer:await fixture(true)
+    });
+    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Applied explicit artwork TrimBox'));
+    assert.ok(await page.locator('#export').isEnabled());
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),true,
+      'Mobile screen should not need horizontal scrolling');
+    await page.locator('#mode').tap();
+    await page.waitForFunction(()=>document.querySelector('#page').textContent.startsWith('Source 1'));
+    await page.locator('#next').tap();
+    await page.waitForFunction(()=>document.querySelector('#page').textContent.startsWith('Source 2'));
+    await page.locator('#prev').tap();
+    await page.waitForFunction(()=>document.querySelector('#page').textContent.startsWith('Source 1'));
+    await page.locator('#mode').tap();
+    await page.waitForFunction(()=>document.querySelector('#page').textContent.startsWith('Finished card 1'));
+    await context.close();
+  }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
+});
