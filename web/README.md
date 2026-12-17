@@ -20,7 +20,7 @@ The ZIP includes:
 **Deployment remains blocked** until GitHub Pages is enabled under the repository Pages settings. See [DEPLOYMENT.md](./DEPLOYMENT.md). Automated Chromium, Linux WebKit and unit tests run under [GitHub Actions](https://github.com/udeudeude/PnP-o-matic/actions/workflows/web-tests.yml).
 
 
-Recent improvements: image-template uploads, cautious circular radius estimates from colored arcs, 320-pixel touch-screen layouts, and a persistent user-tappable ZIP link for Safari. The browser acceptance suite now runs in Chromium and Linux WebKit. This is **not** a claim of real iPhone, iPad, or macOS Safari testing; see [STATUS.md](./STATUS.md).
+Recent improvements: image-template uploads, cautious circular radius estimates from colored arcs, 320-pixel touch-screen layouts, a persistent user-tappable ZIP link for Safari, per-face quantity overrides, and PDF CropBox/TrimBox alignment in the vector and raster pipelines. The browser acceptance suite now runs in Chromium and Linux WebKit. This is **not** a claim of real iPhone, iPad, or macOS Safari testing; see [STATUS.md](./STATUS.md).
 
 ## Goal
 Convert one-card-per-page, print-ready PDFs with bleed into accurately trimmed digital card assets. Accept a manufacturer's template PDF, PNG, or JPEG (for example Panda Game Manufacturing or The Game Crafter), extract or manually calibrate the finished cut rectangle and corner radius, and reuse that profile for a deck.
