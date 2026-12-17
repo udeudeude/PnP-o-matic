@@ -19,7 +19,7 @@ const root = path.resolve(__dirname,'..');
 function serve() {
   const server=http.createServer((req,res)=>{
     const name=(req.url==='/'?'index.html':req.url.slice(1));
-    if(!['index.html','deck-layout.js','card-quantities.js','template-detect.js','export-pipeline.js'].includes(name)){res.writeHead(404);res.end();return;}
+    if(!['index.html','deck-layout.js','card-quantities.js','template-detect.js','export-pipeline.js','export-budget.js'].includes(name)){res.writeHead(404);res.end();return;}
     const data=fs.readFileSync(path.join(root,'web',name));
     res.writeHead(200,{'content-type':name.endsWith('.js')?'text/javascript':'text/html'});
     res.end(data);
@@ -470,5 +470,61 @@ test('rotated PDF pages keep PNG and vector PDF pixels aligned in all four orien
       }
     }
     assert.deepEqual(errors,[]);
+  }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
+});
+
+
+test('210 distinct cards export without retaining all full-resolution canvases',
+  {timeout:300000,skip:process.env.PNP_BROWSER==='webkit'?
+    'Full-deck stress runs in Chromium; separate WebKit integration tests cover engine differences.':false},
+  async()=>{
+  const source=await PDFLib.PDFDocument.create();
+  for(let i=0;i<210;i++){
+    const p=source.addPage([180,252]);
+    p.drawRectangle({x:0,y:0,width:180,height:252,color:PDFLib.rgb(.2,.25,.38)});
+    p.drawRectangle({x:6,y:6,width:168,height:240,color:PDFLib.rgb(.3,.65,.4)});
+    p.drawText(String(i+1),{x:65,y:120,size:18,color:PDFLib.rgb(1,1,1)});
+    p.setTrimBox(6,6,168,240);
+  }
+  const server=await serve(),browser=await browserType.launch({headless:true,
+    ...(browserType===chromium?{args:['--no-sandbox']}:{})});
+  try{
+    const page=await browser.newPage({acceptDownloads:true});
+    const errors=[];page.on('pageerror',e=>errors.push(String(e)));
+    const libs={
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js':'node_modules/pdfjs-dist/build/pdf.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js':'node_modules/pdfjs-dist/build/pdf.worker.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js':'node_modules/pdf-lib/dist/pdf-lib.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js':'node_modules/jszip/dist/jszip.min.js'
+    };
+    for(const [url,file] of Object.entries(libs))
+      await page.route(url,route=>route.fulfill({path:path.join(root,file)}));
+    await page.goto('http://127.0.0.1:'+server.address().port+'/',{waitUntil:'load'});
+    await page.locator('#art').setInputFiles({
+      name:'210-real-pdf-pages.pdf',mimeType:'application/pdf',
+      buffer:Buffer.from(await source.save())
+    });
+    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Applied explicit artwork TrimBox'));
+    await page.locator('#dpi').fill('144');
+    await page.locator('#dpi').dispatchEvent('change');
+    await page.waitForFunction(()=>document.querySelector('#budgetSummary').textContent.includes('elevated'));
+    const download=page.waitForEvent('download',{timeout:260000});
+    await page.locator('#export').click();
+    const archive=await JSZip.loadAsync(fs.readFileSync(await (await download).path()));
+    const manifest=JSON.parse(await archive.file('manifest.json').async('string'));
+    assert.equal(manifest.faces,210);
+    assert.equal(manifest.deck_cards,210);
+    assert.deepEqual(manifest.tabletop_simulator.map(g=>g.count),[69,69,69,3]);
+    assert.deepEqual(manifest.screentop.map(g=>g.count),[100,100,10]);
+    assert.equal(archive.file(/individual-cards\/card-\d+\.png$/).length,210);
+    assert.equal(archive.file(/playingcards-io\/card-\d+\.png$/).length,210);
+    const first=PNG.sync.read(await archive.file('individual-cards/card-001.png').async('nodebuffer'));
+    const last=PNG.sync.read(await archive.file('individual-cards/card-210.png').async('nodebuffer'));
+    assert.equal(first.width,336);assert.equal(first.height,480);
+    assert.equal(last.width,336);assert.equal(last.height,480);
+    assert.equal(pixel(first,0,0)[3],0);
+    assert.equal(pixel(last,0,0)[3],0);
+    assert.equal(await page.locator('#download').isVisible(),true);
+    assert.deepEqual(errors,[],'Unexpected browser errors during stress test.');
   }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
 });
