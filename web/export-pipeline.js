@@ -68,11 +68,14 @@
   function verifyCardSize(page, geometry, pixels, pageNumber) {
     const view=page.getViewport({scale:1});
     const g=geometry(view.width,view.height);
+    if(!g || !Number.isFinite(g.cw) || !Number.isFinite(g.ch) ||
+      g.cw<=0 || g.ch<=0)
+      throw Error('Card '+pageNumber+' has invalid finished dimensions.');
     const width=Math.round(g.cw*pixels/72),height=Math.round(g.ch*pixels/72);
     if(width<1 || height<1) throw Error('Card '+pageNumber+' has invalid finished dimensions.');
     if(width*height>50000000)
       throw Error('Card '+pageNumber+' exceeds the 50-million-pixel limit. Lower the export resolution.');
-    return {width,height};
+    return {width,height,pointWidth:g.cw,pointHeight:g.ch};
   }
   function sheetCanvas(plan,back) {
     const canvas=makeCanvas(plan.width,plan.height),ctx=canvas.getContext('2d');
@@ -143,6 +146,12 @@
     const first=await art.getPage(1);
     checkCancelled();
     const size=verifyCardSize(first,dimensions,dpi,1);
+    // Pixel rounding can conceal a physical size mismatch (especially at
+    // 72 dpi). Require agreement in PDF points as well as raster pixels,
+    // allowing 0.01 pt for harmless PDF floating-point imprecision.
+    const matchesSize=other=>other.width===size.width&&other.height===size.height&&
+      Math.abs(other.pointWidth-size.pointWidth)<=0.01&&
+      Math.abs(other.pointHeight-size.pointHeight)<=0.01;
     // Inspect every page's finished geometry before allocating atlases,
     // rendering images, or building a ZIP. A mismatched last page should not
     // waste minutes of work and memory on an otherwise unusable large deck.
@@ -153,7 +162,7 @@
       const page=await art.getPage(i);
       checkCancelled();
       const measured=verifyCardSize(page,dimensions,dpi,i);
-      if(measured.width!==size.width||measured.height!==size.height){
+      if(!matchesSize(measured)){
         if(useLastPageAsBack&&i===art.numPages)
           throw Error('Shared back has different finished dimensions from the card faces.');
         throw Error('Card '+i+' has different finished dimensions. Split or normalize the deck; stretching is not permitted.');
@@ -278,7 +287,7 @@
         report('Rendering shared back');
         const page=await art.getPage(art.numPages);
         const backSize=verifyCardSize(page,dimensions,dpi,art.numPages);
-        if(backSize.width!==size.width||backSize.height!==size.height)
+        if(!matchesSize(backSize))
           throw Error('Shared back has different finished dimensions from the card faces.');
         back=await renderCard(page,dpi/72);
         checkCancelled();
@@ -303,7 +312,7 @@
         // Avoid retaining a full-deck array of decoded canvases.
         const page=i===0?first:await art.getPage(i+1);
         const thisSize=verifyCardSize(page,dimensions,dpi,i+1);
-        if(thisSize.width!==size.width||thisSize.height!==size.height)
+        if(!matchesSize(thisSize))
           throw Error('Card '+(i+1)+' has different finished dimensions. Split or normalize the deck; stretching is not permitted.');
         const cv=await renderCard(page,dpi/72);
         try {
