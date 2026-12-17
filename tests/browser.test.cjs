@@ -594,3 +594,85 @@ test('high-risk exports require explicit confirmation before allocating card can
     assert.equal(await page.locator('#export').isEnabled(),true);
   }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
 });
+
+
+test('cancel after rendering begins, then retry a completed export', {timeout:180000},async()=>{
+  const server=await serve(),browser=await browserType.launch({
+    headless:true,...(browserType===chromium?{args:['--no-sandbox']}:{})
+  });
+  try {
+    const page=await browser.newPage({acceptDownloads:true});
+    const libs={
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js':'node_modules/pdfjs-dist/build/pdf.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js':'node_modules/pdfjs-dist/build/pdf.worker.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js':'node_modules/pdf-lib/dist/pdf-lib.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js':'node_modules/jszip/dist/jszip.min.js'
+    };
+    for(const [url,file] of Object.entries(libs))
+      await page.route(url,route=>route.fulfill({path:path.join(root,file)}));
+    await page.goto('http://127.0.0.1:'+server.address().port+'/',{waitUntil:'load'});
+
+    // Exercise the actual exporter, with cancellation issued during card 4.
+    // This is deterministic and verifies cleanup rather than relying on timing.
+    const check=await page.evaluate(async()=>{
+      const controller=new AbortController(),progress=[];
+      let renders=0;
+      const fakePage={getViewport:()=>({width:180,height:252})};
+      const fakeArt={numPages:100,getPage:async()=>fakePage};
+      let errorName=null;
+      try {
+        await CardExporter.exportDeck({
+          art:fakeArt,dimensions:(w,h)=>({cw:w,ch:h}),
+          renderCard:async()=>{
+            renders++;
+            const canvas=document.createElement('canvas');
+            canvas.width=180;canvas.height=252;
+            const ctx=canvas.getContext('2d');
+            ctx.fillStyle='#327ac2';ctx.fillRect(0,0,180,252);
+            return canvas;
+          },
+          trimmedPdf:async()=>{throw Error('Cancelled deck reached trimmed PDF generation');},
+          PDFLib,JSZip,CardLayout,CardQuantities,
+          dpi:72,copies:1,quantityOverrides:'',useLastPageAsBack:false,trimMm:{},
+          signal:controller.signal,
+          onProgress:message=>{
+            progress.push(message);
+            if(message==='Rendering card 4 of 100')controller.abort();
+          }
+        });
+      } catch(error) {errorName=error.name;}
+      return {renders,errorName,progress};
+    });
+    assert.equal(check.errorName,'AbortError');
+    assert.equal(check.renders,3,'Rendering should stop before card four');
+    assert.ok(check.progress.includes('Export interrupted.'));
+
+    // Exercise the visible Cancel button and confirm the export UI unlocks.
+    await page.locator('#art').setInputFiles({
+      name:'cancel-and-retry.pdf',mimeType:'application/pdf',buffer:await fixture(true)
+    });
+    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Applied explicit artwork TrimBox'));
+    await page.evaluate(()=>{
+      window.__realExportDeck=CardExporter.exportDeck;
+      CardExporter.exportDeck=({signal})=>new Promise((resolve,reject)=>{
+        signal.addEventListener('abort',()=>{
+          const error=new Error('Export cancelled.');error.name='AbortError';reject(error);
+        },{once:true});
+      });
+    });
+    await page.locator('#export').click();
+    assert.equal(await page.locator('#cancel').isVisible(),true);
+    await page.locator('#cancel').click();
+    await page.waitForFunction(()=>document.querySelector('#status').textContent==='Export cancelled. No ZIP was created.');
+    assert.equal(await page.locator('#cancel').isVisible(),false);
+    assert.equal(await page.locator('#export').isEnabled(),true);
+    assert.equal(await page.locator('#download').isVisible(),false);
+
+    await page.evaluate(()=>{CardExporter.exportDeck=window.__realExportDeck;});
+    const download=page.waitForEvent('download',{timeout:90000});
+    await page.locator('#export').click();
+    const archive=await JSZip.loadAsync(fs.readFileSync(await (await download).path()));
+    assert.ok(archive.file('individual-cards/card-001.png'),'Retry must produce actual card assets.');
+    assert.equal(await page.locator('#cancel').isVisible(),false);
+  }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
+});
