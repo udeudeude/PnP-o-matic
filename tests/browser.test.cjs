@@ -676,3 +676,43 @@ test('cancel after rendering begins, then retry a completed export', {timeout:18
     assert.equal(await page.locator('#cancel').isVisible(),false);
   }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
 });
+
+
+test('replacing valid artwork with a corrupt PDF clears stale export and recovers', {timeout:90000},async()=>{
+  const server=await serve(),browser=await browserType.launch({
+    headless:true,...(browserType===chromium?{args:['--no-sandbox']}:{})
+  });
+  try {
+    const page=await browser.newPage();
+    const libs={
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js':'node_modules/pdfjs-dist/build/pdf.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js':'node_modules/pdfjs-dist/build/pdf.worker.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js':'node_modules/pdf-lib/dist/pdf-lib.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js':'node_modules/jszip/dist/jszip.min.js'
+    };
+    for(const [url,file] of Object.entries(libs))
+      await page.route(url,route=>route.fulfill({path:path.join(root,file)}));
+    await page.goto('http://127.0.0.1:'+server.address().port+'/',{waitUntil:'load'});
+    await page.locator('#art').setInputFiles({
+      name:'valid.pdf',mimeType:'application/pdf',buffer:await fixture(true)
+    });
+    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Applied explicit artwork TrimBox'));
+    assert.equal(await page.locator('#export').isEnabled(),true);
+
+    await page.locator('#art').setInputFiles({
+      name:'corrupt.pdf',mimeType:'application/pdf',buffer:Buffer.from('not a PDF')
+    });
+    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Cannot load PDF'));
+    assert.equal(await page.locator('#export').isDisabled(),true);
+    assert.equal(await page.locator('#prev').isDisabled(),true);
+    assert.equal(await page.locator('#download').isVisible(),false);
+    assert.match(await page.locator('#quantitySummary').textContent(),/Load artwork/);
+    assert.equal(await page.locator('#page').textContent(),'No file');
+
+    await page.locator('#art').setInputFiles({
+      name:'restored.pdf',mimeType:'application/pdf',buffer:await fixture(true)
+    });
+    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Applied explicit artwork TrimBox'));
+    assert.equal(await page.locator('#export').isEnabled(),true);
+  }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
+});
