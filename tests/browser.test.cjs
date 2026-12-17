@@ -18,7 +18,7 @@ const root = path.resolve(__dirname,'..');
 function serve() {
   const server=http.createServer((req,res)=>{
     const name=(req.url==='/'?'index.html':req.url.slice(1));
-    if(!['index.html','deck-layout.js'].includes(name)){res.writeHead(404);res.end();return;}
+    if(!['index.html','deck-layout.js','template-detect.js'].includes(name)){res.writeHead(404);res.end();return;}
     const data=fs.readFileSync(path.join(root,'web',name));
     res.writeHead(200,{'content-type':name.endsWith('.js')?'text/javascript':'text/html'});
     res.end(data);
@@ -51,7 +51,9 @@ test('full PDF-to-ZIP workflow with true-alpha corners and TTS-friendly texture'
     for(const [url,file] of Object.entries(libs))await page.route(url,route=>route.fulfill({path:path.join(root,file)}));
     await page.goto('http://127.0.0.1:'+server.address().port+'/',{waitUntil:'load'});
     await page.locator('#art').setInputFiles({name:'example.pdf',mimeType:'application/pdf',buffer:await fixture(true)});
-    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Applied explicit artwork TrimBox'),null,{timeout:30000});
+    try{
+      await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Applied explicit artwork TrimBox'),null,{timeout:12000});
+    }catch(e){throw new Error('TrimBox was not applied. Status: '+await page.locator('#status').textContent()+'; browser errors: '+errors.join(' | '),{cause:e});}
     assert.ok(Math.abs(Number(await page.locator('#left').inputValue())-12/72*25.4)<.001);
     assert.ok(Math.abs(Number(await page.locator('#top').inputValue())-12/72*25.4)<.001);
     await page.locator('#back').selectOption('last');
