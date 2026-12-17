@@ -99,7 +99,15 @@ async function detectOutline(){
     $('status').textContent='Unusable cut line geometry. Enter trim measurements manually.';return false;
   }
   for(const [id,value] of Object.entries(values))$(id).value=value.toFixed(3);
-  $('status').textContent='Possible cut line detected from colored template '+(sample?'image':'PDF')+'. Inspect the source overlay, especially corners, before exporting.';
+  let radiusMessage='Corner radius was not inferred; verify it manually.';
+  if(Number.isFinite(box.radiusPixels)&&box.radiusPixels>0){
+    const radiusMm=box.radiusPixels/((pixelsPerPointX+pixelsPerPointY)/2)/MM;
+    if(radiusMm>0&&radiusMm<Math.min(a.width,a.height)/2/MM){
+      $('radius').value=radiusMm.toFixed(3);
+      radiusMessage='Estimated corner radius: '+radiusMm.toFixed(2)+' mm. Verify against the die line.';
+    }
+  }
+  $('status').textContent='Possible cut line detected from colored template '+(sample?'image':'PDF')+'. '+radiusMessage;
   previewMode=1;updateModeButton();await refresh();return true;
 }
 $('detectOutline').onclick=()=>detectOutline().catch(e=>{$('status').textContent='Cut line detection: '+e.message;});
