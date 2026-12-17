@@ -77,7 +77,7 @@ test('full PDF-to-ZIP workflow with true-alpha corners and TTS-friendly texture'
     assert.equal(manifest.tabletop_simulator[0].hidden_slot_index,
       manifest.tabletop_simulator[0].columns*manifest.tabletop_simulator[0].rows-1);
     const pdf=await PDFLib.PDFDocument.load(await zip.file('trimmed-cards.pdf').async('uint8array'));
-    assert.equal(pdf.getPageCount(),2);
+    assert.equal(pdf.getPageCount(),3,'Trimmed PDF should retain the common back page');
     assert.ok(Math.abs(pdf.getPage(0).getWidth()-216)<.001,'Finished width differs from TrimBox');
     assert.ok(Math.abs(pdf.getPage(0).getHeight()-316)<.001,'Finished height differs from TrimBox');
     const pdfOperators=await page.evaluate(async data=>{
