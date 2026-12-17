@@ -1324,8 +1324,11 @@ test('repository PDF fixtures validate real page boxes and reject mixed deck siz
       name:'subpixel-mixed-size.pdf',mimeType:'application/pdf',
       buffer:Buffer.from(await nearMatch.save())
     });
-    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('2 PDF pages loaded.'));
-    await page.waitForFunction(()=>!document.querySelector('#export').disabled);
+    // Source readiness is indicated by the new two-page preview and export
+    // button, not a transient status sentence that auto-detection may replace.
+    await page.waitForFunction(()=>
+      document.querySelector('#page').textContent.includes(' / 2')&&
+      !document.querySelector('#export').disabled);
     for(const id of ['left','right','top','bottom'])
       await page.locator('#'+id).fill('0');
     await page.evaluate(()=>window.__encoded=0);
