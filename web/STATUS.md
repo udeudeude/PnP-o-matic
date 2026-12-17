@@ -186,3 +186,23 @@ Outstanding work remains genuine manufacturer templates, actual platform imports
 2. Instrument high-resolution memory and download behavior in WebKit and, when available, actual Apple devices.
 3. Benchmark real downloaded Panda and The Game Crafter templates and reject false-positive dieline geometry.
 4. Verify actual third-party imports and hardware Safari. GitHub Pages administrator setup remains necessary.
+
+## Cycle 9 — December 17, 2026
+
+### Implemented
+- Added eight **Include in ZIP** switches: finished cards plus each of the seven tabletop targets. All are on by default so earlier output sets remain available. Export is disabled when nothing is selected. Selection changes invalidate an old ZIP and all switches are locked during export.
+- Conditioned output generation at its source, not just deletion after ZIP creation: Tabletop Simulator-only exports skip per-card PNG encoding, vector-PDF generation, the contact-sheet PDF and all unrelated sprite sheets. Board Game Arena-only exports also skip PNG sprite encoding, producing WebP when supported. Choosing finished cards alone skips every tabletop grid. Tabletopia and VirtualTabletop.io automatically include the unique PNG fronts they require.
+- Preserved the root card quantity map and manifest across every export. Bumped the manifest to **version 5** with explicit `selected_targets`. The preflight estimate no longer counts repeated instances when no selected target needs repeated card placements.
+- Added selection validation unit tests and a Chromium/Linux WebKit browser acceptance case exercising Tabletop Simulator-only, finished-cards-only and Tabletopia-only ZIPs, including CRC integrity and absence of unselected assets. Updated guides for the selective archive behavior.
+- Reviewed The Game Crafter's [official template instructions](https://help.thegamecrafter.com/article/39-templates) and Panda's [manufacturer tools](https://pandagm.com/tools/). Both provide relevant design guidance, but actual downloaded manufacturer template-file detection has **not** been tested.
+
+### Verification and limitations
+- The standalone JavaScript/syntax job passed in [GitHub Actions run 50059289089](https://github.com/udeudeude/PnP-o-matic/actions/runs/50059289089). Chromium and Linux WebKit integration jobs were still running when this status entry was first committed; their final conclusions must be checked and recorded before calling browser validation successful.
+- All browser fixture PDFs are synthetic. There is still no verified import into any third-party platform, no physical Apple Safari test, and no public GitHub Pages deployment. Enabling Pages in repository settings remains outside the available integration.
+- Selective outputs reduce redundant rendering/encoding and ZIP size. They do **not** eliminate JSZip's in-memory final archive or the memory limits of Safari.
+
+### Next priorities
+1. Confirm all three browser/unit CI jobs, repair any failures, and capture a final passing run.
+2. Test official Panda generator and The Game Crafter template **files**, not just their instructions.
+3. Expand high-resolution large-deck/physical Safari verification and reduce archive buffering.
+4. Conduct real in-service imports; activate Pages through repository administration before claiming a public release.
