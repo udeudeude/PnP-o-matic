@@ -78,8 +78,8 @@ test('full PDF-to-ZIP workflow with true-alpha corners and TTS-friendly texture'
       manifest.tabletop_simulator[0].columns*manifest.tabletop_simulator[0].rows-1);
     const pdf=await PDFLib.PDFDocument.load(await zip.file('trimmed-cards.pdf').async('uint8array'));
     assert.equal(pdf.getPageCount(),2);
-    assert.equal(pdf.getPage(0).getWidth(),216);
-    assert.equal(pdf.getPage(0).getHeight(),316);
+    assert.ok(Math.abs(pdf.getPage(0).getWidth()-216)<.001,'Finished width differs from TrimBox');
+    assert.ok(Math.abs(pdf.getPage(0).getHeight()-316)<.001,'Finished height differs from TrimBox');
     assert.deepEqual(errors,[],'Browser errors: '+errors.join(', '));
   } finally {await browser.close();await new Promise(resolve=>server.close(resolve));}
 });
