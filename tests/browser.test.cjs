@@ -205,8 +205,16 @@ test('detects trim from matching PNG template, previews it, and rejects mismatch
     for(let i=0;i<im.data.length;i+=4)im.data.set([255,255,255,255],i);
     function red(x,y){const offset=(y*w+x)*4;im.data.set([244,0,32,255],offset);}
     // Artwork is 240x340 PDF points, so this RGB image maps at 3 pixels per point.
-    for(let x=36;x<=684;x++){red(x,36);red(x,984);}
-    for(let y=36;y<=984;y++){red(36,y);red(684,y);}
+    const left=36,right=684,top=36,bottom=984,radiusPx=48;
+    for(let x=left+radiusPx;x<=right-radiusPx;x++){red(x,top);red(x,bottom);}
+    for(let y=top+radiusPx;y<=bottom-radiusPx;y++){red(left,y);red(right,y);}
+    for(let j=0;j<=300;j++){
+      const ang=Math.PI/2*j/300,c=Math.cos(ang),s=Math.sin(ang);
+      red(Math.round(left+radiusPx-radiusPx*c),Math.round(top+radiusPx-radiusPx*s));
+      red(Math.round(right-radiusPx+radiusPx*c),Math.round(top+radiusPx-radiusPx*s));
+      red(Math.round(right-radiusPx+radiusPx*c),Math.round(bottom-radiusPx+radiusPx*s));
+      red(Math.round(left+radiusPx-radiusPx*c),Math.round(bottom-radiusPx+radiusPx*s));
+    }
     await page.locator('#template').setInputFiles({
       name:'die.png',mimeType:'image/png',buffer:PNG.sync.write(im)
     });
@@ -217,6 +225,8 @@ test('detects trim from matching PNG template, previews it, and rejects mismatch
       assert.ok(Math.abs(Number(await page.locator('#'+edge).inputValue())-12/72*25.4)<.15,
         edge+' cutline did not scale from template pixels into PDF points');
     }
+    assert.ok(Math.abs(Number(await page.locator('#radius').inputValue())-48/3/72*25.4)<.4,
+      'Expected a manufacturer corner radius derived from the curved outline');
     await page.locator('#mode').click(); // source overlay -> image template preview
     assert.match(await page.locator('#page').textContent(),/Template 1 \/ 1/);
     await page.locator('#next').click(); // image is only one page
