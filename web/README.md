@@ -19,12 +19,15 @@ The ZIP includes:
 
 **Deployment remains blocked** until GitHub Pages is enabled under the repository Pages settings. See [DEPLOYMENT.md](./DEPLOYMENT.md). Automated Chromium tests and unit tests run under [GitHub Actions](https://github.com/udeudeude/PnP-o-matic/actions/workflows/web-tests.yml).
 
+
+Recent improvements: image-template uploads, cautious circular radius estimates from colored arcs, 320-pixel touch-screen layouts, and a persistent user-tappable ZIP link for Safari. The browser acceptance suite now runs in Chromium and Linux WebKit. This is **not** a claim of real iPhone, iPad, or macOS Safari testing; see [STATUS.md](./STATUS.md).
+
 ## Goal
-Convert one-card-per-page, print-ready PDFs with bleed into accurately trimmed digital card assets. Accept a manufacturer's template PDF (for example Panda Game Manufacturing or The Game Crafter), extract or manually calibrate the finished cut rectangle and corner radius, and reuse that profile for a deck.
+Convert one-card-per-page, print-ready PDFs with bleed into accurately trimmed digital card assets. Accept a manufacturer's template PDF, PNG, or JPEG, PNG, or JPEG (for example Panda Game Manufacturing or The Game Crafter), extract or manually calibrate the finished cut rectangle and corner radius, and reuse that profile for a deck.
 
 ## Required processing
 1. Upload template PDF and artwork PDF; keep source files local in the browser.
-2. Inspect PDF page boxes, trim/crop marks and template paths. Never infer an authoritative die line from a PDF page edge alone.
+2. Inspect PDF page boxes, trim/crop marks and template guides. For PNG/JPEG template images, require matching artwork proportions. Never infer an authoritative die line from a PDF page edge alone.
 3. Show zoomable overlays and numerical adjustments for cut rectangle, rotation, radius, and bleed. Require user confirmation when automatic detection is uncertain.
 4. Apply one calibrated transform to every page, with per-page exceptions if necessary.
 5. Produce individually named transparent rounded-corner PNGs at user-selectable resolution, with antialiased edges.
