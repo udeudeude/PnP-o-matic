@@ -206,3 +206,17 @@ Outstanding work remains genuine manufacturer templates, actual platform imports
 2. Test official Panda generator and The Game Crafter template **files**, not just their instructions.
 3. Expand high-resolution large-deck/physical Safari verification and reduce archive buffering.
 4. Conduct real in-service imports; activate Pages through repository administration before claiming a public release.
+
+## Cycle 10 — December 17, 2026
+
+### Implemented
+- Added multi-file PNG/JPEG source deck input. Files are naturally ordered by filename and a named `back.png` or `shared-back.png` becomes the final shared-back page. Imported images keep their original pixel data and are placed into an in-browser PDF at 300 pixels per inch; mismatched image sizes, duplicate names, mixed PDFs/images, empty or extremely large input files are rejected before export.
+- Recognizes an **825 × 1125** image canvas as matching The Game Crafter's documented poker-card artwork dimensions, and proposes its **1/8-inch (3.175 mm)** edge cut when the original 3 mm defaults have not been customized. This is a size-based suggestion, not verified manufacturer-template recognition; corner radius still requires inspection.
+- Prevents a stale asynchronous import from activating artwork after the user selects a replacement source. Prior downloads and preview state are immediately invalidated on selection change.
+- Added image-source unit tests, and a Chromium/Linux WebKit PDF-to-ZIP browser acceptance case using three 825 × 1125 PNG images in deliberately scrambled filename order. The browser test checks named shared-back selection, color identity and order, finished dimensions, alpha transparency, PDF output, and ZIP checksums.
+- Documentation now distinguishes raster source PDFs from vector-preserving original-PDF exports and describes the 300-pixel-per-inch import assumption.
+
+### Verification and remaining limitations
+- Test execution on the resulting commit is pending GitHub Actions; do not claim the new import is verified until the jobs pass.
+- Genuine manufacturer template **files** have still not been evaluated; The Game Crafter dimension and 300-pixel-per-inch claims were verified against their official published specifications, not a real downloaded template.
+- No actual third-party platform import or physical Apple Safari test, and GitHub Pages remains disabled. Existing large-deck memory limitations continue.

@@ -19,7 +19,7 @@ const root = path.resolve(__dirname,'..');
 function serve() {
   const server=http.createServer((req,res)=>{
     const name=(req.url==='/'?'index.html':req.url.slice(1));
-    if(!['index.html','deck-layout.js','card-quantities.js','template-detect.js','export-pipeline.js','export-budget.js'].includes(name)){res.writeHead(404);res.end();return;}
+    if(!['index.html','deck-layout.js','card-quantities.js','template-detect.js','export-pipeline.js','export-budget.js','image-source.js'].includes(name)){res.writeHead(404);res.end();return;}
     const data=fs.readFileSync(path.join(root,'web',name));
     res.writeHead(200,{'content-type':name.endsWith('.js')?'text/javascript':'text/html'});
     res.end(data);
@@ -799,4 +799,63 @@ test('selective exports omit unselected platform payloads and recover after chan
     await browser.close();
     await new Promise(resolve=>server.close(resolve));
   }
+});
+
+
+test('imports a numbered PNG deck with named shared back and accurate 300-pixel geometry',
+  {timeout:180000},async()=>{
+  const server=await serve();
+  const browser=await browserType.launch({headless:true,...(browserType===chromium?{args:['--no-sandbox']}:{})});
+  try{
+    const page=await browser.newPage({acceptDownloads:true});
+    const libs={
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js':'node_modules/pdfjs-dist/build/pdf.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js':'node_modules/pdfjs-dist/build/pdf.worker.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js':'node_modules/pdf-lib/dist/pdf-lib.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js':'node_modules/jszip/dist/jszip.min.js'
+    };
+    for(const [url,file] of Object.entries(libs))
+      await page.route(url,route=>route.fulfill({path:path.join(root,file)}));
+    await page.goto('http://127.0.0.1:'+server.address().port+'/',{waitUntil:'load'});
+    function png(color){
+      const img=new PNG({width:825,height:1125});
+      for(let i=0;i<img.data.length;i+=4)img.data.set([...color,255],i);
+      return PNG.sync.write(img);
+    }
+    // Deliberately unsorted: card-2 must precede card-10 and back.png goes last.
+    await page.locator('#art').setInputFiles([
+      {name:'card-10.png',mimeType:'image/png',buffer:png([220,20,20])},
+      {name:'back.png',mimeType:'image/png',buffer:png([30,30,220])},
+      {name:'card-2.png',mimeType:'image/png',buffer:png([20,210,20])}
+    ]);
+    await page.waitForFunction(()=>document.querySelector('#quantitySummary').textContent.includes('2 faces'),
+      null,{timeout:30000});
+    assert.equal(await page.locator('#back').inputValue(),'last');
+    assert.equal(Number(await page.locator('#left').inputValue()),3.175);
+    assert.match(await page.locator('#status').textContent(),/The Game Crafter poker image dimensions/);
+    for(const box of await page.locator('.target-grid input').all())
+      if(await box.getAttribute('id')!=='target_core')await box.uncheck();
+    await page.locator('#dpi').fill('144');
+    await page.locator('#dpi').dispatchEvent('change');
+    const download=page.waitForEvent('download',{timeout:120000});
+    await page.locator('#export').click();
+    const zip=await JSZip.loadAsync(fs.readFileSync(await (await download).path()),{checkCRC32:true});
+    const manifest=JSON.parse(await zip.file('manifest.json').async('string'));
+    assert.equal(manifest.faces,2);
+    assert.equal(manifest.has_shared_back,true);
+    assert.equal(manifest.selected_targets.join(','),'core');
+    const first=PNG.sync.read(await zip.file('individual-cards/card-001.png').async('nodebuffer'));
+    const second=PNG.sync.read(await zip.file('individual-cards/card-002.png').async('nodebuffer'));
+    const back=PNG.sync.read(await zip.file('individual-cards/shared-back.png').async('nodebuffer'));
+    assert.equal(first.width,360);
+    assert.equal(first.height,504);
+    assert.ok(pixel(first,180,252)[1]>180,'card-2.png should be the first face');
+    assert.ok(pixel(second,180,252)[0]>180,'card-10.png should be the second face');
+    assert.ok(pixel(back,180,252)[2]>180,'named back.png should be the shared back');
+    assert.equal(pixel(first,0,0)[3],0,'PNG corner should remain transparent');
+    const pdf=await PDFLib.PDFDocument.load(await zip.file('trimmed-cards.pdf').async('uint8array'));
+    assert.equal(pdf.getPageCount(),3);
+    assert.ok(Math.abs(pdf.getPage(0).getWidth()-180)<.01);
+    assert.ok(Math.abs(pdf.getPage(0).getHeight()-252)<.01);
+  }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
 });

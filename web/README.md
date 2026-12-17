@@ -4,7 +4,7 @@ This module belongs in PnP-o-matic, alongside the existing macOS print-and-play 
 
 ## Current implementation
 
-The browser application is in [index.html](./index.html). It uses [deck-layout.js](./deck-layout.js), [card-quantities.js](./card-quantities.js), [template-detect.js](./template-detect.js), the [bounded-canvas export pipeline](./export-pipeline.js), and the [resource preflight estimator](./export-budget.js). It is committed alongside the original macOS application without replacing it.
+The browser application is in [index.html](./index.html). It also uses [image-source.js](./image-source.js) to import entire PNG/JPEG decks without requiring a separate PDF conversion. It uses [deck-layout.js](./deck-layout.js), [card-quantities.js](./card-quantities.js), [template-detect.js](./template-detect.js), the [bounded-canvas export pipeline](./export-pipeline.js), and the [resource preflight estimator](./export-budget.js). It is committed alongside the original macOS application without replacing it.
 
 The ZIP includes:
 
@@ -19,6 +19,8 @@ The ZIP includes:
 - Shared platform artwork, import instructions, and a machine-readable manifest.
 
 **Direct imports into the third-party services are not yet verified.** The Screentop.gg output currently requires manual variant mapping and Board Game Arena requires game programming. See [PLATFORMS.md](./PLATFORMS.md) for precise instructions and current limits.
+
+**PNG/JPEG artwork input:** Select several image files in the Artwork picker (or a single PDF). Images are sorted by natural filename order, so `card-2.png` precedes `card-10.png`. An image named `back.png` or `shared-back.png` is placed last and selected automatically as the common back. All images must have identical pixel dimensions; combining images with PDFs, mismatched card sizes, duplicate names and oversized inputs fails with an explanatory message rather than silently stretching artwork. Images are embedded locally in a temporary PDF at **300 pixels per inch**, consistent with The Game Crafter's published templates, without resampling; JPEG EXIF display rotation is not normalized. An **825 × 1125** source image is recognized as *compatible in dimensions* with The Game Crafter poker-card files and suggests **3.175 mm** bleed when the original default 3 mm settings are untouched. It does not prove manufacturing provenance, and the corner radius still requires inspection. The resulting trimmed PDF contains raster images where the source is raster; vector preservation applies to original vector PDFs.
 
 **Selective exports:** The Include in ZIP checkboxes let you produce only the outputs you need. All eight are selected by default for continuity with prior versions. Choosing only **Tabletop Simulator**, for example, omits the finished card PDFs, per-face PNGs, Screentop/Playground sprites, and every other platform's repeated card imagery. Choosing only **Finished cards** creates transparent PNGs, the vector-clipped PDF and contact sheet without generating any platform atlases. **Tabletopia** and **VirtualTabletop.io** require unique card fronts in `individual-cards/`, so those files are included when either is selected even if Finished cards is not. The root `manifest.json` and `card-map.csv` are always included. Choose at least one output. This reduces redundant encoding and final ZIP size but does not make very large browser exports constant-memory.
 

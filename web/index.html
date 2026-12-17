@@ -2,15 +2,16 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PnP-o-matic | Digital Card Finisher</title>
 <style>
 :root{font:16px system-ui,sans-serif;color:#e9edf4;background:#111722}*{box-sizing:border-box}body{margin:0}header{padding:24px max(20px,calc((100vw - 1100px)/2));background:#1b2636;border-bottom:1px solid #3a485b}h1{margin:0;font-size:1.7rem}p{line-height:1.5;color:#bac6d7}main{max-width:1100px;margin:auto;padding:22px;display:grid;grid-template-columns:330px 1fr;gap:22px}.panel{background:#1b2636;border:1px solid #35455b;border-radius:14px;padding:18px;margin-bottom:16px}h2{font-size:1.05rem;margin:0 0 15px}label{display:block;margin:12px 0 4px;font-size:.9rem}input,select,button{font:inherit}input[type=file]{width:100%;font-size:.8rem}input[type=number],input[type=text],select{width:100%;padding:9px;background:#0e1723;color:white;border:1px solid #53647a;border-radius:7px}button{background:#81d4b0;color:#09251c;border:0;border-radius:8px;padding:12px 16px;font-weight:700;cursor:pointer}button:disabled{opacity:.4;cursor:not-allowed}#download:not([hidden]){display:inline-block;margin-top:12px;padding:10px 14px;border-radius:8px;background:#d6e4ff;color:#162840;font-weight:700;text-decoration:none}#download[hidden],#cancel[hidden]{display:none}.secondary{background:#35465b;color:white}button+button{margin-left:6px}#preview-controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}#preview-controls button{margin-left:0}#page{min-width:74px;text-align:center}.grid{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}.preview{min-height:450px;display:grid;place-items:center;background-color:#fff;background-image:linear-gradient(45deg,#ddd 25%,transparent 25%),linear-gradient(-45deg,#ddd 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#ddd 75%),linear-gradient(-45deg,transparent 75%,#ddd 75%);background-size:24px 24px;background-position:0 0,0 12px,12px -12px,-12px 0;border-radius:10px;overflow:hidden;padding:18px}.preview canvas{max-width:100%;max-height:62vh;object-fit:contain;box-shadow:0 5px 25px #0005}#status{white-space:pre-wrap;font-size:.87rem;color:#a7d9c6}small{color:#aebbd0}footer{max-width:1100px;margin:20px auto;padding:15px;color:#9aa9bc}@media(max-width:750px){main{grid-template-columns:1fr}.preview{min-height:300px}}  .targets{margin:14px 0;border:1px solid #53647a;border-radius:9px;padding:8px 12px 12px}.targets legend{font-weight:650;font-size:.91rem;padding:0 6px}.target-grid label{display:flex;align-items:center;gap:10px;min-height:42px;margin:0;font-size:.88rem;cursor:pointer}.target-grid input{width:19px;height:19px;flex-shrink:0;accent-color:#81d4b0} </style></head>
-<body><header><h1>PnP-o-matic <span style="font-weight:400;color:#81d4b0">/ Digital Card Finisher</span></h1><p>Convert print-ready card PDFs into trimmed cards, transparent images, and virtual tabletop assets. Processing stays on this device.</p></header>
+<body><header><h1>PnP-o-matic <span style="font-weight:400;color:#81d4b0">/ Digital Card Finisher</span></h1><p>Convert print-ready card PDFs or image decks into trimmed cards, transparent images, and virtual tabletop assets. Processing stays on this device.</p></header>
 <main><section>
-<div class="panel"><h2>1. Source files</h2><label for="art">Card artwork PDF (one card per page)</label><input id="art" type="file" accept="application/pdf,.pdf"><label for="template">Manufacturer template (PDF or PNG/JPEG)</label><input id="template" type="file" accept="application/pdf,image/png,image/jpeg,.pdf,.png,.jpg,.jpeg"><p><small>A matching template PDF, PNG or JPEG can provide the colored cut line. Inspect suggested cuts before exporting.</small></p></div>
+<div class="panel"><h2>1. Source files</h2><label for="art">Artwork PDF or individual PNG/JPEG cards</label><input id="art" type="file" accept="application/pdf,image/png,image/jpeg,.pdf,.png,.jpg,.jpeg" multiple><p><small>Choose one PDF, or select all card images together. Images use natural filename order (card-2 before card-10); back.png or shared-back.png goes last. Image files are interpreted at 300 pixels per inch.</small></p><label for="template">Manufacturer template (PDF or PNG/JPEG)</label><input id="template" type="file" accept="application/pdf,image/png,image/jpeg,.pdf,.png,.jpg,.jpeg"><p><small>A matching template PDF, PNG or JPEG can provide the colored cut line. Inspect suggested cuts before exporting.</small></p></div>
 <div class="panel"><h2>2. Trim geometry</h2><label for="profile">Manufacturer preset</label><select id="profile"><option value="manual">Custom / manual measurements</option><option value="panda">Panda standard cards (3 mm bleed, 2.5 mm radius)</option><option value="tgc">The Game Crafter cards (1/8 inch bleed; verify radius)</option></select><div class="grid"><div><label>Left bleed (mm)</label><input id="left" type="number" step=".1" value="3"></div><div><label>Right bleed (mm)</label><input id="right" type="number" step=".1" value="3"></div><div><label>Top bleed (mm)</label><input id="top" type="number" step=".1" value="3"></div><div><label>Bottom bleed (mm)</label><input id="bottom" type="number" step=".1" value="3"></div><div><label>Corner radius (mm)</label><input id="radius" type="number" min="0" step=".1" value="3"></div><div><label>PNG resolution (pixels/in)</label><input id="dpi" type="number" min="72" max="600" step="1" value="300"></div></div><button id="detect" class="secondary" type="button">Read PDF TrimBox</button><button id="detectOutline" class="secondary" type="button">Find colored cut line</button><p><small>Uses an explicit TrimBox from artwork, or a same-sized template. Otherwise enter measurements manually. Rounded corners are clipped with antialiasing.</small></p></div>
-<div class="panel"><h2>3. Deck export</h2><label>Card back</label><select id="back"><option value="none">No back</option><option value="last">Last PDF page is the common back</option></select><label for="copies">Default copies per face</label><input id="copies" type="number" min="1" max="99" value="1"><label for="overrides">Per-face quantity overrides (optional)</label><input id="overrides" type="text" spellcheck="false" placeholder="e.g. 1:3, 5:2" aria-describedby="quantitySummary"><p><small>Use face number:copies, separated by commas. For example 1:3, 5:2 makes three copies of face 1 and two of face 5; other faces use the default.</small></p><p id="quantitySummary" aria-live="polite"><small>Load artwork to calculate deck size.</small></p><fieldset class="targets"><legend>Include in ZIP</legend><div class="target-grid"><label><input type="checkbox" id="target_core" checked> Finished cards (PNGs and PDFs)</label><label><input type="checkbox" id="target_tabletop_simulator" checked> Tabletop Simulator</label><label><input type="checkbox" id="target_tabletop_playground" checked> Tabletop Playground</label><label><input type="checkbox" id="target_tabletopia" checked> Tabletopia</label><label><input type="checkbox" id="target_playingcards_io" checked> PlayingCards.io</label><label><input type="checkbox" id="target_screentop" checked> Screentop.gg</label><label><input type="checkbox" id="target_board_game_arena" checked> Board Game Arena</label><label><input type="checkbox" id="target_virtualtabletop_io" checked> VirtualTabletop.io</label></div><small>All outputs are selected by default. Uncheck unused services to reduce download size and processing.</small></fieldset><p id="budgetSummary" aria-live="polite"><small>Export resource estimate appears after loading artwork.</small></p><p><small>Every ZIP includes a manifest and card quantity map. Finished cards adds transparent PNGs, vector PDF and contact sheet; each tabletop option adds only its selected platform assets.</small></p><button id="export" disabled>Export ZIP</button><button id="cancel" class="secondary" type="button" hidden>Cancel export</button><a id="download" hidden download="pnp-o-matic-digital-cards.zip">Download finished ZIP</a><p id="status" role="status">Choose an artwork PDF to begin.</p></div>
+<div class="panel"><h2>3. Deck export</h2><label>Card back</label><select id="back"><option value="none">No back</option><option value="last">Last PDF page or image is the common back</option></select><label for="copies">Default copies per face</label><input id="copies" type="number" min="1" max="99" value="1"><label for="overrides">Per-face quantity overrides (optional)</label><input id="overrides" type="text" spellcheck="false" placeholder="e.g. 1:3, 5:2" aria-describedby="quantitySummary"><p><small>Use face number:copies, separated by commas. For example 1:3, 5:2 makes three copies of face 1 and two of face 5; other faces use the default.</small></p><p id="quantitySummary" aria-live="polite"><small>Load artwork to calculate deck size.</small></p><fieldset class="targets"><legend>Include in ZIP</legend><div class="target-grid"><label><input type="checkbox" id="target_core" checked> Finished cards (PNGs and PDFs)</label><label><input type="checkbox" id="target_tabletop_simulator" checked> Tabletop Simulator</label><label><input type="checkbox" id="target_tabletop_playground" checked> Tabletop Playground</label><label><input type="checkbox" id="target_tabletopia" checked> Tabletopia</label><label><input type="checkbox" id="target_playingcards_io" checked> PlayingCards.io</label><label><input type="checkbox" id="target_screentop" checked> Screentop.gg</label><label><input type="checkbox" id="target_board_game_arena" checked> Board Game Arena</label><label><input type="checkbox" id="target_virtualtabletop_io" checked> VirtualTabletop.io</label></div><small>All outputs are selected by default. Uncheck unused services to reduce download size and processing.</small></fieldset><p id="budgetSummary" aria-live="polite"><small>Export resource estimate appears after loading artwork.</small></p><p><small>Every ZIP includes a manifest and card quantity map. Finished cards adds transparent PNGs, vector PDF and contact sheet; each tabletop option adds only its selected platform assets.</small></p><button id="export" disabled>Export ZIP</button><button id="cancel" class="secondary" type="button" hidden>Cancel export</button><a id="download" hidden download="pnp-o-matic-digital-cards.zip">Download finished ZIP</a><p id="status" role="status">Choose a PDF or card images to begin.</p></div>
 </section><section><div class="panel"><h2>Live preview</h2><div id="preview-controls"><button id="prev" class="secondary" disabled>Previous</button><span id="page">No file</span><button id="next" class="secondary" disabled>Next</button><button id="mode" class="secondary">View source + cut line</button></div><div class="preview"><canvas id="canvas"></canvas></div><p><small>The preview shows the finished shape. Transparent corners appear over the checkerboard. The PDF export uses a vector clipping path where supported.</small></p></div></section></main><footer>Runs in your browser. No artwork is sent to a server. Libraries load from a public content delivery network on first visit.</footer>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script><script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script><script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="deck-layout.js"></script>
 <script src="card-quantities.js"></script>
+<script src="image-source.js"></script>
 <script src="template-detect.js"></script>
 <script src="export-pipeline.js"></script>
 <script src="export-budget.js"></script>
@@ -21,7 +22,7 @@ let art=null,template=null,artBytes=null,templateBytes=null,idx=0,previewMode=0,
 pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 const fields=['left','right','top','bottom','radius','dpi','copies'];
 let templateImage=null,templateImageUrl=null,downloadUrl=null,firstPageSize=null;
-let exportController=null;
+let exportController=null,sourceLoadSeq=0;
 function invalidateDownload(){
   const link=$('download');
   if(downloadUrl){URL.revokeObjectURL(downloadUrl);downloadUrl=null;}
@@ -221,38 +222,74 @@ async function refresh(){
   }catch(e){if(sequence===previewSeq)$('status').textContent='Preview: '+e.message;}
 }
 $('art').addEventListener('change',async e=>{
-  // Replacing a good file with a corrupt PDF must never leave the old document
-  // exportable under the newly selected filename.
+  const token=++sourceLoadSeq;
+  // A replacement must immediately invalidate the prior export and artwork,
+  // even if converting hundreds of images takes time or the next file fails.
   invalidateDownload();
-  const file=e.target.files[0];
+  const selected=Array.from(e.target.files||[]);
   art=null;artBytes=null;firstPageSize=null;
   idx=0;previewMode=0;previewSeq++;
   $('export').disabled=true;$('prev').disabled=true;$('next').disabled=true;
   $('page').textContent='No file';
   $('canvas').width=0;$('canvas').height=0;
   updateModeButton();updateQuantityPreview();updateBudgetPreview();
-  if(!file){$('status').textContent='Choose an artwork PDF to begin.';return;}
-  try {
-    const bytes=await file.arrayBuffer();
-    if(!bytes.byteLength)throw Error('The artwork PDF is empty.');
+  if(!selected.length){$('status').textContent='Choose a PDF or card images to begin.';return;}
+  try{
+    const images=selected.every(CardImageSource.isImageFile);
+    let bytes,converted=null;
+    if(images){
+      $('status').textContent='Preparing '+selected.length+' images in filename order...';
+      converted=await CardImageSource.toPdf(selected,PDFLib,{
+        isCancelled:()=>token!==sourceLoadSeq,
+        onProgress:(n,total,name)=>{
+          if(token===sourceLoadSeq)$('status').textContent='Importing '+n+' / '+total+': '+name;
+        }
+      });
+      bytes=converted.bytes;
+    }else if(selected.length===1&&CardImageSource.isPdfFile(selected[0])){
+      bytes=await selected[0].arrayBuffer();
+    }else{
+      throw Error('Select one PDF, or a collection containing only PNG/JPEG images.');
+    }
+    if(token!==sourceLoadSeq)return;
+    if(!bytes.byteLength)throw Error('The source document is empty.');
     const loaded=await pdfjsLib.getDocument({data:new Uint8Array(bytes.slice(0))}).promise;
-    if(!loaded.numPages)throw Error('The artwork PDF has no pages.');
+    if(token!==sourceLoadSeq){await loaded.destroy();return;}
+    if(!loaded.numPages)throw Error('The source document has no pages.');
     const firstPage=await loaded.getPage(1),vp=firstPage.getViewport({scale:1});
+    if(token!==sourceLoadSeq){await loaded.destroy();return;}
+    if(converted){
+      $('back').value=converted.backLast?'last':'none';
+      if(converted.tgcPokerSize&&['left','right','top','bottom'].every(id=>num(id)===3)){
+        for(const id of ['left','right','top','bottom'])$(id).value='3.175';
+        $('profile').value='tgc';
+      }
+    }
     artBytes=bytes;art=loaded;
     firstPageSize={width:vp.width,height:vp.height};
-    $('export').disabled=false;
     updateQuantityPreview();$('prev').disabled=false;$('next').disabled=false;
-    $('status').textContent=art.numPages+' PDF pages loaded.';
+    $('status').textContent=converted
+      ?loaded.numPages+' image cards loaded at 300 pixels/inch.'+
+        (converted.tgcPokerSize?' Detected an 825 × 1125 pixel canvas compatible with The Game Crafter poker cards; inspect the proposed bleed and radius.':'')
+      :loaded.numPages+' PDF pages loaded.';
     const found=await detectTrimBox();
+    if(token!==sourceLoadSeq)return;
     if(!found&&(template||templateImage))await detectOutline();
+    if(token!==sourceLoadSeq)return;
     await refresh();
+    if(token===sourceLoadSeq&&converted&&!found&&!(template||templateImage)){
+      $('status').textContent=converted.filenames.length+' image cards loaded in numeric filename order'+
+        (converted.backLast?', with the shared back placed last':'')+'. '+
+        (converted.tgcPokerSize?'825 × 1125 pixels matches The Game Crafter poker image dimensions. Check 3.175 mm bleed and the corner radius.':'Verify bleed, dimensions and corner radius.');
+    }
   }catch(e){
+    if(token!==sourceLoadSeq)return;
     art=null;artBytes=null;firstPageSize=null;
     $('export').disabled=true;$('prev').disabled=true;$('next').disabled=true;
     $('page').textContent='No file';
     $('canvas').width=0;$('canvas').height=0;
     updateQuantityPreview();updateBudgetPreview();
-    $('status').textContent='Cannot load PDF: '+e.message;
+    $('status').textContent='Cannot load artwork: '+e.message;
   }
 });
 $('template').addEventListener('change',async e=>{
