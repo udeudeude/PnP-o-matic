@@ -38,7 +38,11 @@ jobs:
 
   browser:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -46,7 +50,9 @@ jobs:
           node-version: '22'
       - name: Install browser test dependencies
         run: npm install --no-save playwright pdf-lib@1.17.1 pdfjs-dist@3.11.174 jszip@3.10.1 pngjs
-      - name: Install Chromium
-        run: npx playwright install --with-deps chromium
+      - name: Install ${{ matrix.engine }}
+        run: npx playwright install --with-deps ${{ matrix.engine }}
       - name: Run PDF-to-ZIP browser acceptance test
+        env:
+          PNP_BROWSER: ${{ matrix.engine }}
         run: node --test tests/browser.test.cjs
