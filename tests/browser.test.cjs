@@ -9,7 +9,8 @@ const { test } = require('node:test');
 const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
-const { chromium } = require('playwright');
+const { chromium, webkit } = require('playwright');
+const browserType=process.env.PNP_BROWSER==='webkit'?webkit:chromium;
 const PDFLib = require('pdf-lib');
 const JSZip = require('jszip');
 const { PNG } = require('pngjs');
@@ -38,7 +39,7 @@ async function fixture(withTrim=true) {
 }
 function pixel(img,x,y) { const i=(Math.floor(y)*img.width+Math.floor(x))*4;return Array.from(img.data.subarray(i,i+4));}
 test('full PDF-to-ZIP workflow with true-alpha corners and TTS-friendly texture', {timeout:180000}, async()=>{
-  const server=await serve(),browser=await chromium.launch({headless:true,args:['--no-sandbox']});
+  const server=await serve(),browser=await browserType.launch({headless:true,...(browserType===chromium?{args:['--no-sandbox']}:{})});
   try {
     const page=await browser.newPage({acceptDownloads:true});
     const errors=[];page.on('pageerror',e=>errors.push(String(e)));
@@ -97,7 +98,7 @@ test('full PDF-to-ZIP workflow with true-alpha corners and TTS-friendly texture'
 });
 
 test('detects a red template trim rectangle on same-sized card artwork', {timeout:90000},async()=>{
-  const server=await serve(),browser=await chromium.launch({headless:true,args:['--no-sandbox']});
+  const server=await serve(),browser=await browserType.launch({headless:true,...(browserType===chromium?{args:['--no-sandbox']}:{})});
   try{
     const page=await browser.newPage();
     const libs={
@@ -123,7 +124,7 @@ test('detects a red template trim rectangle on same-sized card artwork', {timeou
 
 
 test('repeated cards cross the 69-card sheet boundary without duplicating PNG faces', {timeout:180000}, async()=>{
-  const server=await serve(),browser=await chromium.launch({headless:true,args:['--no-sandbox']});
+  const server=await serve(),browser=await browserType.launch({headless:true,...(browserType===chromium?{args:['--no-sandbox']}:{})});
   try {
     const page=await browser.newPage({acceptDownloads:true});
     const errors=[];page.on('pageerror',e=>errors.push(String(e)));
@@ -185,7 +186,7 @@ test('repeated cards cross the 69-card sheet boundary without duplicating PNG fa
 });
 
 test('detects trim from matching PNG template, previews it, and rejects mismatched images', {timeout:90000},async()=>{
-  const server=await serve(),browser=await chromium.launch({headless:true,args:['--no-sandbox']});
+  const server=await serve(),browser=await browserType.launch({headless:true,...(browserType===chromium?{args:['--no-sandbox']}:{})});
   try{
     const page=await browser.newPage();
     const libs={
