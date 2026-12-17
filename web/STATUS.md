@@ -29,3 +29,24 @@ GitHub Pages is **not enabled** for this repository. GitHub Actions cannot creat
 4. Deliver verified platform-specific grids, import guides, spritesheets and WebP exports where supported, beginning with Tabletop Playground, Screentop.gg and Board Game Arena art assets.
 5. Test Safari/iPad behavior, add ZIP archive integrity tests, and validate a real platform import.
 6. Complete a published release once the Pages setting is enabled.
+
+## Cycle 2 — December 17, 2026
+
+### Implemented
+- Refactored browser export into `web/export-pipeline.js` so it releases each full-resolution card canvas after encoding, instead of keeping every decoded card in memory. One back, a contact-sheet thumbnail, and one sheet per platform are retained at a time. JSZip still holds compressed output and PDF buffers, so this is not true constant-memory export.
+- Kept accurate individual transparent PNGs and vector-clipped source PDFs while moving contact-sheet generation to incremental, downsized image embedding.
+- Added real export folders for **Screentop.gg** (non-reserved sprite grids and back), **Board Game Arena Studio** (WebP sprite sheets with PNG fallback, grid manifest, back), and **PlayingCards.io** (one numbered PNG per requested copy).
+- Added a generalized sprite layout planner with a 4096-pixel texture cap, instructions for all seven target services, and honest format-versus-import distinctions in `PLATFORMS.md`.
+- Added a 72-card repeated-quantity browser integration test crossing the 69-card Tabletop Simulator sheet boundary, plus sprite layout tests for counts 1–100. It verifies archive contents, card quantities, platform sprite dimensions, hidden-slot metadata, and generated image files.
+
+### Verification
+- [Latest passing web test run from implementation](https://github.com/udeudeude/PnP-o-matic/actions/runs/49989886395) completed **both browser and unit-test jobs successfully**. This tested the new exporter with synthetic PDF fixtures in Chromium, including a 72-card deck and the new platform asset folders.
+- No successful third-party platform import is yet claimed. Browser QA is Chromium-only; Safari/iPad remains unverified.
+- PDF rendering of genuine Panda or The Game Crafter design files still needs testing. Official public documentation confirms Panda's 3 mm card bleed and 2.5 mm standard corner radius, and The Game Crafter's one-eighth-inch cut inset, but those facts are not substitutes for running a real manufacturer template through the detector.
+
+### Current blockers and next highest priorities
+1. The Pages setting is still not enabled for this repository; see `DEPLOYMENT.md`. Do not retry the known-failing deployment workflow without a setting change.
+2. Real manufacturer template PDFs (including an explicitly rounded trim line and PDF page-box variants) and image-only templates need measured fixtures and comparison.
+3. Confirm actual imports into Screentop, Tabletop Simulator and the other platforms; the Screentop bulk-variant script is still missing.
+4. Safari/iPad browser test coverage and predictable memory behavior under truly large, high-resolution decks.
+5. Add a user-visible export-size warning or options to limit repeated full-resolution PlayingCards.io files in extremely large decks.
