@@ -71,3 +71,24 @@ GitHub Pages is **not enabled** for this repository. GitHub Actions cannot creat
 3. Verify at least one actual third-party platform import; no such import is claimed.
 4. Enable GitHub Pages using the administrator setting documented in `DEPLOYMENT.md`, then verify the public application before release.
 5. Expand resilient export estimates, error handling, regression fixtures and visual polish.
+
+## Cycle 4 — December 17, 2026
+
+### Implemented
+- Added a dedicated, dependency-free `card-quantities.js` parser for **per-face copy counts**: users can set a default number of copies and override individual faces using `1:3, 5:2`. Validation rejects repeated face indices, invalid syntax, zero or excessively large quantities, and out-of-range faces.
+- Export now processes different copy counts without re-rendering repeated card images. It preserves face order in Tabletop Simulator sheets and PlayingCards.io numbered card instances.
+- Extended the machine-readable archive manifest to version 3 with `face_quantities`, `deck_cards`, and `quantity_overrides`, preserving `copies` as the default setting for backward context.
+- Added live card-count feedback, disabled export on invalid quantities, and ensured changing quantities invalidates stale download links.
+- Updated platform and deployment instructions and added browser acceptance coverage for three copies of the first face and one copy of the second face, including exact image-identity checks.
+
+### Verification
+- [GitHub Actions Digital Card Finisher Tests](https://github.com/udeudeude/PnP-o-matic/actions/runs/50007548230): **all three jobs successful**: Node/unit tests, Chromium PDF-to-ZIP browser integration, and Linux WebKit PDF-to-ZIP browser integration.
+- Locally executed the standalone quantity parser's Node tests: all four passed. The browser suite also verifies nonuniform expansion, rejected duplicate overrides, ZIP entries and manifest correctness.
+- A separate general repository CI run was superseded/cancelled after subsequent commits; it is not claimed as passing. No actual Safari device or third-party tabletop import has been tested.
+
+### Next priorities
+1. Exercise real manufacturer templates rather than only synthetic test fixtures; document detector failure cases and add appropriately licensed fixtures.
+2. Add robust handling of nontrivial PDF CropBox and page rotations in both raster and vector exports, with tests.
+3. Improve large-deck memory safeguards and run realistic multi-hundred-card stress tests.
+4. Verify real imports into third-party services; the image formats are prepared but have not yet been imported successfully in service.
+5. GitHub Pages still requires administrator activation before public deployment can be verified; avoid rerunning a workflow known to fail until that setting changes.
