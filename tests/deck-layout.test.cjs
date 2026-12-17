@@ -1,7 +1,7 @@
 'use strict';
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { MAX_TEXTURE, planSheet, partitionDeck, planSpriteSheet, partitionSprites, visibleBox, trimFromBoxes } = require('../web/deck-layout.js');
+const { MAX_TEXTURE, planSheet, partitionDeck, planSpriteSheet, partitionSprites, visibleBox, trimFromBoxes, normalizeRotation, displaySize, sourceInsetsToDisplay, displayInsetsToSource, trimSourceBox, rotatedFormPlacement } = require('../web/deck-layout.js');
 
 test('every supported face count has a reserved hidden cell and fits texture limits', () => {
   for (let n = 1; n <= 69; n++) {
@@ -64,4 +64,44 @@ test('PDF visible geometry uses the MediaBox/CropBox intersection',()=>{
     {left:25,right:25,top:25,bottom:25});
   assert.throws(()=>visibleBox({x:0,y:0,width:100,height:100},
     {x:100,y:100,width:20,height:20}),/do not overlap/);
+});
+
+test('rotation conversions preserve asymmetric bleeds and page dimensions',()=>{
+  const raw={left:7,right:11,top:13,bottom:19};
+  const expected=[
+    [0,{left:7,right:11,top:13,bottom:19},{width:200,height:300}],
+    [90,{left:19,right:13,top:7,bottom:11},{width:300,height:200}],
+    [180,{left:11,right:7,top:19,bottom:13},{width:200,height:300}],
+    [270,{left:13,right:19,top:11,bottom:7},{width:300,height:200}]
+  ];
+  for(const [rotation,display,displayDimensions] of expected){
+    assert.deepEqual(sourceInsetsToDisplay(raw,rotation),display);
+    assert.deepEqual(displayInsetsToSource(display,rotation),raw);
+    assert.deepEqual(displaySize(200,300,rotation),displayDimensions);
+    assert.deepEqual(trimSourceBox({x:31,y:47,width:200,height:300},display,rotation),
+      {left:38,bottom:66,right:220,top:334});
+    assert.equal(normalizeRotation(rotation+360),rotation);
+  }
+  assert.equal(normalizeRotation(-90),270);
+  assert.throws(()=>normalizeRotation(45),/multiple of 90/);
+  assert.throws(()=>trimSourceBox({x:0,y:0,width:10,height:10},
+    {left:11,right:0,top:0,bottom:0},0),/exceeds source/);
+});
+
+test('rotated vector form placement exactly fills its displayed page',()=>{
+  // Apply the same affine transform as PDF drawing to the four bounding corners.
+  const srcWidth=182,srcHeight=268;
+  for(const angle of [0,90,180,270]){
+    const p=rotatedFormPlacement(srcWidth,srcHeight,angle);
+    const rad=p.angle*Math.PI/180;
+    const points=[[0,0],[srcWidth,0],[0,srcHeight],[srcWidth,srcHeight]]
+      .map(([x,y])=>[p.x+x*Math.cos(rad)-y*Math.sin(rad),
+        p.y+x*Math.sin(rad)+y*Math.cos(rad)]);
+    const xs=points.map(x=>x[0]),ys=points.map(x=>x[1]);
+    assert.ok(Math.abs(Math.min(...xs))<1e-8);
+    assert.ok(Math.abs(Math.min(...ys))<1e-8);
+    const dim=displaySize(srcWidth,srcHeight,angle);
+    assert.ok(Math.abs(Math.max(...xs)-dim.width)<1e-8);
+    assert.ok(Math.abs(Math.max(...ys)-dim.height)<1e-8);
+  }
 });
