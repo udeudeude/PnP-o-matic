@@ -209,7 +209,27 @@ async function detectOutline(isCurrent=detectionGuard()){
 }
 $('detectOutline').onclick=()=>{const check=detectionGuard();detectOutline(check).catch(e=>{if(check())$('status').textContent='Cut line detection: '+e.message;});};
 $('detect').onclick=()=>{const check=detectionGuard();detectTrimBox(check).catch(e=>{if(check())$('status').textContent='TrimBox detection: '+e.message;});};
-async function renderCard(page,scale){const vp=page.getViewport({scale:1}),g=dimensions(vp.width,vp.height),width=Math.round(g.cw*scale),height=Math.round(g.ch*scale);if(width*height>50000000)throw Error('Image exceeds 50 million pixels; lower resolution.');const cv=document.createElement('canvas');cv.width=width;cv.height=height;const ctx=cv.getContext('2d');ctx.save();roundPath(ctx,0,0,width,height,g.rad*scale);ctx.clip();await page.render({canvasContext:ctx,viewport:page.getViewport({scale}),transform:[1,0,0,1,-g.l*scale,-g.t*scale]}).promise;ctx.restore();return cv;}
+async function renderCard(page,scale){
+  const vp=page.getViewport({scale:1}),g=dimensions(vp.width,vp.height);
+  const width=Math.round(g.cw*scale),height=Math.round(g.ch*scale);
+  if(width*height>50000000)throw Error('Image exceeds 50 million pixels; lower resolution.');
+  const cv=document.createElement('canvas');cv.width=width;cv.height=height;
+  const ctx=cv.getContext('2d');
+  if(!ctx){cv.width=0;cv.height=0;throw Error('Cannot allocate a card canvas.');}
+  let completed=false;
+  ctx.save();
+  try{
+    roundPath(ctx,0,0,width,height,g.rad*scale);ctx.clip();
+    await page.render({canvasContext:ctx,viewport:page.getViewport({scale}),
+      transform:[1,0,0,1,-g.l*scale,-g.t*scale]}).promise;
+    completed=true;
+    return cv;
+  }finally{
+    ctx.restore();
+    // A rejected or interrupted render must not strand a large canvas.
+    if(!completed){cv.width=0;cv.height=0;}
+  }
+}
 async function refresh(){
   updateBudgetPreview();
   if(!art)return;
@@ -233,6 +253,7 @@ async function refresh(){
       if(previewMode===0){cv=await renderCard(p,scale);}
       else{
         const vp=p.getViewport({scale}),ctxCanvas=document.createElement('canvas');
+        cv=ctxCanvas; // Own it before rendering, so the finally block also frees failed previews.
         ctxCanvas.width=Math.ceil(vp.width);ctxCanvas.height=Math.ceil(vp.height);
         const ctx=ctxCanvas.getContext('2d');
         await p.render({canvasContext:ctx,viewport:vp}).promise;
@@ -447,7 +468,16 @@ $('profile').onchange=()=>{
   $('status').textContent=mode==='panda'?'Panda standard card preset applied. Verify against the actual template.':'The Game Crafter 1/8-inch bleed applied. Corner radius varies; verify it against your template.';
   refresh();
 };
-fields.forEach(id=>$(id).addEventListener('change',()=>{++detectSeq;invalidateDownload();if(id==='copies')updateQuantityPreview();refresh();}));
+fields.forEach(id=>{
+  // Mobile keyboards can hold focus for minutes. Do not wait for blur/change
+  // before cancelling a cutline detector that might overwrite typed values.
+  $(id).addEventListener('input',()=>{
+    ++detectSeq;invalidateDownload();updateQuantityPreview();
+  });
+  $(id).addEventListener('change',()=>{
+    ++detectSeq;invalidateDownload();updateQuantityPreview();refresh();
+  });
+});
 $('overrides').addEventListener('input',()=>{invalidateDownload();updateQuantityPreview();});
 for(const name of CardExporter.targetNames)
   $('target_'+name).addEventListener('change',()=>{invalidateDownload();updateQuantityPreview();});
@@ -506,6 +536,9 @@ $('export').onclick=async()=>{
     $('status').textContent='Export cancelled. Lower resolution or split the deck to reduce memory pressure.';
     return;
   }
+  // Freeze this export's measurements: any already-running automatic detector
+  // must not revise trim while the card batch is being generated.
+  ++detectSeq;
   busy=true;$('export').disabled=true;
   exportController=new AbortController();
   $('cancel').hidden=false;$('cancel').disabled=false;

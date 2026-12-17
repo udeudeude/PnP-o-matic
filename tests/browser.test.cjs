@@ -862,8 +862,8 @@ test('imports a numbered PNG deck with named shared back and accurate 300-pixel 
 
 
 // Regression: a slow previously selected PDF must never replace a newer
-// template or silently restore its trim settings after a late decode.
-test('rapid template replacement ignores a late PDF.js load', {timeout:90000},async()=>{
+// template or silently restore its trim settings after a late file read.
+test('rapid template replacement ignores a late PDF file read', {timeout:90000},async()=>{
   const server=await serve(),browser=await browserType.launch({
     headless:true,...(browserType===chromium?{args:['--no-sandbox']}:{})
   });
@@ -889,24 +889,25 @@ test('rapid template replacement ignores a late PDF.js load', {timeout:90000},as
       return Buffer.from(await doc.save());
     }
     await page.evaluate(()=>{
-      const real=pdfjsLib.getDocument;
-      let hold=true;
-      pdfjsLib.getDocument=(...args)=>{
-        const task=real(...args);
-        if(!hold)return task;
-        hold=false;
-        return {
-          promise:new Promise((resolve,reject)=>{
-            window.__releaseOldTemplate=()=>task.promise.then(resolve,reject);
-          }),
-          destroy:()=>task.destroy()
-        };
+      // PDF.js exposes getDocument through a read-only module export in both
+      // browser engines, so assigning pdfjsLib.getDocument cannot delay it.
+      // Stall the actual File read instead, which exercises the same
+      // stale-selection boundary without a nonfunctional mock.
+      const original=File.prototype.arrayBuffer;
+      File.prototype.arrayBuffer=function(...args){
+        const promise=original.apply(this,args);
+        if(this.name!=='old.pdf')return promise;
+        return new Promise((resolve,reject)=>{
+          window.__releaseOldTemplate=()=>promise.then(resolve,reject);
+        });
       };
     });
     await page.locator('#template').setInputFiles({
       name:'old.pdf',mimeType:'application/pdf',buffer:await templatePdf(5)
     });
     await page.waitForFunction(()=>typeof window.__releaseOldTemplate==='function');
+    assert.equal(await page.locator('#export').isDisabled(),true,
+      'An in-flight template replacement must disable exporting.');
     await page.locator('#template').setInputFiles({
       name:'new.pdf',mimeType:'application/pdf',buffer:await templatePdf(20)
     });
@@ -981,8 +982,11 @@ test('obsolete cutline detection cannot overwrite a newer template or manual adj
     // Delay a manually requested detection, then edit the bleed field.
     await page.evaluate(()=>{
       const real=PDFLib.PDFDocument.load;
+      let held=false;
       PDFLib.PDFDocument.load=function(...args){
         const promise=real.apply(this,args);
+        if(held)return promise;
+        held=true;
         return new Promise((resolve,reject)=>{
           window.__releaseManualDetector=()=>promise.then(resolve,reject);
         });
@@ -990,11 +994,47 @@ test('obsolete cutline detection cannot overwrite a newer template or manual adj
     });
     await page.locator('#detect').click();
     await page.waitForFunction(()=>typeof window.__releaseManualDetector==='function');
-    await page.locator('#left').fill('8');
-    await page.locator('#left').dispatchEvent('change');
+    // Dispatch input but NOT change: the user is still typing on a mobile
+    // keyboard, and the detector must not overwrite the uncommitted edit.
+    await page.evaluate(()=>{
+      const input=document.querySelector('#left');
+      input.value='8';
+      input.dispatchEvent(new Event('input',{bubbles:true}));
+    });
     await page.evaluate(()=>window.__releaseManualDetector());
     await page.waitForTimeout(250);
     assert.equal(Number(await page.locator('#left').inputValue()),8,
-      'Editing trim geometry must invalidate a pending automatic calculation.');
+      'Typing without blur must invalidate a pending automatic calculation.');
+
+    // Starting a ZIP export must also invalidate any detector launched just
+    // beforehand, so every exported card retains the same user-selected trim.
+    await page.locator('#dpi').fill('72');
+    await page.locator('#dpi').dispatchEvent('change');
+    for(const option of await page.locator('.target-grid input').all())
+      if(await option.getAttribute('id')!=='target_core')await option.uncheck();
+    await page.evaluate(()=>{
+      const real=PDFLib.PDFDocument.load;
+      let held=false;
+      PDFLib.PDFDocument.load=function(...args){
+        const promise=real.apply(this,args);
+        if(held)return promise;
+        held=true;
+        return new Promise((resolve,reject)=>{
+          window.__releaseExportDetector=()=>promise.then(resolve,reject);
+        });
+      };
+    });
+    await page.locator('#detect').click();
+    await page.waitForFunction(()=>typeof window.__releaseExportDetector==='function');
+    const download=page.waitForEvent('download',{timeout:60000});
+    await page.locator('#export').click();
+    await page.evaluate(()=>window.__releaseExportDetector());
+    const zip=await JSZip.loadAsync(fs.readFileSync(await (await download).path()),{checkCRC32:true});
+    assert.equal(Number(await page.locator('#left').inputValue()),8,
+      'A detection that finishes during ZIP export must not rewrite trim.');
+    const exported=await PDFLib.PDFDocument.load(await zip.file('trimmed-cards.pdf').async('uint8array'));
+    assert.ok(Math.abs(exported.getPage(0).getWidth()-
+      (240-(8+Number(await page.locator('#right').inputValue()))*72/25.4))<.01,
+      'The PDF must use the trim frozen at export start.');
   }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
 });
