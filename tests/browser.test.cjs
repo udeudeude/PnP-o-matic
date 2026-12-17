@@ -714,5 +714,10 @@ test('replacing valid artwork with a corrupt PDF clears stale export and recover
     });
     await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Applied explicit artwork TrimBox'));
     assert.equal(await page.locator('#export').isEnabled(),true);
+    await page.locator('#art').setInputFiles([]);
+    await page.waitForFunction(()=>document.querySelector('#status').textContent==='Choose an artwork PDF to begin.');
+    assert.equal(await page.locator('#export').isDisabled(),true,
+      'Clearing the artwork picker must not retain the previous document.');
+    assert.equal(await page.locator('#page').textContent(),'No file');
   }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
 });
