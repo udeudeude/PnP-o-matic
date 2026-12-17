@@ -15,10 +15,12 @@ The ZIP includes:
 - PlayingCards.io numbered image files with validated default and per-face duplicate quantities.
 - Tabletop Playground ready-sized sprite grids with a separate card back, and machine-readable card quantities.
 - Tabletopia and VirtualTabletop.io manual-import packs with card maps and shared card backs that reuse the unique face PNGs rather than duplicating them in the archive.
-- A version 4 manifest and `card-map.csv` with copy counts and the exact instance ranges of each face.
+- A version 5 manifest with `selected_targets` and `card-map.csv` with copy counts and instance ranges.
 - Shared platform artwork, import instructions, and a machine-readable manifest.
 
 **Direct imports into the third-party services are not yet verified.** The Screentop.gg output currently requires manual variant mapping and Board Game Arena requires game programming. See [PLATFORMS.md](./PLATFORMS.md) for precise instructions and current limits.
+
+**Selective exports:** The Include in ZIP checkboxes let you produce only the outputs you need. All eight are selected by default for continuity with prior versions. Choosing only **Tabletop Simulator**, for example, omits the finished card PDFs, per-face PNGs, Screentop/Playground sprites, and every other platform's repeated card imagery. Choosing only **Finished cards** creates transparent PNGs, the vector-clipped PDF and contact sheet without generating any platform atlases. **Tabletopia** and **VirtualTabletop.io** require unique card fronts in `individual-cards/`, so those files are included when either is selected even if Finished cards is not. The root `manifest.json` and `card-map.csv` are always included. Choose at least one output. This reduces redundant encoding and final ZIP size but does not make very large browser exports constant-memory.
 
 **Interruptible export:** A Cancel export button remains available while cards are being processed. Cancellation is honored between renders and before/after final archive generation; the current card render and JSZip compression cannot be interrupted mid-operation. Cancelled exports leave no downloadable archive, unlock controls, and can be retried. Replacing a valid artwork PDF with a corrupt or empty PDF now clears the previous document and disables exporting until a valid replacement is loaded.
 
