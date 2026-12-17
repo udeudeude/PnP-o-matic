@@ -399,6 +399,11 @@ $('template').addEventListener('change',async e=>{
       if(!pendingDoc.numPages)throw Error('Template PDF has no pages.');
     }else if(file.type==='image/png'||file.type==='image/jpeg'||/\.(png|jpe?g)$/i.test(file.name)){
       if(file.size>50*1024*1024)throw Error('Template image exceeds 50 MB.');
+      // Reject pixel bombs before allocating a browser Image or object URL.
+      // The older onload-only check could run after Safari decoded the bitmap.
+      const headerBytes=new Uint8Array(await file.arrayBuffer());
+      if(token!==templateLoadSeq)return;
+      CardImageSource.inspectImageHeader(headerBytes,file);
       pendingUrl=URL.createObjectURL(file);
       const url=pendingUrl;
       nextImage=await new Promise((resolve,reject)=>{

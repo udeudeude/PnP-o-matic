@@ -180,3 +180,24 @@ test('non-EXIF APP1 metadata after an orientation tag does not erase it',async()
   assert.deepEqual([output.width,output.height],[1125,825]);
   assert.equal(mock.pages[0].position.rotate.angle,-90);
 });
+
+test('manufacturer image preflight rejects dimension bombs before any browser decoding',async()=>{
+  for(const filename of ['die.png','die.jpg']){
+    const image=picture(filename,1),bytes=new Uint8Array(await image.arrayBuffer());
+    const valid=ImageSource.inspectImageHeader(bytes,image);
+    assert.equal(valid.displayWidth,825);
+    assert.equal(valid.displayHeight,1125);
+    if(filename.endsWith('.png')){
+      new DataView(bytes.buffer).setUint32(16,60000);
+      new DataView(bytes.buffer).setUint32(20,60000);
+    }else{
+      bytes[7]=255;bytes[8]=255;bytes[9]=255;bytes[10]=255;
+    }
+    assert.throws(()=>ImageSource.inspectImageHeader(bytes,image),/50-million-pixel limit/);
+    bytes[0]=0;
+    assert.throws(()=>ImageSource.inspectImageHeader(bytes,image),/Invalid (PNG|JPEG) image header/);
+  }
+  const image=jpegWithExif('rotated.jpg',2,6);
+  const info=ImageSource.inspectImageHeader(new Uint8Array(await image.arrayBuffer()),image);
+  assert.deepEqual([info.displayWidth,info.displayHeight],[1125,825]);
+});

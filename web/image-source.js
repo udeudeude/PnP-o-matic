@@ -129,6 +129,19 @@
       info.width<1||info.height<1||info.width*info.height>50000000)
       throw new RangeError('Image '+name+' exceeds the supported 50-million-pixel limit.');
   }
+  // Shared low-cost preflight for artwork AND manufacturer templates. Calling
+  // Image.decode() first is unsafe on mobile: compressed files can advertise
+  // enormous canvases before an onload-time dimension check can intervene.
+  function inspectImageHeader(bytes,file){
+    const format=kind(file);
+    if(format!=='png'&&format!=='jpg')
+      throw new TypeError('Choose a PNG or JPEG image.');
+    const info=imageHeaderSize(bytes,format);
+    checkImageSize(info,file.name);
+    const swapped=info.orientation>=5&&info.orientation<=8;
+    return {...info,displayWidth:swapped?info.height:info.width,
+      displayHeight:swapped?info.width:info.height};
+  }
   function abortIfNeeded(isCancelled){
     if(isCancelled?.()){
       const error=new Error('Image import cancelled.');
@@ -157,13 +170,10 @@
       const raw=new Uint8Array(await file.arrayBuffer());
       abortIfNeeded(isCancelled);
       const format=kind(file);
-      const header=imageHeaderSize(raw,format);
-      checkImageSize(header,file.name);
+      const header=inspectImageHeader(raw,file);
       // EXIF orientations 5-8 swap displayed width and height. Compare the
       // visible cards, not raw JPEG storage dimensions, before decoding.
-      const rotated=header.orientation>=5&&header.orientation<=8;
-      const displayWidth=rotated?header.height:header.width;
-      const displayHeight=rotated?header.width:header.height;
+      const {displayWidth,displayHeight}=header;
       if(i>0&&(displayWidth!==width||displayHeight!==height))
         throw new Error('Card '+file.name+' displays as '+displayWidth+'x'+displayHeight+
           ' pixels, but the first image is '+width+'x'+height+'. All images must match.');
@@ -186,5 +196,5 @@
       tgcPokerSize:width===825&&height===1125,
       filenames:sorted.map(f=>f.name)};
   }
-  return Object.freeze({kind,isImageFile,isPdfFile,orderedFiles,toPdf});
+  return Object.freeze({kind,isImageFile,isPdfFile,orderedFiles,toPdf,inspectImageHeader});
 });

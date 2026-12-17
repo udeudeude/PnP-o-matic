@@ -1190,3 +1190,47 @@ test('obsolete cutline detection cannot overwrite a newer template or manual adj
       'The PDF must use the trim frozen at export start.');
   }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
 });
+
+test('oversized manufacturer image is rejected before Image decoding or object URL allocation', {timeout:90000},async()=>{
+  const server=await serve(),browser=await browserType.launch({
+    headless:true,...(browserType===chromium?{args:['--no-sandbox']}:{})
+  });
+  try{
+    const page=await browser.newPage();
+    const libs={
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js':'node_modules/pdfjs-dist/build/pdf.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js':'node_modules/pdfjs-dist/build/pdf.worker.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js':'node_modules/pdf-lib/dist/pdf-lib.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js':'node_modules/jszip/dist/jszip.min.js'
+    };
+    for(const [url,file] of Object.entries(libs))
+      await page.route(url,route=>route.fulfill({path:path.join(root,file)}));
+    await page.goto('http://127.0.0.1:'+server.address().port+'/',{waitUntil:'load'});
+    await page.evaluate(()=>{
+      window.__templateUrls=0;
+      const original=URL.createObjectURL.bind(URL);
+      URL.createObjectURL=(...args)=>{window.__templateUrls++;return original(...args);};
+    });
+    const bomb=Buffer.alloc(34);
+    Buffer.from([137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82]).copy(bomb);
+    bomb.writeUInt32BE(60000,16);bomb.writeUInt32BE(60000,20);
+    await page.locator('#template').setInputFiles({
+      name:'giant-dieline.png',mimeType:'image/png',buffer:bomb
+    });
+    await page.waitForFunction(()=>
+      document.querySelector('#status').textContent.includes('50-million-pixel limit'));
+    assert.equal(await page.evaluate(()=>window.__templateUrls),0,
+      'A malicious template must not reach createObjectURL or Image decoding');
+    assert.equal(await page.locator('#detectOutline').isEnabled(),true,
+      'An invalid template must leave the interface usable');
+    const good=new PNG({width:24,height:32});
+    good.data.fill(255);
+    await page.locator('#template').setInputFiles({
+      name:'ordinary-template.png',mimeType:'image/png',buffer:PNG.sync.write(good)
+    });
+    await page.waitForFunction(()=>
+      document.querySelector('#status').textContent.includes('Template loaded. Choose artwork'));
+    assert.equal(await page.evaluate(()=>window.__templateUrls),1,
+      'Recovery must use the actual image-preview pipeline');
+  }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
+});
