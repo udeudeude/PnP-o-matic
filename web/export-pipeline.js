@@ -219,7 +219,7 @@
       if(!sprite)return;
       const n=String(spriteGroupIndex+1).padStart(2,'0'),base='cards-'+n;
       const pngName=base+'.png';
-      const spritePng=await toBlob(sprite);
+      const spritePng=(screentop||playground)?await toBlob(sprite):null;
       if(screentop)screentop.file(pngName,spritePng);
       // Tabletop Playground's existing-card-sheet importer uses the same
       // ordinary grid as Screentop (no hidden-card cell).
@@ -285,7 +285,7 @@
         const cv=await renderCard(page,dpi/72);
         try {
           checkCancelled();
-          const facePng=await toBlob(cv);
+          const facePng=(facesFolder||assets||playing)?await toBlob(cv):null;
           if(facesFolder)facesFolder.file(cardName(i+1),facePng);
           if(assets)assets.file(cardName(i+1),facePng);
           if(contact)await contact.add(cv);
