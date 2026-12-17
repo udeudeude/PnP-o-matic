@@ -23,7 +23,7 @@ The ZIP includes:
 Recent improvements: image-template uploads, cautious circular radius estimates from colored arcs, 320-pixel touch-screen layouts, and a persistent user-tappable ZIP link for Safari. The browser acceptance suite now runs in Chromium and Linux WebKit. This is **not** a claim of real iPhone, iPad, or macOS Safari testing; see [STATUS.md](./STATUS.md).
 
 ## Goal
-Convert one-card-per-page, print-ready PDFs with bleed into accurately trimmed digital card assets. Accept a manufacturer's template PDF, PNG, or JPEG, PNG, or JPEG (for example Panda Game Manufacturing or The Game Crafter), extract or manually calibrate the finished cut rectangle and corner radius, and reuse that profile for a deck.
+Convert one-card-per-page, print-ready PDFs with bleed into accurately trimmed digital card assets. Accept a manufacturer's template PDF, PNG, or JPEG (for example Panda Game Manufacturing or The Game Crafter), extract or manually calibrate the finished cut rectangle and corner radius, and reuse that profile for a deck.
 
 ## Required processing
 1. Upload template PDF and artwork PDF; keep source files local in the browser.
