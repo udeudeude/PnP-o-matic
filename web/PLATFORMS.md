@@ -14,9 +14,10 @@ Official references: [Custom Deck](https://kb.tabletopsimulator.com/custom-conte
 
 ## Tabletop Playground
 
-- ZIP folder: `platform-assets/` (numbered transparent front PNGs and optional common back).
-- In the current Tabletop Playground beta editor, choose a Card object, **Create Card Sheet**, select the front images and use a single back image. The editor can build the grid itself.
-- The older editor also supports a grid atlas, but it has a different interface. Manual assembly may be required.
+- ZIP folder: `tabletop-playground/` includes `cards-NN.png` grid atlases, `back.png`, `card-map.csv` and instructions.
+- The grids have **no reserved hidden-card cell**. Enter each sheet's Rows and Columns from `tabletop_playground` in `manifest.json`; a large deck may require several sheet objects.
+- For duplicates, `card-map.csv` lists the number of copies of each unique front. The older Tabletop Playground editor permits repeated image indices without repeating pixels in the atlas. The beta editor can alternatively build a sheet from the unique images in `individual-cards/`.
+- Card backs and direct imports have **not** yet been verified within the application.
 
 Official references: [Cards, Tiles and Tokens](https://tabletopplayground.com/knowledge-base/cards-tiles-and-tokens/) and [Creating a Card Deck](https://tabletopplayground.com/knowledge-base/creating-a-card-deck/).
 
@@ -44,22 +45,24 @@ Official reference: [Board Game Arena Studio: Images](https://doc.studio.boardga
 - ZIP folder: `playingcards-io/`.
 - The folder contains one numbered image per card instance, **including duplicate copies**, and `back.png`. Individual quantities can be overridden by entering `face:copies` pairs such as `1:3, 5:2` in the web app; faces not mentioned use the default copies setting.
 - In a custom deck, use the card-image uploader to import the images in file-name order, then configure the common back. The default source `individual-cards/` folder instead includes only one image per unique face.
-- The root `manifest.json` version 3 records `face_quantities` in artwork page order and `deck_cards` as the total number of card instances. No automatic room creation or game rules are included.
+- The root `manifest.json` version 4 records `face_quantities`, `deck_cards`, and cross-platform grid mappings. `card-map.csv` is also available at archive root and in each manual-import folder. No automatic room creation or game rules are included.
 
 ## Tabletopia
 
-- ZIP folder: `platform-assets/`.
-- Use the individual front images and optional common back in the Tabletopia Workshop deck editor.
-- Upload and deck configuration must be performed in Tabletopia. This application does not create a Tabletopia game project.
+- ZIP folder: `tabletopia/` holds `back.png`, `card-map.csv` and directions. Unique front images are shared in `individual-cards/` to avoid writing additional large copies into the archive.
+- In Tabletopia Workshop, upload these front images, set the common back and use `card-map.csv` for per-face copy quantities.
+- Tabletopia accepts PNG for transparency. This is **not** a Tabletopia project or verified automatic import.
 
 ## VirtualTabletop.io
 
-- ZIP folder: `platform-assets/` with root `manifest.json`.
-- Images and card quantities are ready for use as assets. Widget definitions and game logic must be authored separately.
+- ZIP folder: `virtualtabletop-io/` includes `back.png`, `card-map.csv` and a Deck Editor walkthrough. Individual transparent fronts are in `individual-cards/`.
+- As of December 2026, VirtualTabletop.io's Deck Editor supports a custom deck created from one image per card with a shared back. Use the map to assign the required copies.
+- No native room/widget JSON or game logic is generated, and no direct import has been tested.
+- Reference: [Cards and Decks](https://github-wiki-see.page/m/ArnoldSmith86/virtualtabletop/wiki/Cards-and-Decks).
 
 ## General constraints
 
 1. Verify measurements in the cut-line preview before exporting. A manufacturer's template may not have any recognizable machine-readable cut line.
 2. Source assets are processed locally in the browser. External JavaScript libraries are currently loaded from a content delivery network, so the first use requires connectivity.
-3. Large decks require substantial storage and ZIP compression memory. The exporter processes only one decoded full-resolution card face at a time, but the generated archive and contact-sheet PDF still scale with deck size.
+3. Large decks require substantial storage and ZIP compression memory. The exporter processes only one decoded full-resolution card face at a time. Tabletop Playground atlases share the same encoded pixels as Screentop sheets while rendering, but are stored separately in the final ZIP; this increases archive size. The generated archive and contact-sheet PDF still scale with deck size.
 4. A successful export test does not establish a successful import into a third-party platform. Test a small deck inside the target platform before relying on it for a playtest.
