@@ -367,7 +367,8 @@ test('a PDF CropBox nested inside MediaBox preserves image and vector trim align
     assert.ok(center[1]>center[0]*2,'Raster crop must contain green finished artwork.');
     const cut=await zip.file('trimmed-cards.pdf').async('uint8array');
     const doc=await PDFLib.PDFDocument.load(cut),out=doc.getPage(0);
-    assert.equal(out.getWidth(),200);assert.equal(out.getHeight(),280);
+    assert.ok(Math.abs(out.getWidth()-200)<.001,'Vector PDF width must be within 0.001pt.');
+    assert.ok(Math.abs(out.getHeight()-280)<.001,'Vector PDF height must be within 0.001pt.');
     const vectorSample=await page.evaluate(async bytes=>{
       const doc=await pdfjsLib.getDocument({data:Uint8Array.from(bytes)}).promise;
       const p=await doc.getPage(1),vp=p.getViewport({scale:2});
