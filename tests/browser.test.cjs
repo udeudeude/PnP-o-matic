@@ -192,7 +192,7 @@ test('repeated cards cross the 69-card sheet boundary without duplicating PNG fa
     }
     assert.equal(manifest.tabletopia.faces_folder,'individual-cards/');
     assert.equal(manifest.virtualtabletop_io.faces_folder,'individual-cards/');
-    assert.equal(manifest.version,4);
+    assert.equal(manifest.version,5);
     assert.equal(manifest.screentop.length,1);
     assert.equal(manifest.screentop[0].count,2);
     const spriteManifest=manifest.screentop[0];
@@ -337,7 +337,7 @@ test('non-uniform per-face quantities expand in PDF face order, with validation'
     await page.locator('#export').click();
     const zip=await JSZip.loadAsync(fs.readFileSync(await (await download).path()));
     const manifest=JSON.parse(await zip.file('manifest.json').async('string'));
-    assert.equal(manifest.version,4);
+    assert.equal(manifest.version,5);
     assert.equal(manifest.deck_cards,4);
     assert.deepEqual(manifest.face_quantities,[3,1]);
     assert.equal(manifest.tabletop_simulator[0].count,4);
@@ -720,4 +720,83 @@ test('replacing valid artwork with a corrupt PDF clears stale export and recover
       'Clearing the artwork picker must not retain the previous document.');
     assert.equal(await page.locator('#page').textContent(),'No file');
   }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
+});
+
+test('selective exports omit unselected platform payloads and recover after changes', {timeout:180000},async()=>{
+  const server=await serve(),browser=await browserType.launch({
+    headless:true,...(browserType===chromium?{args:['--no-sandbox']}:{})
+  });
+  try {
+    const page=await browser.newPage({acceptDownloads:true});
+    const errors=[];page.on('pageerror',e=>errors.push(String(e)));
+    const libs={
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js':'node_modules/pdfjs-dist/build/pdf.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js':'node_modules/pdfjs-dist/build/pdf.worker.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js':'node_modules/pdf-lib/dist/pdf-lib.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js':'node_modules/jszip/dist/jszip.min.js'
+    };
+    for(const [url,file] of Object.entries(libs))
+      await page.route(url,route=>route.fulfill({path:path.join(root,file)}));
+    await page.goto('http://127.0.0.1:'+server.address().port+'/',{waitUntil:'load'});
+    await page.locator('#art').setInputFiles({
+      name:'selective.pdf',mimeType:'application/pdf',buffer:await fixture(true)
+    });
+    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Applied explicit artwork TrimBox'));
+    await page.locator('#back').selectOption('last');
+    await page.locator('#dpi').fill('120');
+    await page.locator('#dpi').dispatchEvent('change');
+    for(const name of ['core','tabletop_playground','tabletopia','playingcards_io',
+      'screentop','board_game_arena','virtualtabletop_io'])
+      await page.locator('#target_'+name).uncheck();
+    assert.equal(await page.locator('#export').isEnabled(),true);
+    assert.equal(await page.locator('#download').isHidden(),true);
+    let download=page.waitForEvent('download',{timeout:80000});
+    await page.locator('#export').click();
+    let zip=await JSZip.loadAsync(fs.readFileSync(await (await download).path()),{checkCRC32:true});
+    let manifest=JSON.parse(await zip.file('manifest.json').async('string'));
+    assert.deepEqual(manifest.selected_targets,['tabletop_simulator']);
+    assert.ok(zip.file('tabletop-simulator/deck-01.png'));
+    assert.ok(zip.file('tabletop-simulator/back.png'));
+    for(const absent of ['trimmed-cards.pdf','contact-sheet.pdf',
+      'individual-cards/card-001.png','platform-assets/card-001.png',
+      'playingcards-io/card-00001.png','screentop/cards-01.png',
+      'tabletop-playground/cards-01.png','tabletopia/back.png',
+      'board-game-arena/back.png','virtualtabletop-io/back.png'])
+      assert.equal(zip.file(absent),null,'Unexpected payload: '+absent);
+
+    await page.locator('#target_tabletop_simulator').uncheck();
+    assert.equal(await page.locator('#export').isDisabled(),true,
+      'Export must require one selected target.');
+    await page.locator('#target_core').check();
+    assert.equal(await page.locator('#export').isEnabled(),true);
+    download=page.waitForEvent('download',{timeout:80000});
+    await page.locator('#export').click();
+    zip=await JSZip.loadAsync(fs.readFileSync(await (await download).path()),{checkCRC32:true});
+    manifest=JSON.parse(await zip.file('manifest.json').async('string'));
+    assert.deepEqual(manifest.selected_targets,['core']);
+    assert.ok(zip.file('individual-cards/card-001.png'));
+    assert.ok(zip.file('trimmed-cards.pdf'));
+    assert.ok(zip.file('contact-sheet.pdf'));
+    assert.equal(zip.file('tabletop-simulator/deck-01.png'),null);
+    assert.equal(zip.file('tabletop-playground/cards-01.png'),null);
+
+    await page.locator('#target_core').uncheck();
+    await page.locator('#target_tabletopia').check();
+    download=page.waitForEvent('download',{timeout:80000});
+    await page.locator('#export').click();
+    zip=await JSZip.loadAsync(fs.readFileSync(await (await download).path()),{checkCRC32:true});
+    manifest=JSON.parse(await zip.file('manifest.json').async('string'));
+    assert.deepEqual(manifest.selected_targets,['tabletopia']);
+    assert.ok(zip.file('individual-cards/card-001.png'),
+      'Tabletopia must retain the unique front images referred to by its quantity map.');
+    assert.ok(zip.file('tabletopia/card-map.csv'));
+    assert.ok(zip.file('tabletopia/back.png'));
+    assert.equal(zip.file('trimmed-cards.pdf'),null);
+    assert.equal(zip.file('platform-assets/card-001.png'),null);
+    assert.equal(zip.file('playingcards-io/card-00001.png'),null);
+    assert.deepEqual(errors,[]);
+  } finally {
+    await browser.close();
+    await new Promise(resolve=>server.close(resolve));
+  }
 });
