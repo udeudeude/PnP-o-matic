@@ -91,3 +91,28 @@ test('full PDF-to-ZIP workflow with true-alpha corners and TTS-friendly texture'
     assert.deepEqual(errors,[],'Browser errors: '+errors.join(', '));
   } finally {await browser.close();await new Promise(resolve=>server.close(resolve));}
 });
+
+test('detects a red template trim rectangle on same-sized card artwork', {timeout:90000},async()=>{
+  const server=await serve(),browser=await chromium.launch({headless:true,args:['--no-sandbox']});
+  try{
+    const page=await browser.newPage();
+    const libs={
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js':'node_modules/pdfjs-dist/build/pdf.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js':'node_modules/pdfjs-dist/build/pdf.worker.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js':'node_modules/pdf-lib/dist/pdf-lib.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js':'node_modules/jszip/dist/jszip.min.js'
+    };
+    for(const [url,file] of Object.entries(libs))await page.route(url,route=>route.fulfill({path:path.join(root,file)}));
+    await page.goto('http://127.0.0.1:'+server.address().port+'/',{waitUntil:'load'});
+    await page.locator('#art').setInputFiles({name:'art.pdf',mimeType:'application/pdf',buffer:await fixture(false)});
+    const template=await PDFLib.PDFDocument.create(),p=template.addPage([240,340]);
+    p.drawRectangle({x:0,y:0,width:240,height:340,color:PDFLib.rgb(1,1,1)});
+    p.drawRectangle({x:12,y:12,width:216,height:316,borderColor:PDFLib.rgb(1,0,0),borderWidth:1});
+    await page.locator('#template').setInputFiles({name:'red-template.pdf',mimeType:'application/pdf',buffer:Buffer.from(await template.save())});
+    try{
+      await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Possible cut line detected'),null,{timeout:15000});
+    }catch(e){throw new Error('Red cutline detection failed: '+await page.locator('#status').textContent(),{cause:e});}
+    assert.ok(Math.abs(Number(await page.locator('#left').inputValue())-12/72*25.4)<.25);
+    assert.ok(Math.abs(Number(await page.locator('#bottom').inputValue())-12/72*25.4)<.25);
+  }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
+});
