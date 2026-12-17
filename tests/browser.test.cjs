@@ -80,6 +80,14 @@ test('full PDF-to-ZIP workflow with true-alpha corners and TTS-friendly texture'
     assert.equal(pdf.getPageCount(),2);
     assert.ok(Math.abs(pdf.getPage(0).getWidth()-216)<.001,'Finished width differs from TrimBox');
     assert.ok(Math.abs(pdf.getPage(0).getHeight()-316)<.001,'Finished height differs from TrimBox');
+    const pdfOperators=await page.evaluate(async data=>{
+      const doc=await pdfjsLib.getDocument({data:Uint8Array.from(data)}).promise;
+      const first=await doc.getPage(1),ops=await first.getOperatorList();
+      return {clipped:ops.fnArray.includes(pdfjsLib.OPS.clip),
+        paintOperations:ops.fnArray.length};
+    },Array.from(await zip.file('trimmed-cards.pdf').async('uint8array')));
+    assert.ok(pdfOperators.clipped,'Vector PDF page is missing rounded clipping operators');
+    assert.ok(pdfOperators.paintOperations>5,'Vector PDF page lost artwork operations');
     assert.deepEqual(errors,[],'Browser errors: '+errors.join(', '));
   } finally {await browser.close();await new Promise(resolve=>server.close(resolve));}
 });
