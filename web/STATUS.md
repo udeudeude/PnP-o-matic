@@ -146,3 +146,24 @@ Outstanding work remains genuine manufacturer templates, actual platform imports
 3. Obtain genuine Panda and The Game Crafter template files, measure detected cut geometry against those files, and expand detection as warranted.
 4. Verify at least one direct import into Screentop, Tabletop Simulator, or another target service.
 5. Test on physical Safari and enable public Pages deployment once repository settings permit it.
+
+## Cycle 7 — December 17, 2026
+
+### Implemented
+- Cross-checked current official Tabletop Playground card-sheet guidance, Tabletopia's PNG upload requirements, and VirtualTabletop.io's custom Deck Editor, instead of inferring interchangeability between virtual tabletops.
+- Added a **dedicated Tabletop Playground pack** with ordinary (no hidden slot) card sprite grids and a shared-back image. It reuses the Screentop encoded sprite pixels in browser memory instead of rendering a second sheet, although storing both formats does enlarge the final ZIP.
+- Added **Tabletopia** and **VirtualTabletop.io** manual-import folders with shared backs, quantity maps, and explicit instructions. They reference the already-exported unique PNG faces in `individual-cards/` instead of duplicating hundreds of images in the ZIP.
+- Added a consistent `card-map.csv` at archive root and in each relevant platform folder. It records face number, image filename, copy count, and inclusive first/last card-instance numbers.
+- Bumped the manifest to version 4, adding `tabletop_playground`, `tabletopia`, `virtualtabletop_io`, and the root card-map path. Preserved existing Tabletop Simulator, Screentop, Board Game Arena and PlayingCards.io exports.
+- Extended the full browser integration test to compare Tabletop Playground and Screentop image bytes, check root/individual platform map content and quantity ranges, and verify the new ZIP structure. Fixed an initially over-escaped line-ending expectation before testing.
+
+### Verification and limits
+- JavaScript syntax and unit checks passed in the GitHub Actions web test job for [commit fd3da40](https://github.com/udeudeude/PnP-o-matic/actions/runs/50038105427). Browser jobs are pending at time of this status entry; see the linked run for their final result rather than assuming success.
+- **No actual third-party app import is claimed.** The folders contain assets plus manual setup guides, not native playable-room definitions. Direct imports into Tabletop Playground, Tabletopia, and VirtualTabletop.io still need service-level verification.
+- Real Panda and The Game Crafter production templates, physical Safari devices, and Pages deployment remain unverified. Administrator activation of Pages is still required; do not rerun the known-blocked deploy without a setting change.
+
+### Next priorities
+1. Confirm the Chromium and Linux WebKit results for the new platform pack integration tests and fix failures before proceeding.
+2. Reduce ZIP size for large decks with optional export-target selection and fewer duplicated images; continue high-resolution memory testing.
+3. Test real manufacturer card templates. The Game Crafter's native artwork format is PNG/JPEG, not PDF, so consider direct multi-image deck import rather than requiring users to preconvert files.
+4. Validate real platform imports and physical Safari; enable and verify Pages when administrator settings permit.
