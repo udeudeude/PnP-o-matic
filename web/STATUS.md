@@ -300,3 +300,21 @@ Outstanding work remains genuine manufacturer templates, actual platform imports
 2. Conduct actual imports into Tabletop Simulator, Tabletop Playground, Tabletopia, PlayingCards.io, Screentop.gg, Board Game Arena and VirtualTabletop.io. All seven remain *format-prepared*, not proven in-service.
 3. Exercise high-resolution hundreds-of-cards exports on physical iOS/macOS Safari and reduce memory held by final ZIP creation.
 4. Activate GitHub Pages in repository Settings → Pages and verify a real public URL. No deployment is claimed.
+
+## Cycle 15 — December 17, 2026
+
+### Highest-impact defect repaired
+- Reviewed the current repository and previous passing browser/unit results. Found a mobile-memory safety gap in manufacturer-template uploads: PNG/JPEG templates were decoded into browser `Image` objects **before** checking their pixel dimensions. A tiny malicious or malformed compressed file declaring a huge bitmap could trigger enormous Safari allocations before the onload-time 50-million-pixel guard ran.
+- Reused the image-deck compressed-header validator for template uploads: `CardImageSource.inspectImageHeader` inspects actual PNG/JPEG dimensions and JPEG EXIF display orientation, and rejects invalid headers, zero-sized images, or images claiming more than 50 million pixels **before** `URL.createObjectURL` or browser image decoding.
+- Added regression tests for valid headers, invalid and oversized PNG/JPEG headers, EXIF-displayed dimensions, plus a real-browser test proving an oversized template never reaches object-URL allocation and a valid replacement still loads. The normal PNG template detection pathway is preserved.
+- Updated the guide to explain the safeguard and its limits. The change improves resistance to decompression bombs without guaranteeing safety for every malformed image or eliminating other high-resolution export-memory costs.
+
+### Verified results
+- Implementation and tests: [commit 03806e0](https://github.com/udeudeude/PnP-o-matic/commit/03806e0aa3d8748e6c3cc8f51112b2bc1951a0f5).
+- [Digital Card Finisher Tests run 50134441145](https://github.com/udeudeude/PnP-o-matic/actions/runs/50134441145) passed **38/38 unit tests, 19/19 Chromium browser tests, and 18/18 executed Linux WebKit browser tests**, with one intentionally skipped WebKit-only high-card-count stress test. Zero failures. Its browser tests explicitly confirm that oversized PNG templates are rejected before `createObjectURL`, followed by successful valid-template recovery.
+- [Independent general CI run 50134441221](https://github.com/udeudeude/PnP-o-matic/actions/runs/50134441221) passed, including validation, test, macOS universal build and package verification.
+- Browser checks use generated fixtures. A successful Linux WebKit run is **not** a physical Apple Safari test.
+
+### Research and remaining blockers
+- Cross-checked the existing Tabletop Simulator sheet format against its [official custom-deck guidance](https://kb.tabletopsimulator.com/custom-content/custom-deck/) and the Tabletop Playground grid workflow against its [current knowledge base](https://tabletopplayground.com/knowledge-base/cards-tiles-and-tokens/). These describe supported asset layouts; no import into either actual service was executed.
+- Still need genuine accessible production dielines from Panda and The Game Crafter, not merely third-party decorative card templates; real in-service imports for all seven tabletop targets; physical Apple Safari and higher-resolution stress tests; and a public GitHub Pages deployment. The Pages administration setting has previously blocked activation. No unsupported claim of compatibility or deployment is made.
