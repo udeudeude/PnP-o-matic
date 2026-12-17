@@ -5,15 +5,15 @@
 <body><header><h1>PnP-o-matic <span style="font-weight:400;color:#81d4b0">/ Digital Card Finisher</span></h1><p>Convert print-ready card PDFs into trimmed cards, transparent images, and virtual tabletop assets. Processing stays on this device.</p></header>
 <main><section>
 <div class="panel"><h2>1. Source files</h2><label for="art">Card artwork PDF (one card per page)</label><input id="art" type="file" accept="application/pdf,.pdf"><label for="template">Manufacturer template PDF (optional)</label><input id="template" type="file" accept="application/pdf,.pdf"><p><small>Use the template as a visual reference. Enter or verify its trim measurements below. Automatic die-line recognition is not assumed.</small></p></div>
-<div class="panel"><h2>2. Trim geometry</h2><div class="grid"><div><label>Left bleed (mm)</label><input id="left" type="number" step=".1" value="3"></div><div><label>Right bleed (mm)</label><input id="right" type="number" step=".1" value="3"></div><div><label>Top bleed (mm)</label><input id="top" type="number" step=".1" value="3"></div><div><label>Bottom bleed (mm)</label><input id="bottom" type="number" step=".1" value="3"></div><div><label>Corner radius (mm)</label><input id="radius" type="number" min="0" step=".1" value="3"></div><div><label>PNG resolution (pixels/in)</label><input id="dpi" type="number" min="72" max="600" step="1" value="300"></div></div><button id="detect" class="secondary" type="button">Read PDF TrimBox</button><p><small>Uses an explicit TrimBox from artwork, or a same-sized template. Otherwise enter measurements manually. Rounded corners are clipped with antialiasing.</small></p></div>
+<div class="panel"><h2>2. Trim geometry</h2><label for="profile">Manufacturer preset</label><select id="profile"><option value="manual">Custom / manual measurements</option><option value="panda">Panda standard cards (3 mm bleed, 2.5 mm radius)</option><option value="tgc">The Game Crafter cards (1/8 inch bleed; verify radius)</option></select><div class="grid"><div><label>Left bleed (mm)</label><input id="left" type="number" step=".1" value="3"></div><div><label>Right bleed (mm)</label><input id="right" type="number" step=".1" value="3"></div><div><label>Top bleed (mm)</label><input id="top" type="number" step=".1" value="3"></div><div><label>Bottom bleed (mm)</label><input id="bottom" type="number" step=".1" value="3"></div><div><label>Corner radius (mm)</label><input id="radius" type="number" min="0" step=".1" value="3"></div><div><label>PNG resolution (pixels/in)</label><input id="dpi" type="number" min="72" max="600" step="1" value="300"></div></div><button id="detect" class="secondary" type="button">Read PDF TrimBox</button><p><small>Uses an explicit TrimBox from artwork, or a same-sized template. Otherwise enter measurements manually. Rounded corners are clipped with antialiasing.</small></p></div>
 <div class="panel"><h2>3. Deck export</h2><label>Card back</label><select id="back"><option value="none">No back</option><option value="last">Last PDF page is the common back</option></select><label>Copies of each face</label><input id="copies" type="number" min="1" max="99" value="1"><p><small>Exports: transparent PNG cards, vector-preserving trimmed PDF, contact sheet, Tabletop Simulator atlas and back, platform asset folders and manifest.</small></p><button id="export" disabled>Export ZIP</button><p id="status" role="status">Choose an artwork PDF to begin.</p></div>
-</section><section><div class="panel"><h2>Live preview</h2><div style="display:flex;gap:8px;align-items:center;margin-bottom:12px"><button id="prev" class="secondary" disabled>Previous</button><span id="page">No file</span><button id="next" class="secondary" disabled>Next</button><button id="mode" class="secondary">View template</button></div><div class="preview"><canvas id="canvas"></canvas></div><p><small>The preview shows the finished shape. Transparent corners appear over the checkerboard. The PDF export uses a vector clipping path where supported.</small></p></div></section></main><footer>Runs in your browser. No artwork is sent to a server. Libraries load from a public content delivery network on first visit.</footer>
+</section><section><div class="panel"><h2>Live preview</h2><div style="display:flex;gap:8px;align-items:center;margin-bottom:12px"><button id="prev" class="secondary" disabled>Previous</button><span id="page">No file</span><button id="next" class="secondary" disabled>Next</button><button id="mode" class="secondary">View source + cut line</button></div><div class="preview"><canvas id="canvas"></canvas></div><p><small>The preview shows the finished shape. Transparent corners appear over the checkerboard. The PDF export uses a vector clipping path where supported.</small></p></div></section></main><footer>Runs in your browser. No artwork is sent to a server. Libraries load from a public content delivery network on first visit.</footer>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script><script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script><script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="deck-layout.js"></script>
 <script>
 (()=>{'use strict';
 const $=id=>document.getElementById(id), MM=72/25.4;
-let art=null,template=null,artBytes=null,templateBytes=null,idx=0,viewTemplate=false,busy=false;
+let art=null,template=null,artBytes=null,templateBytes=null,idx=0,previewMode=0,previewSeq=0,busy=false;
 pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 const fields=['left','right','top','bottom','radius','dpi','copies'];
 const num=id=>Number($(id).value);
@@ -42,10 +42,54 @@ async function detectTrimBox(){
 }
 $('detect').onclick=()=>detectTrimBox().catch(e=>{$('status').textContent='TrimBox detection: '+e.message;});
 async function renderCard(page,scale){const vp=page.getViewport({scale:1}),g=dimensions(vp.width,vp.height),width=Math.round(g.cw*scale),height=Math.round(g.ch*scale);if(width*height>50000000)throw Error('Image exceeds 50 million pixels; lower resolution.');const cv=document.createElement('canvas');cv.width=width;cv.height=height;const ctx=cv.getContext('2d');ctx.save();roundPath(ctx,0,0,width,height,g.rad*scale);ctx.clip();await page.render({canvasContext:ctx,viewport:page.getViewport({scale}),transform:[1,0,0,1,-g.l*scale,-g.t*scale]}).promise;ctx.restore();return cv;}
-async function refresh(){if(!art&&!template)return;try{const pdf=viewTemplate&&template?template:art;if(!pdf)return;const n=Math.min(idx,pdf.numPages-1),p=await pdf.getPage(n);let cv;if(viewTemplate){const vp=p.getViewport({scale:Math.min(2,900/p.getViewport({scale:1}).width)});cv=document.createElement('canvas');cv.width=Math.ceil(vp.width);cv.height=Math.ceil(vp.height);await p.render({canvasContext:cv.getContext('2d'),viewport:vp}).promise;}else{const vp=p.getViewport({scale:1});cv=await renderCard(p,Math.min(2.5,900/vp.width));}const out=$('canvas');out.width=cv.width;out.height=cv.height;out.getContext('2d').drawImage(cv,0,0);$('page').textContent=(viewTemplate?'Template ':'Card ')+(n+1)+' / '+pdf.numPages;}catch(e){$('status').textContent=e.message;}}
-$('art').addEventListener('change',async e=>{try{const file=e.target.files[0];if(!file)return;artBytes=await file.arrayBuffer();art=await pdfjsLib.getDocument({data:new Uint8Array(artBytes.slice(0))}).promise;idx=0;viewTemplate=false;$('export').disabled=false;$('prev').disabled=false;$('next').disabled=false;$('status').textContent=art.numPages+' PDF pages loaded.';await detectTrimBox();await refresh();}catch(e){$('status').textContent='Cannot load PDF: '+e.message;}});
+async function refresh(){
+  if(!art)return;
+  const sequence=++previewSeq;
+  try{
+    const showTemplate=previewMode===2&&!!template;
+    const pdf=showTemplate?template:art;
+    const n=Math.min(idx,pdf.numPages-1),p=await pdf.getPage(n),unscaled=p.getViewport({scale:1});
+    const scale=Math.min(2.5,850/unscaled.width);
+    let cv;
+    if(previewMode===0){cv=await renderCard(p,scale);}
+    else{
+      const vp=p.getViewport({scale}),ctxCanvas=document.createElement('canvas');
+      ctxCanvas.width=Math.ceil(vp.width);ctxCanvas.height=Math.ceil(vp.height);
+      const ctx=ctxCanvas.getContext('2d');
+      await p.render({canvasContext:ctx,viewport:vp}).promise;
+      if(previewMode===1){
+        const g=dimensions(unscaled.width,unscaled.height);
+        ctx.save();
+        roundPath(ctx,g.l*scale,g.t*scale,g.cw*scale,g.ch*scale,g.rad*scale);
+        ctx.lineWidth=Math.max(2,2*scale);ctx.strokeStyle='#ef2860';ctx.setLineDash([12,7]);ctx.stroke();
+        ctx.restore();
+      }
+      cv=ctxCanvas;
+    }
+    if(sequence!==previewSeq)return;
+    const out=$('canvas');out.width=cv.width;out.height=cv.height;
+    out.getContext('2d').drawImage(cv,0,0);
+    $('page').textContent=(showTemplate?'Template ':previewMode===1?'Source ': 'Finished card ')+(n+1)+' / '+pdf.numPages;
+  }catch(e){if(sequence===previewSeq)$('status').textContent='Preview: '+e.message;}
+}
+$('art').addEventListener('change',async e=>{try{const file=e.target.files[0];if(!file)return;artBytes=await file.arrayBuffer();art=await pdfjsLib.getDocument({data:new Uint8Array(artBytes.slice(0))}).promise;idx=0;previewMode=0;$('export').disabled=false;$('prev').disabled=false;$('next').disabled=false;$('status').textContent=art.numPages+' PDF pages loaded.';await detectTrimBox();await refresh();}catch(e){$('status').textContent='Cannot load PDF: '+e.message;}});
 $('template').addEventListener('change',async e=>{try{if(e.target.files[0]){templateBytes=await e.target.files[0].arrayBuffer();template=await pdfjsLib.getDocument({data:new Uint8Array(templateBytes.slice(0))}).promise;await detectTrimBox();await refresh();}}catch(e){$('status').textContent=e.message;}});
-$('prev').onclick=()=>{idx=Math.max(0,idx-1);refresh();};$('next').onclick=()=>{idx=Math.min((viewTemplate&&template?template:art)?.numPages-1||0,idx+1);refresh();};$('mode').onclick=()=>{viewTemplate=!viewTemplate&&!!template;idx=0;$('mode').textContent=viewTemplate?'View finished card':'View template';refresh();};
+function currentPdf(){return previewMode===2&&template?template:art;}
+function updateModeButton(){
+  $('mode').textContent=previewMode===0?'View source + cut line':previewMode===1?(template?'View template':'View finished card'):'View finished card';
+}
+$('prev').onclick=()=>{idx=Math.max(0,idx-1);refresh();};
+$('next').onclick=()=>{idx=Math.min((currentPdf()?.numPages||1)-1,idx+1);refresh();};
+$('mode').onclick=()=>{previewMode=(previewMode+1)%(template?3:2);idx=0;updateModeButton();refresh();};
+$('profile').onchange=()=>{
+  const mode=$('profile').value;
+  if(mode==='manual')return;
+  const bleed=mode==='panda'?3:3.175;
+  for(const id of ['left','right','top','bottom'])$(id).value=bleed;
+  if(mode==='panda')$('radius').value=2.5;
+  $('status').textContent=mode==='panda'?'Panda standard card preset applied. Verify against the actual template.':'The Game Crafter 1/8-inch bleed applied. Corner radius varies; verify it against your template.';
+  refresh();
+};
 fields.forEach(id=>$(id).addEventListener('change',refresh));
 function blob(cv){return new Promise((resolve,reject)=>cv.toBlob(b=>b?resolve(b):reject(Error('PNG encoding failed')),'image/png'));}
 function safeName(n){return 'card-'+String(n).padStart(3,'0')+'.png';}
