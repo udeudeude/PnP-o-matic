@@ -391,7 +391,7 @@ test('rotated PDF pages keep PNG and vector PDF pixels aligned in all four orien
     const pdf=await PDFLib.PDFDocument.create();
     const {displayInsetsToSource}=require('../web/deck-layout.js');
     const displayInsets={left:12,right:9,top:15,bottom:18};
-    for(const angle of [0,90,180,270]){
+    for(const angle of [90,180,270,0]){
       const sideways=angle===90||angle===270;
       const width=sideways?340:240,height=sideways?240:340;
       const p=pdf.addPage([width,height]);
@@ -453,8 +453,8 @@ test('rotated PDF pages keep PNG and vector PDF pixels aligned in all four orien
     },{bytes:Array.from(trimmed),samples});
     for(let i=0;i<4;i++){
       const p=vector.getPage(i);
-      assert.ok(Math.abs(p.getWidth()-219)<.001,'Wrong width for rotation '+i*90);
-      assert.ok(Math.abs(p.getHeight()-307)<.001,'Wrong height for rotation '+i*90);
+      assert.ok(Math.abs(p.getWidth()-219)<.001,'Wrong width for rotation '+[90,180,270,0][i]);
+      assert.ok(Math.abs(p.getHeight()-307)<.001,'Wrong height for rotation '+[90,180,270,0][i]);
       assert.equal(p.getRotation().angle,0);
       const png=PNG.sync.read(await zip.file('individual-cards/card-'+String(i+1).padStart(3,'0')+'.png').async('nodebuffer'));
       assert.equal(png.width,pdfPixels[i].width);
