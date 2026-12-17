@@ -3,7 +3,7 @@ on:
   push:
     paths:
       - 'web/**'
-      - 'tests/deck-layout.test.cjs'
+      - 'tests/**'
       - '.github/workflows/web-tests.yml'
   pull_request:
     paths:
@@ -28,3 +28,18 @@ jobs:
       - name: Parse inline browser application JavaScript
         run: |
           node -e "const fs=require('fs');const s=fs.readFileSync('web/index.html','utf8');const m=s.match(/<script>\\s*([\\s\\S]*?)<\\/script><\\/body>/);if(!m)throw Error('No inline application script');new Function(m[1]);"
+
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install browser test dependencies
+        run: npm install --no-save playwright pdf-lib@1.17.1 pdfjs-dist@3.11.174 jszip@3.10.1 pngjs
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Run PDF-to-ZIP browser acceptance test
+        run: node --test tests/browser.test.cjs
