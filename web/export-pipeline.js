@@ -92,7 +92,7 @@
   async function exportDeck(options) {
     const {
       art,trimmedPdf,renderCard,dimensions,PDFLib,JSZip,CardLayout,
-      dpi,copies,useLastPageAsBack,trimMm,onProgress
+      dpi,copies,quantityOverrides,CardQuantities,useLastPageAsBack,trimMm,onProgress
     }=options;
     if (!art || typeof art.getPage!=='function' || !Number.isInteger(art.numPages))
       throw Error('A valid artwork PDF is required.');
@@ -101,12 +101,14 @@
       throw Error('Invalid resolution or copies.');
     const faceCount=art.numPages-(useLastPageAsBack?1:0);
     if(faceCount<1) throw Error('At least one card face is required.');
-    if(faceCount*copies>100000) throw Error('Deck has too many cards for this exporter.');
+    const parsed=CardQuantities.parse(faceCount,copies,quantityOverrides||'');
+    const copiesByFace=parsed.quantities,totalCards=parsed.total;
     const report=(message)=>{if(typeof onProgress==='function')onProgress(message);};
     const first=await art.getPage(1);
     const size=verifyCardSize(first,dimensions,dpi,1);
     const manifest={
-      version:2,trim_mm:trimMm,dpi,copies,faces:faceCount,
+      version:3,trim_mm:trimMm,dpi,copies,faces:faceCount,
+      face_quantities:copiesByFace,deck_cards:totalCards,quantity_overrides:parsed.overrides,
       has_shared_back:!!useLastPageAsBack,generated_placeholder_back:!useLastPageAsBack,
       platforms:['Tabletop Simulator','Tabletop Playground','Tabletopia','PlayingCards.io',
         'Screentop.gg','Board Game Arena','VirtualTabletop.io'],
@@ -119,7 +121,8 @@
     const playing=zip.folder('playingcards-io');
     let back=null,currentSheet=null,currentPlan=null,groupIndex=0,slot=0;
     let sprite=null,spritePlan=null,spriteGroupIndex=0,spriteSlot=0;
-    const groups=CardLayout.partitionDeck(faceCount*copies);
+    const groups=CardLayout.partitionDeck(totalCards);
+    let cardOrdinal=0;
     const spriteGroups=CardLayout.partitionSprites(faceCount);
     manifest.screentop=[];
     manifest.board_game_arena=[];
@@ -209,8 +212,9 @@
           assets.file(cardName(i+1),facePng);
           await contact.add(cv);
           await addSprite(cv);
-          for(let copy=0;copy<copies;copy++) {
-            playing.file('card-'+String(i*copies+copy+1).padStart(5,'0')+'.png',facePng);
+          for(let copy=0;copy<copiesByFace[i];copy++) {
+            cardOrdinal++;
+            playing.file('card-'+String(cardOrdinal).padStart(5,'0')+'.png',facePng);
             if(!currentSheet)openSheet();
             const col=slot%currentPlan.columns,row=Math.floor(slot/currentPlan.columns);
             currentSheet.getContext('2d').drawImage(cv,col*currentPlan.cellWidth,
@@ -223,6 +227,7 @@
           }
         } finally {release(cv);}
       }
+      if(cardOrdinal!==totalCards)throw Error('Deck quantities were not fully exported.');
       if(currentSheet || groupIndex!==groups.length)throw Error('Incomplete Tabletop Simulator sheets.');
       if(sprite || spriteGroupIndex!==spriteGroups.length)throw Error('Incomplete Screentop/BGA sheets.');
       screentop.file('README.txt',
@@ -243,7 +248,7 @@
         'Browser art must stay at or below 4096 pixels on either axis.\n');
       playing.file('README.txt',
         'PlayingCards.io individual upload pack\n'+
-        'Every face is repeated according to Copies of each face. Files are in deck order.\n'+
+        'Faces are repeated according to default copies and per-face overrides. Files are in deck order.\n'+
         'Upload all card-*.png images using the custom deck image upload interface.\n'+
         'Set back.png as the common card back if wanted.\n');
       report('Generating PDF files');
@@ -256,7 +261,7 @@
         'trimmed-cards.pdf: original artwork with rounded vector clipping when supported; preserves all source pages.\n'+
         'contact-sheet.pdf: nine card fronts per page.\n'+
         'tabletop-simulator/: texture sheets with last position reserved for the hidden face, plus back.png.\n'+
-        'See manifest.json for columns, rows, number of faces and card dimensions for each sheet. Set Back is Hidden on.\n'+
+        'See manifest.json for face_quantities, deck_cards, grid dimensions and slot counts. Set Back is Hidden on.\n'+
         'platform-assets/: numbered images and optional shared-back; import manually into the other editors.\n'+
         'The other platforms require setup in their game editors. Board Game Arena additionally requires game programming.\n'+
         'If there was no original card back, Tabletop Simulator gets a visibly labeled placeholder back.\n');
