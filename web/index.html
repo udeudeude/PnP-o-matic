@@ -147,7 +147,7 @@ async function refresh(){
       (showTemplate&&templateImage?1:n+1)+' / '+total;
   }catch(e){if(sequence===previewSeq)$('status').textContent='Preview: '+e.message;}
 }
-$('art').addEventListener('change',async e=>{try{const file=e.target.files[0];if(!file)return;artBytes=await file.arrayBuffer();art=await pdfjsLib.getDocument({data:new Uint8Array(artBytes.slice(0))}).promise;idx=0;previewMode=0;$('export').disabled=false;$('prev').disabled=false;$('next').disabled=false;$('status').textContent=art.numPages+' PDF pages loaded.';const found=await detectTrimBox();if(!found&&template)await detectOutline();await refresh();}catch(e){$('status').textContent='Cannot load PDF: '+e.message;}});
+$('art').addEventListener('change',async e=>{try{const file=e.target.files[0];if(!file)return;artBytes=await file.arrayBuffer();art=await pdfjsLib.getDocument({data:new Uint8Array(artBytes.slice(0))}).promise;idx=0;previewMode=0;$('export').disabled=false;$('prev').disabled=false;$('next').disabled=false;$('status').textContent=art.numPages+' PDF pages loaded.';const found=await detectTrimBox();if(!found&&(template||templateImage))await detectOutline();await refresh();}catch(e){$('status').textContent='Cannot load PDF: '+e.message;}});
 $('template').addEventListener('change',async e=>{
   try{
     const file=e.target.files[0];if(!file)return;
