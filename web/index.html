@@ -22,7 +22,7 @@ let art=null,template=null,artBytes=null,templateBytes=null,idx=0,previewMode=0,
 pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 const fields=['left','right','top','bottom','radius','dpi','copies'];
 let templateImage=null,templateImageUrl=null,downloadUrl=null,firstPageSize=null;
-let exportController=null,sourceLoadSeq=0,templateLoadSeq=0,detectSeq=0;
+let exportController=null,sourceLoadSeq=0,templateLoadSeq=0,detectSeq=0,templatePending=false;
 // Each detection applies measurements only to the exact document selection
 // and geometry revision that started it. Slow PDF workers cannot win a race.
 function detectionGuard(){
@@ -65,7 +65,7 @@ function updateQuantityPreview(){
     message.textContent=total+' cards across '+faces+' faces'+(overrides?' ('+overrides+' overrides)':'')+'.';
     message.style.color='#a7d9c6';
     const estimate=updateBudgetPreview();
-    if(!busy)$('export').disabled=!estimate;
+    if(!busy)$('export').disabled=!estimate||templatePending;
   }catch(e){
     message.textContent=e.message;
     message.style.color='#ffc7bd';
@@ -335,6 +335,8 @@ $('art').addEventListener('change',async e=>{
 });
 $('template').addEventListener('change',async e=>{
   const token=++templateLoadSeq,geometryVersion=++detectSeq;
+  templatePending=true;
+  $('export').disabled=true;
   previewSeq++;
   invalidateDownload();
   const file=e.target.files[0],previousTemplate=template;
@@ -405,6 +407,10 @@ $('template').addEventListener('change',async e=>{
     if(pendingUrl)URL.revokeObjectURL(pendingUrl);
     if(loadingTask&&!adopted&&typeof loadingTask.destroy==='function'){
       try{Promise.resolve(loadingTask.destroy()).catch(()=>{});}catch(_){}
+    }
+    if(token===templateLoadSeq){
+      templatePending=false;
+      updateQuantityPreview();
     }
   }
 });
@@ -479,7 +485,7 @@ $('cancel').onclick=()=>{
   }
 };
 $('export').onclick=async()=>{
-  if(busy||!art)return;
+  if(busy||!art||templatePending)return;
   const estimate=updateBudgetPreview();
   if(!estimate){$('status').textContent='Cannot export: correct the geometry or quantities first.';return;}
   if(estimate.risk==='high'&&!window.confirm('This export has a high browser memory risk. Large decks can terminate mobile Safari or run out of storage. The estimated uncompressed distinct-image workload is '+CardExportBudget.formatBytes(estimate.uniqueRaw)+'. Proceed anyway?')){
