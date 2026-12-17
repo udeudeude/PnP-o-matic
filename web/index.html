@@ -53,7 +53,10 @@ function lockInputs(locked){
     else{el.disabled=el.dataset.previouslyDisabled==='1';delete el.dataset.previouslyDisabled;}
   }
 }
-const num=id=>Number($(id).value);
+// Empty numeric controls must not silently become zero: clearing a bleed or
+// corner-radius field while typing would otherwise produce a valid-looking,
+// incorrectly trimmed PDF. Keep the value invalid until the user enters one.
+const num=id=>{const value=$(id).value.trim();return value===''?NaN:Number(value);};
 function selectedTargets(){
   return Object.fromEntries(CardExporter.targetNames.map(name=>[name,$('target_'+name).checked]));
 }
