@@ -42,6 +42,47 @@
       throw new Error('Multiple shared-back images found; use only one back.png or shared-back.png.');
     return sorted;
   }
+  // Read dimensions from compressed file headers before pdf-lib decodes a PNG.
+  // A small malicious PNG can otherwise announce an enormous bitmap and exhaust
+  // memory in Safari during embedPng(), before the former pixel check executes.
+  function imageHeaderSize(bytes,format){
+    const malformed=()=>new Error('Invalid '+(format==='png'?'PNG':'JPEG')+' image header.');
+    if(format==='png'){
+      const signature=[137,80,78,71,13,10,26,10];
+      if(bytes.length<24||signature.some((n,i)=>bytes[i]!==n)||
+        String.fromCharCode(...bytes.subarray(12,16))!=='IHDR')
+        throw malformed();
+      const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+      return {width:view.getUint32(16),height:view.getUint32(20)};
+    }
+    if(format!=='jpg')throw new TypeError('Unsupported image format.');
+    if(bytes.length<4||bytes[0]!==255||bytes[1]!==216)throw malformed();
+    let pos=2;
+    while(pos<bytes.length){
+      if(bytes[pos++]!==255)throw malformed();
+      while(pos<bytes.length&&bytes[pos]===255)pos++;
+      if(pos>=bytes.length)break;
+      const marker=bytes[pos++];
+      if(marker===217||marker===218)break; // End of image or pixel scan.
+      if(marker===216||marker===1||(marker>=208&&marker<=215))continue;
+      if(pos+2>bytes.length)break;
+      const size=bytes[pos]*256+bytes[pos+1];
+      if(size<2||pos+size>bytes.length)throw malformed();
+      if((marker>=192&&marker<=195)||(marker>=197&&marker<=199)||
+         (marker>=201&&marker<=203)||(marker>=205&&marker<=207)){
+        if(size<7)throw malformed();
+        return {height:bytes[pos+3]*256+bytes[pos+4],
+          width:bytes[pos+5]*256+bytes[pos+6]};
+      }
+      pos+=size;
+    }
+    throw malformed();
+  }
+  function checkImageSize(info,name){
+    if(!Number.isSafeInteger(info.width)||!Number.isSafeInteger(info.height)||
+      info.width<1||info.height<1||info.width*info.height>50000000)
+      throw new RangeError('Image '+name+' exceeds the supported 50-million-pixel limit.');
+  }
   function abortIfNeeded(isCancelled){
     if(isCancelled?.()){
       const error=new Error('Image import cancelled.');
@@ -69,14 +110,18 @@
       onProgress?.(i+1,sorted.length,file.name);
       const raw=new Uint8Array(await file.arrayBuffer());
       abortIfNeeded(isCancelled);
-      const graphic=kind(file)==='png'?await pdf.embedPng(raw):await pdf.embedJpg(raw);
-      if(!Number.isSafeInteger(graphic.width)||!Number.isSafeInteger(graphic.height)||
-        graphic.width<1||graphic.height<1||graphic.width*graphic.height>50000000)
-        throw new RangeError('Image '+file.name+' exceeds the supported pixel dimensions.');
-      if(i===0){width=graphic.width;height=graphic.height;}
-      else if(graphic.width!==width||graphic.height!==height)
-        throw new Error('Card '+file.name+' is '+graphic.width+'x'+graphic.height+
+      const format=kind(file);
+      const header=imageHeaderSize(raw,format);
+      checkImageSize(header,file.name);
+      // Reject mismatched images before any expensive PNG inflation.
+      if(i>0&&(header.width!==width||header.height!==height))
+        throw new Error('Card '+file.name+' is '+header.width+'x'+header.height+
           ' pixels, but the first image is '+width+'x'+height+'. All images must match.');
+      const graphic=format==='png'?await pdf.embedPng(raw):await pdf.embedJpg(raw);
+      checkImageSize(graphic,file.name);
+      if(graphic.width!==header.width||graphic.height!==header.height)
+        throw new Error('Decoded image dimensions differ from the file header: '+file.name);
+      if(i===0){width=header.width;height=header.height;}
       // Manufacturers such as The Game Crafter specify 300 pixels per inch.
       // This maps source pixel coordinates to real card measurements without
       // downsampling the image. Files from other sources may need manual trim.
