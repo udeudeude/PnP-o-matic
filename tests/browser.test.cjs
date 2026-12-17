@@ -18,7 +18,7 @@ const root = path.resolve(__dirname,'..');
 function serve() {
   const server=http.createServer((req,res)=>{
     const name=(req.url==='/'?'index.html':req.url.slice(1));
-    if(!['index.html','deck-layout.js','template-detect.js'].includes(name)){res.writeHead(404);res.end();return;}
+    if(!['index.html','deck-layout.js','template-detect.js','export-pipeline.js'].includes(name)){res.writeHead(404);res.end();return;}
     const data=fs.readFileSync(path.join(root,'web',name));
     res.writeHead(200,{'content-type':name.endsWith('.js')?'text/javascript':'text/html'});
     res.end(data);
@@ -119,4 +119,51 @@ test('detects a red template trim rectangle on same-sized card artwork', {timeou
     assert.ok(Math.abs(Number(await page.locator('#left').inputValue())-12/72*25.4)<.25);
     assert.ok(Math.abs(Number(await page.locator('#bottom').inputValue())-12/72*25.4)<.25);
   }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
+});
+
+
+test('repeated cards cross the 69-card sheet boundary without duplicating PNG faces', {timeout:180000}, async()=>{
+  const server=await serve(),browser=await chromium.launch({headless:true,args:['--no-sandbox']});
+  try {
+    const page=await browser.newPage({acceptDownloads:true});
+    const errors=[];page.on('pageerror',e=>errors.push(String(e)));
+    const libs={
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js':'node_modules/pdfjs-dist/build/pdf.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js':'node_modules/pdfjs-dist/build/pdf.worker.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js':'node_modules/pdf-lib/dist/pdf-lib.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js':'node_modules/jszip/dist/jszip.min.js'
+    };
+    for(const [url,file] of Object.entries(libs))await page.route(url,route=>route.fulfill({path:path.join(root,file)}));
+    await page.goto('http://127.0.0.1:'+server.address().port+'/',{waitUntil:'load'});
+    await page.locator('#art').setInputFiles({
+      name:'72-card-test.pdf',mimeType:'application/pdf',buffer:await fixture(true)
+    });
+    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Applied explicit artwork TrimBox'));
+    await page.locator('#back').selectOption('last');
+    await page.locator('#copies').fill('36');
+    await page.locator('#dpi').fill('150');
+    const download=page.waitForEvent('download',{timeout:120000});
+    await page.locator('#export').click();
+    const zip=await JSZip.loadAsync(fs.readFileSync(await (await download).path()));
+    assert.equal(zip.file(/individual-cards\/card-\d+\.png$/).length,2);
+    assert.ok(zip.file('individual-cards/shared-back.png'));
+    assert.ok(zip.file('tabletop-simulator/deck-01.png'));
+    assert.ok(zip.file('tabletop-simulator/deck-02.png'));
+    assert.ok(!zip.file('tabletop-simulator/deck-03.png'));
+    const manifest=JSON.parse(await zip.file('manifest.json').async('string'));
+    assert.equal(manifest.faces,2);
+    assert.equal(manifest.copies,36);
+    assert.deepEqual(manifest.tabletop_simulator.map(s=>s.count),[69,3]);
+    assert.deepEqual(manifest.tabletop_simulator.map(s=>s.first_card),[1,70]);
+    for(const sheet of manifest.tabletop_simulator) {
+      assert.equal(sheet.hidden_slot_index,sheet.columns*sheet.rows-1);
+      const image=PNG.sync.read(await zip.file('tabletop-simulator/'+sheet.file).async('nodebuffer'));
+      assert.equal(image.width,sheet.columns*sheet.card_pixels[0]);
+      assert.equal(image.height,sheet.rows*sheet.card_pixels[1]);
+      assert.ok(image.width<=4096&&image.height<=4096);
+    }
+    assert.deepEqual(errors,[]);
+  } finally {
+    await browser.close();await new Promise(resolve=>server.close(resolve));
+  }
 });
