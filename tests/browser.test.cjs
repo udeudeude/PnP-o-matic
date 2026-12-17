@@ -1386,3 +1386,63 @@ test('oversized manufacturer image is rejected before Image decoding or object U
       'Recovery must use the actual image-preview pipeline');
   }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
 });
+
+test('blank trim fields must not become zero or leave a stale finished export',
+  {timeout:120000},async()=>{
+  const server=await serve(),browser=await browserType.launch({
+    headless:true,...(browserType===chromium?{args:['--no-sandbox']}:{})
+  });
+  try {
+    const page=await browser.newPage({acceptDownloads:true});
+    const libs={
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js':'node_modules/pdfjs-dist/build/pdf.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js':'node_modules/pdfjs-dist/build/pdf.worker.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js':'node_modules/pdf-lib/dist/pdf-lib.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js':'node_modules/jszip/dist/jszip.min.js'
+    };
+    for(const [url,file] of Object.entries(libs))
+      await page.route(url,route=>route.fulfill({path:path.join(root,file)}));
+    await page.goto('http://127.0.0.1:'+server.address().port+'/',{waitUntil:'load'});
+    await page.locator('#art').setInputFiles({
+      name:'trimmed.pdf',mimeType:'application/pdf',buffer:await fixture(true)
+    });
+    await page.waitForFunction(()=>
+      document.querySelector('#status').textContent.includes('Applied explicit artwork TrimBox'));
+    for(const option of await page.locator('.target-grid input').all())
+      if(await option.getAttribute('id')!=='target_core')await option.uncheck();
+    await page.locator('#dpi').fill('72');
+    await page.locator('#radius').fill('4');
+    assert.equal(await page.locator('#export').isEnabled(),true);
+
+    const download=page.waitForEvent('download',{timeout:60000});
+    await page.locator('#export').click();
+    const zip=await JSZip.loadAsync(fs.readFileSync(await (await download).path()),{checkCRC32:true});
+    assert.ok(zip.file('trimmed-cards.pdf'));
+    await page.waitForFunction(()=>!document.querySelector('#download').hidden);
+
+    // Clearing a field is not permission to use zero bleed or square corners.
+    // This is especially important with touch keyboards, where empty fields
+    // can remain focused and the "change" event has not fired yet.
+    for(const id of ['left','right','top','bottom','radius']){
+      const control=page.locator('#'+id),original=await control.inputValue();
+      assert.ok(original.length>0,'Expected an initial measurement for '+id);
+      await control.fill('');
+      assert.equal(await page.locator('#export').isDisabled(),true,
+        'Missing '+id+' must block all card exports');
+      assert.match(await page.locator('#budgetSummary').textContent(),
+        /Invalid trim or corner radius/,
+        'Missing '+id+' must produce a visible preflight error');
+      assert.equal(await page.locator('#download').isHidden(),true,
+        'A previously generated ZIP must be invalidated when '+id+' is cleared');
+      await control.fill(original);
+      assert.equal(await page.locator('#export').isEnabled(),true,
+        'Restoring '+id+' must permit export again');
+    }
+    const retry=page.waitForEvent('download',{timeout:60000});
+    await page.locator('#export').click();
+    assert.ok(await (await retry).path(),'Restored measurements must still export');
+  } finally {
+    await browser.close();
+    await new Promise(resolve=>server.close(resolve));
+  }
+});
