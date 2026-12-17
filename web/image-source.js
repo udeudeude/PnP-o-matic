@@ -12,9 +12,14 @@
   function kind(file){
     if(!file||typeof file.name!=='string')return null;
     const name=file.name.toLowerCase(),type=(file.type||'').toLowerCase();
-    if(/\.png$/.test(name)||type==='image/png')return 'png';
-    if(/\.(jpg|jpeg)$/.test(name)||type==='image/jpeg')return 'jpg';
-    if(/\.pdf$/.test(name)||type==='application/pdf')return 'pdf';
+    // A recognized filename extension wins over an inconsistent MIME label.
+    // In particular, a .pdf mislabelled image/png must not be imported as PNG.
+    if(/\.pdf$/.test(name))return 'pdf';
+    if(/\.png$/.test(name))return 'png';
+    if(/\.(jpg|jpeg)$/.test(name))return 'jpg';
+    if(type==='application/pdf')return 'pdf';
+    if(type==='image/png')return 'png';
+    if(type==='image/jpeg')return 'jpg';
     return null;
   }
   function isImageFile(file){return kind(file)==='png'||kind(file)==='jpg';}

@@ -828,7 +828,7 @@ test('imports a numbered PNG deck with named shared back and accurate 300-pixel 
       {name:'back.png',mimeType:'image/png',buffer:png([30,30,220])},
       {name:'card-2.png',mimeType:'image/png',buffer:png([20,210,20])}
     ]);
-    await page.waitForFunction(()=>document.querySelector('#quantitySummary').textContent.includes('2 faces'),
+    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('The Game Crafter poker image dimensions'),
       null,{timeout:30000});
     assert.equal(await page.locator('#back').inputValue(),'last');
     assert.equal(Number(await page.locator('#left').inputValue()),3.175);
