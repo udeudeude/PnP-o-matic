@@ -4,7 +4,7 @@ This module belongs in PnP-o-matic, alongside the existing macOS print-and-play 
 
 ## Current implementation
 
-The browser application is in [index.html](./index.html). It uses [deck-layout.js](./deck-layout.js), [template-detect.js](./template-detect.js), and the [bounded-canvas export pipeline](./export-pipeline.js). It is committed alongside the original macOS application without replacing it.
+The browser application is in [index.html](./index.html). It uses [deck-layout.js](./deck-layout.js), [card-quantities.js](./card-quantities.js), [template-detect.js](./template-detect.js), and the [bounded-canvas export pipeline](./export-pipeline.js). It is committed alongside the original macOS application without replacing it.
 
 The ZIP includes:
 
@@ -12,7 +12,7 @@ The ZIP includes:
 - A vector-preserving (where supported) trimmed PDF, and a nine-per-page contact sheet.
 - Tabletop Simulator face-sheet grids with the last cell reserved as the hidden face, and a common back.
 - Screentop.gg sprite sheets with grid metadata, and Board Game Arena artwork sprites in WebP where supported.
-- PlayingCards.io numbered image files with requested duplicate quantities.
+- PlayingCards.io numbered image files with validated default and per-face duplicate quantities. The version 3 manifest includes `face_quantities` and the actual `deck_cards` total.
 - Shared platform artwork, import instructions, and a machine-readable manifest.
 
 **Direct imports into the third-party services are not yet verified.** The Screentop.gg output currently requires manual variant mapping and Board Game Arena requires game programming. See [PLATFORMS.md](./PLATFORMS.md) for precise instructions and current limits.
