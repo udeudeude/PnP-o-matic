@@ -1,7 +1,7 @@
 'use strict';
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { MAX_TEXTURE, planSheet, partitionDeck, trimFromBoxes } = require('../web/deck-layout.js');
+const { MAX_TEXTURE, planSheet, partitionDeck, planSpriteSheet, partitionSprites, trimFromBoxes } = require('../web/deck-layout.js');
 
 test('every supported face count has a reserved hidden cell and fits texture limits', () => {
   for (let n = 1; n <= 69; n++) {
@@ -35,4 +35,21 @@ test('rejects invalid input',()=>{
   for(const n of [0,-1,70,2.5,NaN]) assert.throws(()=>planSheet(n,300,400));
   assert.throws(()=>planSheet(3,0,100));
   assert.throws(()=>partitionDeck(-1));
+});
+
+test('sprite grids contain every face, have no reserved hidden slot, and stay below 4096 pixels',()=>{
+  for(let n=1;n<=100;n++){
+    for(const [w,h] of [[750,1050],[1600,900],[900,900]]){
+      const p=planSpriteSheet(n,w,h);
+      assert.ok(p.columns*p.rows>=n);
+      assert.ok(p.columns<=10&&p.rows<=10);
+      assert.ok(p.width<=4096&&p.height<=4096);
+      assert.equal(p.width,p.columns*p.cellWidth);
+      assert.equal(p.height,p.rows*p.cellHeight);
+    }
+  }
+  assert.deepEqual(partitionSprites(201),[{start:0,count:100},{start:100,count:100},{start:200,count:1}]);
+  assert.deepEqual(partitionSprites(0),[]);
+  assert.throws(()=>planSpriteSheet(101,400,600));
+  assert.throws(()=>planSpriteSheet(1,0,200));
 });
