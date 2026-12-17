@@ -1,0 +1,30 @@
+name: Digital Card Finisher Tests
+on:
+  push:
+    paths:
+      - 'web/**'
+      - 'tests/deck-layout.test.cjs'
+      - '.github/workflows/web-tests.yml'
+  pull_request:
+    paths:
+      - 'web/**'
+      - 'tests/deck-layout.test.cjs'
+      - '.github/workflows/web-tests.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate deck planning and trim box calculations
+        run: node --test tests/deck-layout.test.cjs
+      - name: Parse browser module
+        run: node --check web/deck-layout.js
+      - name: Parse inline browser application JavaScript
+        run: |
+          node -e "const fs=require('fs');const s=fs.readFileSync('web/index.html','utf8');const m=s.match(/<script>\\s*([\\s\\S]*?)<\\/script><\\/body>/);if(!m)throw Error('No inline application script');new Function(m[1]);"
