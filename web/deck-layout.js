@@ -89,6 +89,21 @@
     return groups;
   }
 
+
+  // PDF.js renders the intersection of MediaBox and CropBox (when CropBox exists).
+  // Keep a matching coordinate system for both raster and vector outputs.
+  function visibleBox(media,crop) {
+    if(!media || !crop || ![media.x,media.y,media.width,media.height,
+      crop.x,crop.y,crop.width,crop.height].every(Number.isFinite) ||
+      media.width<=0 || media.height<=0 || crop.width<=0 || crop.height<=0)
+      throw new RangeError('Invalid PDF MediaBox or CropBox.');
+    const x=Math.max(media.x,crop.x),y=Math.max(media.y,crop.y);
+    const right=Math.min(media.x+media.width,crop.x+crop.width);
+    const top=Math.min(media.y+media.height,crop.y+crop.height);
+    if(right<=x||top<=y)throw new RangeError('PDF crop and media rectangles do not overlap.');
+    return {x,y,width:right-x,height:top-y};
+  }
+
   function trimFromBoxes(media, trim) {
     if (!media || !trim) throw new TypeError('Both MediaBox and TrimBox are required.');
     const left = trim.x - media.x;
@@ -105,5 +120,5 @@
       top: Math.max(0,top), bottom: Math.max(0,bottom) };
   }
 
-  return Object.freeze({ MAX_TEXTURE, MAX_PER_SHEET, planSheet, partitionDeck, planSpriteSheet, partitionSprites, trimFromBoxes });
+  return Object.freeze({ MAX_TEXTURE, MAX_PER_SHEET, planSheet, partitionDeck, planSpriteSheet, partitionSprites, visibleBox, trimFromBoxes });
 });
