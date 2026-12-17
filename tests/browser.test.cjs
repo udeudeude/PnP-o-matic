@@ -954,6 +954,65 @@ test('JPEG EXIF orientation 6 rotates image pixels and accepts an upright common
   }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
 });
 
+
+test('calibrates a template chosen during a slow artwork load, but respects intervening edits',
+  {timeout:90000},async()=>{
+  const server=await serve(),browser=await browserType.launch({
+    headless:true,...(browserType===chromium?{args:['--no-sandbox']}:{})
+  });
+  try{
+    const page=await browser.newPage();
+    const libs={
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js':'node_modules/pdfjs-dist/build/pdf.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js':'node_modules/pdfjs-dist/build/pdf.worker.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js':'node_modules/pdf-lib/dist/pdf-lib.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js':'node_modules/jszip/dist/jszip.min.js'
+    };
+    for(const [url,file] of Object.entries(libs))
+      await page.route(url,route=>route.fulfill({path:path.join(root,file)}));
+    await page.goto('http://127.0.0.1:'+server.address().port+'/',{waitUntil:'load'});
+    await page.evaluate(()=>{
+      const original=File.prototype.arrayBuffer;
+      File.prototype.arrayBuffer=function(...args){
+        if(!this.name.startsWith('delayed-'))return original.apply(this,args);
+        return new Promise((resolve,reject)=>{
+          window.__releaseArtwork=()=>original.apply(this,args).then(resolve,reject);
+        });
+      };
+    });
+    const cut=await PDFLib.PDFDocument.create(),p=cut.addPage([240,340]);
+    p.setTrimBox(18,18,204,304);
+    await page.locator('#art').setInputFiles({
+      name:'delayed-art.pdf',mimeType:'application/pdf',buffer:await fixture(false)
+    });
+    await page.waitForFunction(()=>typeof window.__releaseArtwork==='function');
+    await page.locator('#template').setInputFiles({
+      name:'correct-template.pdf',mimeType:'application/pdf',buffer:Buffer.from(await cut.save())
+    });
+    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes(
+      'Template loaded. Choose artwork'),null,{timeout:15000});
+    await page.evaluate(()=>window.__releaseArtwork());
+    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes(
+      'Applied explicit matching template TrimBox'),null,{timeout:15000});
+    assert.ok(Math.abs(Number(await page.locator('#left').inputValue())-18/72*25.4)<.001,
+      'Finishing a delayed artwork import should resume calibration after template load.');
+
+    // In the same race, a typed measurement must take precedence over the
+    // template suggestion, even if the artwork has not finished decoding.
+    await page.locator('#art').setInputFiles({
+      name:'delayed-second.pdf',mimeType:'application/pdf',buffer:await fixture(false)
+    });
+    await page.waitForFunction(()=>typeof window.__releaseArtwork==='function'&&
+      document.querySelector('#status').textContent.includes('3 PDF pages loaded.')===false);
+    await page.locator('#left').fill('8');
+    await page.evaluate(()=>window.__releaseArtwork());
+    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes(
+      'PDF pages loaded'),null,{timeout:15000});
+    assert.equal(Number(await page.locator('#left').inputValue()),8,
+      'An intervening manual trim edit must suppress automatic recalibration.');
+  }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
+});
+
 // Regression: a slow previously selected PDF must never replace a newer
 // template or silently restore its trim settings after a late file read.
 test('rapid template replacement ignores a late PDF file read', {timeout:90000},async()=>{

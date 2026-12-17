@@ -23,6 +23,7 @@ pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/p
 const fields=['left','right','top','bottom','radius','dpi','copies'];
 let templateImage=null,templateImageUrl=null,downloadUrl=null,firstPageSize=null;
 let exportController=null,sourceLoadSeq=0,templateLoadSeq=0,detectSeq=0,templatePending=false;
+let manualGeometrySeq=0; // Only intentional trim edits suppress resumed calibration.
 // Each detection applies measurements only to the exact document selection
 // and geometry revision that started it. Slow PDF workers cannot win a race.
 function detectionGuard(){
@@ -282,7 +283,7 @@ async function refresh(){
 }
 $('art').addEventListener('change',async e=>{
   const token=++sourceLoadSeq;
-  const geometryVersion=++detectSeq;
+  const geometryVersion=++detectSeq,manualVersion=manualGeometrySeq;
   // A replacement must immediately invalidate the prior export and artwork,
   // even if converting hundreds of images takes time or the next file fails.
   invalidateDownload();
@@ -334,7 +335,14 @@ $('art').addEventListener('change',async e=>{
       ?loaded.numPages+' image cards loaded at 300 pixels/inch.'+
         (converted.tgcPokerSize?' Detected an 825 × 1125 pixel canvas compatible with The Game Crafter poker cards; inspect the proposed bleed and radius.':'')
       :loaded.numPages+' PDF pages loaded.';
-    const check=token===sourceLoadSeq&&geometryVersion===detectSeq?detectionGuard():()=>false;
+    // If a template was selected while the source PDF was still loading,
+    // its loader may have finished before art became available. Resume
+    // calibration only when both documents are ready and nobody has typed
+    // new trim measurements. Otherwise both loaders can silently skip it.
+    const templateReady=!!(template||templateImage)&&!templatePending;
+    const mayCalibrate=geometryVersion===detectSeq||
+      (templateReady&&manualVersion===manualGeometrySeq);
+    const check=token===sourceLoadSeq&&mayCalibrate?detectionGuard():()=>false;
     let found=false;
     try{
       if(check())found=await detectTrimBox(check);
@@ -459,7 +467,7 @@ $('next').onclick=()=>{idx=Math.min(pageCount()-1,idx+1);refresh();};
 $('mode').onclick=()=>{previewMode=(previewMode+1)%((template||templateImage)?3:2);idx=0;updateModeButton();refresh();};
 $('profile').onchange=()=>{
   invalidateDownload();
-  ++detectSeq;
+  ++detectSeq;++manualGeometrySeq;
   const mode=$('profile').value;
   if(mode==='manual')return;
   const bleed=mode==='panda'?3:3.175;
@@ -472,10 +480,14 @@ fields.forEach(id=>{
   // Mobile keyboards can hold focus for minutes. Do not wait for blur/change
   // before cancelling a cutline detector that might overwrite typed values.
   $(id).addEventListener('input',()=>{
-    ++detectSeq;invalidateDownload();updateQuantityPreview();
+    ++detectSeq;
+    if(['left','right','top','bottom','radius'].includes(id))++manualGeometrySeq;
+    invalidateDownload();updateQuantityPreview();
   });
   $(id).addEventListener('change',()=>{
-    ++detectSeq;invalidateDownload();updateQuantityPreview();refresh();
+    ++detectSeq;
+    if(['left','right','top','bottom','radius'].includes(id))++manualGeometrySeq;
+    invalidateDownload();updateQuantityPreview();refresh();
   });
 });
 $('overrides').addEventListener('input',()=>{invalidateDownload();updateQuantityPreview();});
