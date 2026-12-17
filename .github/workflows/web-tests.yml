@@ -5,13 +5,14 @@ concurrency:
 on:
   push:
     paths:
-      - 'web/**'
+      - 'web/index.html'
+      - 'web/*.js'
       - 'tests/**'
       - '.github/workflows/web-tests.yml'
   pull_request:
     paths:
       - 'web/**'
-      - 'tests/deck-layout.test.cjs'
+      - 'tests/**'
       - '.github/workflows/web-tests.yml'
   workflow_dispatch:
 permissions:
