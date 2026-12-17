@@ -50,3 +50,24 @@ GitHub Pages is **not enabled** for this repository. GitHub Actions cannot creat
 3. Confirm actual imports into Screentop, Tabletop Simulator and the other platforms; the Screentop bulk-variant script is still missing.
 4. Safari/iPad browser test coverage and predictable memory behavior under truly large, high-resolution decks.
 5. Add a user-visible export-size warning or options to limit repeated full-resolution PlayingCards.io files in extremely large decks.
+
+## Cycle 3 — December 17, 2026
+
+### Implemented
+- Added native PNG/JPEG manufacturer-template uploads alongside PDFs, with a template preview. Image cutline coordinates are mapped into source-artwork PDF points only when the page aspect ratio matches; mismatched images are rejected without changing trim.
+- Added conservative circular corner-radius estimation from four matching red/magenta cutline arcs. Square borders and incomplete corner outlines do not trigger radius inference; every suggestion remains subject to user inspection.
+- Fixed the 320-pixel-wide touch layout so preview controls wrap instead of overflowing horizontally.
+- Added a persistent, directly clickable **Download finished ZIP** link for iOS Safari, where delayed scripted downloads can be suppressed. Changing source, trim, or quantities invalidates stale exports; controls are locked during generation.
+- Expanded browser testing to Chromium **and Linux WebKit**, with rounded raster-template integration checks, small-screen touch navigation, manual ZIP downloads and invalidation.
+
+### Verification
+- [Successful three-job browser and unit test run](https://github.com/udeudeude/PnP-o-matic/actions/runs/49998273603): JavaScript/unit checks, Chromium full PDF-to-ZIP suite, and Linux WebKit full PDF-to-ZIP suite all completed successfully.
+- Synthetic PNG/PDF fixtures verify scaled trim, curved corner-radius estimates, alpha transparency, vector clipping and deck exports.
+- Linux WebKit is useful Safari-engine coverage but **not equivalent to testing an actual iPhone, iPad or macOS Safari**. Those remain unverified.
+
+### Remaining highest-impact work
+1. Obtain and inspect genuine Panda and The Game Crafter production templates, including non-red guides, image-only templates, CropBox variants and complex sheet layouts.
+2. Test representative downloads on real iOS/macOS Safari, especially memory pressure and high-resolution multi-hundred-card decks. The browser ZIP and PDFs still scale with output size.
+3. Verify at least one actual third-party platform import; no such import is claimed.
+4. Enable GitHub Pages using the administrator setting documented in `DEPLOYMENT.md`, then verify the public application before release.
+5. Expand resilient export estimates, error handling, regression fixtures and visual polish.
