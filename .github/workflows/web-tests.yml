@@ -26,7 +26,7 @@ jobs:
         with:
           node-version: '22'
       - name: Validate deck planning and trim box calculations
-        run: node --test tests/deck-layout.test.cjs tests/card-quantities.test.cjs tests/template-detect.test.cjs
+        run: node --test tests/deck-layout.test.cjs tests/card-quantities.test.cjs tests/template-detect.test.cjs tests/export-budget.test.cjs
       - name: Parse browser module
         run: node --check web/deck-layout.js
       - name: Parse quantity planner
@@ -35,6 +35,8 @@ jobs:
         run: node --check web/template-detect.js
       - name: Parse bounded-canvas export module
         run: node --check web/export-pipeline.js
+      - name: Parse export preflight estimator
+        run: node --check web/export-budget.js
       - name: Parse inline browser application JavaScript
         run: |
           node -e "const fs=require('fs');const s=fs.readFileSync('web/index.html','utf8');const m=s.match(/<script>\\s*([\\s\\S]*?)<\\/script><\\/body>/);if(!m)throw Error('No inline application script');new Function(m[1]);"
