@@ -528,3 +528,46 @@ test('210 distinct cards export without retaining all full-resolution canvases',
     assert.deepEqual(errors,[],'Unexpected browser errors during stress test.');
   }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
 });
+
+
+test('high-risk exports require explicit confirmation before allocating card canvases',
+  {timeout:90000}, async()=>{
+  const pdf=await PDFLib.PDFDocument.create();
+  for(let i=0;i<10;i++){
+    const p=pdf.addPage([700,700]);
+    p.drawRectangle({x:0,y:0,width:700,height:700,color:PDFLib.rgb(.4,.6,.7)});
+    p.setTrimBox(3,3,694,694);
+  }
+  const server=await serve(),browser=await browserType.launch({headless:true,
+    ...(browserType===chromium?{args:['--no-sandbox']}:{})});
+  try{
+    const page=await browser.newPage({acceptDownloads:true});
+    const libs={
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js':'node_modules/pdfjs-dist/build/pdf.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js':'node_modules/pdfjs-dist/build/pdf.worker.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js':'node_modules/pdf-lib/dist/pdf-lib.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js':'node_modules/jszip/dist/jszip.min.js'
+    };
+    for(const [url,file] of Object.entries(libs))
+      await page.route(url,route=>route.fulfill({path:path.join(root,file)}));
+    await page.goto('http://127.0.0.1:'+server.address().port+'/',{waitUntil:'load'});
+    await page.locator('#art').setInputFiles({
+      name:'large-artwork.pdf',mimeType:'application/pdf',buffer:Buffer.from(await pdf.save())
+    });
+    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Applied explicit artwork TrimBox'));
+    await page.locator('#dpi').fill('600');
+    await page.locator('#dpi').dispatchEvent('change');
+    await page.waitForFunction(()=>document.querySelector('#budgetSummary').textContent.includes('Risk: high'));
+    let dialogSeen=false;
+    page.once('dialog',async dialog=>{
+      dialogSeen=true;
+      assert.ok(dialog.message().includes('high browser memory risk'));
+      await dialog.dismiss();
+    });
+    await page.locator('#export').click();
+    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Export cancelled.'));
+    assert.equal(dialogSeen,true);
+    assert.equal(await page.locator('#download').isHidden(),true);
+    assert.equal(await page.locator('#export').isEnabled(),true);
+  }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
+});
