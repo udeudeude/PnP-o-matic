@@ -1,10 +1,7 @@
 name: Deploy Digital Card Finisher
+# The initial Pages site must be enabled by a repository administrator.
+# It cannot be created using this workflow's restricted GITHUB_TOKEN.
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'web/**'
-      - '.github/workflows/web-pages.yml'
   workflow_dispatch:
 permissions:
   contents: read
