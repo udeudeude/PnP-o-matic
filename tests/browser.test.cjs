@@ -38,6 +38,28 @@ async function fixture(withTrim=true) {
   return Buffer.from(await doc.save());
 }
 function pixel(img,x,y) { const i=(Math.floor(y)*img.width+Math.floor(x))*4;return Array.from(img.data.subarray(i,i+4));}
+// Inspect actual archive central-directory methods, not JSZip's input settings.
+// ZIP method 0 = STORE (no recompression); 8 = DEFLATE.
+function zipCompressionMethods(bytes) {
+  const minimum=Math.max(0,bytes.length-65557);
+  let end=bytes.length-22;
+  while(end>=minimum && !(bytes.readUInt32LE(end)===0x06054b50 &&
+    end+22+bytes.readUInt16LE(end+20)===bytes.length))end--;
+  assert.ok(end>=minimum,'ZIP end-of-central-directory missing');
+  const count=bytes.readUInt16LE(end+10);
+  let pos=bytes.readUInt32LE(end+16);
+  const methods=new Map();
+  for(let i=0;i<count;i++){
+    assert.equal(bytes.readUInt32LE(pos),0x02014b50,'Invalid ZIP central-directory header');
+    const nameLength=bytes.readUInt16LE(pos+28);
+    const extraLength=bytes.readUInt16LE(pos+30);
+    const commentLength=bytes.readUInt16LE(pos+32);
+    methods.set(bytes.subarray(pos+46,pos+46+nameLength).toString('utf8'),
+      bytes.readUInt16LE(pos+10));
+    pos+=46+nameLength+extraLength+commentLength;
+  }
+  return methods;
+}
 test('full PDF-to-ZIP workflow with true-alpha corners and TTS-friendly texture', {timeout:180000}, async()=>{
   const server=await serve(),browser=await browserType.launch({headless:true,...(browserType===chromium?{args:['--no-sandbox']}:{})});
   try {
@@ -62,7 +84,15 @@ test('full PDF-to-ZIP workflow with true-alpha corners and TTS-friendly texture'
     const dlWait=page.waitForEvent('download',{timeout:90000});
     await page.locator('#export').click();
     const download=await dlWait;
-    const zip=await JSZip.loadAsync(fs.readFileSync(await download.path()),{checkCRC32:true});
+    const archive=fs.readFileSync(await download.path());
+    const zip=await JSZip.loadAsync(archive,{checkCRC32:true});
+    const methods=zipCompressionMethods(archive);
+    for(const [name,method] of methods){
+      if(/\.(png|webp|pdf)$/i.test(name))
+        assert.equal(method,0,'Already-compressed asset must use ZIP STORE: '+name);
+      if(/\.(csv|json|txt)$/i.test(name))
+        assert.equal(method,8,'Text metadata should remain ZIP DEFLATE: '+name);
+    }
     const expected=['trimmed-cards.pdf','contact-sheet.pdf','individual-cards/card-001.png',
       'individual-cards/card-002.png','individual-cards/shared-back.png',
       'tabletop-simulator/deck-01.png','tabletop-simulator/back.png','manifest.json'];

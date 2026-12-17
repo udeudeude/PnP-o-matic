@@ -150,6 +150,10 @@
       tabletop_simulator:[]
     };
     const zip=new JSZip();
+    // PNG, WebP and PDF content is internally compressed already. Skipping
+    // a second DEFLATE pass avoids redundant work on high-resolution decks.
+    // Metadata and instructions still benefit from regular ZIP compression.
+    const addStored=(folder,name,data)=>folder.file(name,data,{compression:'STORE'});
     const facesFolder=wantsFaces?zip.folder('individual-cards'):null;
     // Retain the historical shared-asset folder only for full finished-card packs.
     const assets=targets.core?zip.folder('platform-assets'):null;
@@ -200,7 +204,7 @@
     async function finishSheet() {
       if(!currentSheet)return;
       const file='deck-'+String(groupIndex+1).padStart(2,'0')+'.png';
-      if(tts)tts.file(file,await toBlob(currentSheet));
+      if(tts)addStored(tts,file,await toBlob(currentSheet));
       manifest.tabletop_simulator.push({
         file,columns:currentPlan.columns,rows:currentPlan.rows,
         count:groups[groupIndex].count,first_card:groups[groupIndex].start+1,
@@ -220,17 +224,17 @@
       const n=String(spriteGroupIndex+1).padStart(2,'0'),base='cards-'+n;
       const pngName=base+'.png';
       const spritePng=(screentop||playground)?await toBlob(sprite):null;
-      if(screentop)screentop.file(pngName,spritePng);
+      if(screentop)addStored(screentop,pngName,spritePng);
       // Tabletop Playground's existing-card-sheet importer uses the same
       // ordinary grid as Screentop (no hidden-card cell).
-      if(playground)playground.file(pngName,spritePng);
+      if(playground)addStored(playground,pngName,spritePng);
       let webName=null;
       if(bga){
         const image=await new Promise((resolve,reject)=>
           sprite.toBlob(b=>b?resolve(b):reject(Error('Sprite encoding failed')),'image/webp',.88));
         const ext=image.type==='image/webp'?'webp':'png';
         webName=base+'.'+ext;
-        bga.file(webName,image);
+        addStored(bga,webName,image);
       }
       const g=spriteGroups[spriteGroupIndex];
       const mapping={file:pngName,asset_name:'pnp_cards_'+n,columns:spritePlan.columns,
@@ -260,8 +264,8 @@
         back=await renderCard(page,dpi/72);
         checkCancelled();
         const backPng=await toBlob(back);
-        if(facesFolder)facesFolder.file('shared-back.png',backPng);
-        if(assets)assets.file('shared-back.png',backPng);
+        if(facesFolder)addStored(facesFolder,'shared-back.png',backPng);
+        if(assets)addStored(assets,'shared-back.png',backPng);
       } else if(wantsBack) {
         back=placeholderBack(size.width,size.height);
       }
@@ -270,7 +274,7 @@
         try {
           const platformBack=await toBlob(opaque);
           for(const folder of [tts,screentop,bga,playing,playground,tabletopia,virtual])
-            if(folder)folder.file('back.png',platformBack);
+            if(folder)addStored(folder,'back.png',platformBack);
         } finally {release(opaque);}
       }
       for(let i=0;i<faceCount;i++) {
@@ -286,14 +290,14 @@
         try {
           checkCancelled();
           const facePng=(facesFolder||assets||playing)?await toBlob(cv):null;
-          if(facesFolder)facesFolder.file(cardName(i+1),facePng);
-          if(assets)assets.file(cardName(i+1),facePng);
+          if(facesFolder)addStored(facesFolder,cardName(i+1),facePng);
+          if(assets)addStored(assets,cardName(i+1),facePng);
           if(contact)await contact.add(cv);
           if(wantsSprites)await addSprite(cv);
           for(let copy=0;copy<copiesByFace[i];copy++) {
             checkCancelled();
             cardOrdinal++;
-            if(playing)playing.file('card-'+String(cardOrdinal).padStart(5,'0')+'.png',facePng);
+            if(playing)addStored(playing,'card-'+String(cardOrdinal).padStart(5,'0')+'.png',facePng);
             if(tts){
               if(!currentSheet)openSheet();
               const col=slot%currentPlan.columns,row=Math.floor(slot/currentPlan.columns);
@@ -359,9 +363,9 @@
       checkCancelled();
       report('Generating PDF files');
       checkCancelled();
-      if(contact)zip.file('contact-sheet.pdf',await contact.save());
+      if(contact)addStored(zip,'contact-sheet.pdf',await contact.save());
       checkCancelled();
-      if(targets.core)zip.file('trimmed-cards.pdf',await trimmedPdf());
+      if(targets.core)addStored(zip,'trimmed-cards.pdf',await trimmedPdf());
       checkCancelled();
       zip.file('manifest.json',JSON.stringify(manifest,null,2));
       zip.file('README.txt',
