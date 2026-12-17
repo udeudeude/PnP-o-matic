@@ -92,8 +92,16 @@
   async function exportDeck(options) {
     const {
       art,trimmedPdf,renderCard,dimensions,PDFLib,JSZip,CardLayout,
-      dpi,copies,quantityOverrides,CardQuantities,useLastPageAsBack,trimMm,onProgress
+      dpi,copies,quantityOverrides,CardQuantities,useLastPageAsBack,trimMm,onProgress,signal
     }=options;
+    function checkCancelled() {
+      if(signal?.aborted) {
+        const error=new Error('Export cancelled.');
+        error.name='AbortError';
+        throw error;
+      }
+    }
+    checkCancelled();
     if (!art || typeof art.getPage!=='function' || !Number.isInteger(art.numPages))
       throw Error('A valid artwork PDF is required.');
     if (!Number.isInteger(copies) || copies<1 || copies>99 ||
@@ -105,6 +113,7 @@
     const copiesByFace=parsed.quantities,totalCards=parsed.total;
     const report=(message)=>{if(typeof onProgress==='function')onProgress(message);};
     const first=await art.getPage(1);
+    checkCancelled();
     const size=verifyCardSize(first,dimensions,dpi,1);
     const manifest={
       version:4,trim_mm:trimMm,dpi,copies,faces:faceCount,
@@ -151,6 +160,7 @@
     manifest.screentop=[];
     manifest.board_game_arena=[];
     const contact=await createContactAdder(PDFLib);
+    checkCancelled();
     let finished=false;
 
     function openSheet() {
@@ -207,6 +217,7 @@
       if(spriteSlot===spriteGroups[spriteGroupIndex].count)await finishSprites();
     }
     try {
+      checkCancelled();
       if(useLastPageAsBack) {
         report('Rendering shared back');
         const page=await art.getPage(art.numPages);
@@ -214,6 +225,7 @@
         if(backSize.width!==size.width||backSize.height!==size.height)
           throw Error('Shared back has different finished dimensions from the card faces.');
         back=await renderCard(page,dpi/72);
+        checkCancelled();
         const backPng=await toBlob(back);
         facesFolder.file('shared-back.png',backPng);
         assets.file('shared-back.png',backPng);
@@ -231,7 +243,9 @@
       virtual.file('back.png',platformBack);
       release(opaque);
       for(let i=0;i<faceCount;i++) {
+        checkCancelled();
         report('Rendering card '+(i+1)+' of '+faceCount);
+        checkCancelled();
         // Avoid retaining a full-deck array of decoded canvases.
         const page=i===0?first:await art.getPage(i+1);
         const thisSize=verifyCardSize(page,dimensions,dpi,i+1);
@@ -239,12 +253,14 @@
           throw Error('Card '+(i+1)+' has different finished dimensions. Split or normalize the deck; stretching is not permitted.');
         const cv=await renderCard(page,dpi/72);
         try {
+          checkCancelled();
           const facePng=await toBlob(cv);
           facesFolder.file(cardName(i+1),facePng);
           assets.file(cardName(i+1),facePng);
           await contact.add(cv);
           await addSprite(cv);
           for(let copy=0;copy<copiesByFace[i];copy++) {
+            checkCancelled();
             cardOrdinal++;
             playing.file('card-'+String(cardOrdinal).padStart(5,'0')+'.png',facePng);
             if(!currentSheet)openSheet();
@@ -307,9 +323,13 @@
         'Upload all card-*.png images using the custom deck image upload interface.\n'+
         'Set back.png as the common card back if wanted.\n');
       if(instance-1!==totalCards)throw Error('Card-map quantities do not match deck size.');
+      checkCancelled();
       report('Generating PDF files');
+      checkCancelled();
       zip.file('contact-sheet.pdf',await contact.save());
+      checkCancelled();
       zip.file('trimmed-cards.pdf',await trimmedPdf());
+      checkCancelled();
       zip.file('manifest.json',JSON.stringify(manifest,null,2));
       zip.file('README.txt',
         'PnP-o-matic Digital Card Finisher\n\n'+
@@ -324,8 +344,12 @@
         'The other platforms require setup in their game editors. Board Game Arena additionally requires game programming.\n'+
         'If there was no original card back, Tabletop Simulator gets a visibly labeled placeholder back.\n');
       report('Compressing ZIP');
+      checkCancelled();
+      // JSZip's final generateAsync call is not cancellable. Cancellation
+      // takes effect between card renders and before archive compression.
       const output=await zip.generateAsync({type:'blob',streamFiles:true,compression:'DEFLATE',
         compressionOptions:{level:4}});
+      checkCancelled();
       finished=true;
       return {blob:output,manifest};
     } finally {
