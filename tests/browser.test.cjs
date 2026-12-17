@@ -653,12 +653,12 @@ test('cancel after rendering begins, then retry a completed export', {timeout:18
     });
     await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Applied explicit artwork TrimBox'));
     await page.evaluate(()=>{
-      window.__realExportDeck=CardExporter.exportDeck;
-      CardExporter.exportDeck=({signal})=>new Promise((resolve,reject)=>{
+      window.__realCardExporter=CardExporter;
+      window.CardExporter={...CardExporter,exportDeck:({signal})=>new Promise((resolve,reject)=>{
         signal.addEventListener('abort',()=>{
           const error=new Error('Export cancelled.');error.name='AbortError';reject(error);
         },{once:true});
-      });
+      })};
     });
     await page.locator('#export').click();
     assert.equal(await page.locator('#cancel').isVisible(),true);
@@ -668,7 +668,7 @@ test('cancel after rendering begins, then retry a completed export', {timeout:18
     assert.equal(await page.locator('#export').isEnabled(),true);
     assert.equal(await page.locator('#download').isVisible(),false);
 
-    await page.evaluate(()=>{CardExporter.exportDeck=window.__realExportDeck;});
+    await page.evaluate(()=>{window.CardExporter=window.__realCardExporter;});
     const download=page.waitForEvent('download',{timeout:90000});
     await page.locator('#export').click();
     const archive=await JSZip.loadAsync(fs.readFileSync(await (await download).path()));
