@@ -56,6 +56,7 @@ test('full PDF-to-ZIP workflow with true-alpha corners and TTS-friendly texture'
     }catch(e){throw new Error('TrimBox was not applied. Status: '+await page.locator('#status').textContent()+'; browser errors: '+errors.join(' | '),{cause:e});}
     assert.ok(Math.abs(Number(await page.locator('#left').inputValue())-12/72*25.4)<.001);
     assert.ok(Math.abs(Number(await page.locator('#top').inputValue())-12/72*25.4)<.001);
+    await page.locator('#radius').fill('8'); // Exaggerate radius to detect noncircular corner approximations.
     await page.locator('#back').selectOption('last');
     const dlWait=page.waitForEvent('download',{timeout:90000});
     await page.locator('#export').click();
@@ -69,6 +70,9 @@ test('full PDF-to-ZIP workflow with true-alpha corners and TTS-friendly texture'
     const topLeft=pixel(card,0,0),center=pixel(card,card.width/2,card.height/2);
     assert.equal(topLeft[3],0,'Rounded corner must be transparent');
     assert.equal(center[3],255,'Card center must be opaque');
+    const rpx=8/25.4*300;
+    assert.ok(pixel(card,rpx*.28,rpx*.28)[3]<64,'Outside the exact circular corner must stay transparent');
+    assert.equal(pixel(card,rpx*.35,rpx*.35)[3],255,'Inside the circular corner must stay opaque');
     assert.ok(center[1]>center[0]*1.3,'Center must show card art, not blank canvas');
     const atlas=PNG.sync.read(await zip.file('tabletop-simulator/deck-01.png').async('nodebuffer'));
     assert.ok(atlas.width<=4096 && atlas.height<=4096,'Atlas exceeds texture limit');
