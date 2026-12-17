@@ -200,6 +200,7 @@ test('detects trim from matching PNG template, previews it, and rejects mismatch
     await page.locator('#art').setInputFiles({
       name:'art.pdf',mimeType:'application/pdf',buffer:await fixture(false)
     });
+    await page.waitForFunction(()=>!document.querySelector('#export').disabled);
     const w=720,h=1020,im=new PNG({width:w,height:h});
     for(let i=0;i<im.data.length;i+=4)im.data.set([255,255,255,255],i);
     function red(x,y){const offset=(y*w+x)*4;im.data.set([244,0,32,255],offset);}
@@ -209,7 +210,9 @@ test('detects trim from matching PNG template, previews it, and rejects mismatch
     await page.locator('#template').setInputFiles({
       name:'die.png',mimeType:'image/png',buffer:PNG.sync.write(im)
     });
-    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Possible cut line detected'),null,{timeout:20000});
+    try{
+      await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Possible cut line detected'),null,{timeout:9000});
+    }catch(e){throw new Error('PNG template recognition failed: '+await page.locator('#status').textContent(),{cause:e});}
     for(const edge of ['left','right','top','bottom']){
       assert.ok(Math.abs(Number(await page.locator('#'+edge).inputValue())-12/72*25.4)<.15,
         edge+' cutline did not scale from template pixels into PDF points');
