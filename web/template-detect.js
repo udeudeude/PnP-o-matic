@@ -36,6 +36,47 @@
     }
     return best;
   }
+  // Estimate a circular corner radius from colored pixels in all four corners.
+  // For a point (dx,dy) on a circle tangent to both outer edges,
+  // radius = dx + dy + sqrt(2*dx*dy). Require concordant arc samples
+  // in every corner. A square or a broken guide does not yield a radius.
+  function estimateCornerRadius(pixels,width,height,box){
+    const {x0,x1,y0,y1}=box;
+    const left=Math.round(x0),right=Math.round(x1),
+      top=Math.round(y0),bottom=Math.round(y1);
+    const maxProbe=Math.round(Math.min((right-left)*.28,(bottom-top)*.28));
+    function colored(x,y){
+      if(x<0||y<0||x>=width||y>=height)return false;
+      const i=(y*width+x)*4;
+      return colorMatches(pixels[i],pixels[i+1],pixels[i+2],pixels[i+3]);
+    }
+    const cornerRadii=[];
+    for(const vEdge of [top,bottom])for(const hEdge of [left,right]){
+      const signY=vEdge===top?1:-1,signX=hEdge===left?1:-1;
+      const middle=Math.round((left+right)/2),samples=[];
+      for(let d=2;d<maxProbe;d++){
+        const y=vEdge+signY*d;
+        let x=null;
+        for(let xx=hEdge;hEdge===left?xx<=middle:xx>=middle;xx+=signX)
+          if(colored(xx,y)){x=xx;break;}
+        if(x===null)continue;
+        const dx=Math.abs(x-hEdge),dy=Math.abs(y-vEdge);
+        if(dx<=1){if(samples.length>=3)break;continue;}
+        if(dx>maxProbe*1.7)continue;
+        const r=dx+dy+Math.sqrt(2*dx*dy);
+        if(Number.isFinite(r))samples.push(r);
+      }
+      if(samples.length<3)return null;
+      samples.sort((a,b)=>a-b);
+      const radius=samples[Math.floor(samples.length/2)];
+      if(radius<4||radius>.28*Math.min(right-left,bottom-top))return null;
+      cornerRadii.push(radius);
+    }
+    cornerRadii.sort((a,b)=>a-b);
+    const median=(cornerRadii[1]+cornerRadii[2])/2;
+    if(cornerRadii.some(r=>Math.abs(r-median)>Math.max(3,median*.2)))return null;
+    return median;
+  }
   function locate(pixels,width,height){
     if(!Number.isInteger(width)||!Number.isInteger(height)||width<50||height<50||
       !pixels||pixels.length!==width*height*4)throw new RangeError('Invalid RGBA template.');
@@ -54,7 +95,8 @@
     if(x0<1||y0<1||x1>width-2||y1>height-2 ||
        x0>width*.3||width-x1>width*.3||
        y0>height*.3||height-y1>height*.3)return null;
-    return {x0,y0,x1,y1,kind:'colored-outline',confidence:'candidate'};
+    const radiusPixels=estimateCornerRadius(pixels,width,height,{x0,y0,x1,y1});
+    return {x0,y0,x1,y1,radiusPixels,kind:'colored-outline',confidence:'candidate'};
   }
   return Object.freeze({locate});
 });
