@@ -115,8 +115,14 @@
     const zip=new JSZip();
     const facesFolder=zip.folder('individual-cards'),assets=zip.folder('platform-assets');
     const tts=zip.folder('tabletop-simulator');
+    const screentop=zip.folder('screentop'),bga=zip.folder('board-game-arena');
+    const playing=zip.folder('playingcards-io');
     let back=null,currentSheet=null,currentPlan=null,groupIndex=0,slot=0;
+    let sprite=null,spritePlan=null,spriteGroupIndex=0,spriteSlot=0;
     const groups=CardLayout.partitionDeck(faceCount*copies);
+    const spriteGroups=CardLayout.partitionSprites(faceCount);
+    manifest.screentop=[];
+    manifest.board_game_arena=[];
     const contact=await createContactAdder(PDFLib);
     let finished=false;
 
@@ -138,6 +144,36 @@
       release(currentSheet);currentSheet=null;
       groupIndex++;
     }
+    function openSprites() {
+      spritePlan=CardLayout.planSpriteSheet(spriteGroups[spriteGroupIndex].count,size.width,size.height);
+      sprite=makeCanvas(spritePlan.width,spritePlan.height);
+      spriteSlot=0;
+    }
+    async function finishSprites() {
+      if(!sprite)return;
+      const n=String(spriteGroupIndex+1).padStart(2,'0'),base='cards-'+n;
+      const pngName=base+'.png';
+      screentop.file(pngName,await toBlob(sprite));
+      const image=await new Promise((resolve,reject)=>
+        sprite.toBlob(b=>b?resolve(b):reject(Error('Sprite encoding failed')),'image/webp',.88));
+      const ext=image.type==='image/webp'?'webp':'png',webName=base+'.'+ext;
+      bga.file(webName,image);
+      const g=spriteGroups[spriteGroupIndex];
+      const mapping={file:pngName,asset_name:'pnp_cards_'+n,columns:spritePlan.columns,
+        rows:spritePlan.rows,count:g.count,first_face:g.start+1,
+        card_pixels:[spritePlan.cellWidth,spritePlan.cellHeight]};
+      manifest.screentop.push(mapping);
+      manifest.board_game_arena.push({...mapping,file:webName});
+      release(sprite);sprite=null;spriteGroupIndex++;
+    }
+    async function addSprite(face) {
+      if(!sprite)openSprites();
+      const col=spriteSlot%spritePlan.columns,row=Math.floor(spriteSlot/spritePlan.columns);
+      sprite.getContext('2d').drawImage(face,col*spritePlan.cellWidth,
+        row*spritePlan.cellHeight,spritePlan.cellWidth,spritePlan.cellHeight);
+      spriteSlot++;
+      if(spriteSlot===spriteGroups[spriteGroupIndex].count)await finishSprites();
+    }
     try {
       if(useLastPageAsBack) {
         report('Rendering shared back');
@@ -153,7 +189,11 @@
         back=placeholderBack(size.width,size.height);
       }
       const opaque=opaqueBack(back);
-      tts.file('back.png',await toBlob(opaque));
+      const platformBack=await toBlob(opaque);
+      tts.file('back.png',platformBack);
+      screentop.file('back.png',platformBack);
+      bga.file('back.png',platformBack);
+      playing.file('back.png',platformBack);
       release(opaque);
       for(let i=0;i<faceCount;i++) {
         report('Rendering card '+(i+1)+' of '+faceCount);
@@ -168,7 +208,9 @@
           facesFolder.file(cardName(i+1),facePng);
           assets.file(cardName(i+1),facePng);
           await contact.add(cv);
+          await addSprite(cv);
           for(let copy=0;copy<copies;copy++) {
+            playing.file('card-'+String(i*copies+copy+1).padStart(5,'0')+'.png',facePng);
             if(!currentSheet)openSheet();
             const col=slot%currentPlan.columns,row=Math.floor(slot/currentPlan.columns);
             currentSheet.getContext('2d').drawImage(cv,col*currentPlan.cellWidth,
@@ -182,6 +224,28 @@
         } finally {release(cv);}
       }
       if(currentSheet || groupIndex!==groups.length)throw Error('Incomplete Tabletop Simulator sheets.');
+      if(sprite || spriteGroupIndex!==spriteGroups.length)throw Error('Incomplete Screentop/BGA sheets.');
+      screentop.file('README.txt',
+        'Screentop.gg asset sheets (setup required)\n\n'+
+        manifest.screentop.map(p=>p.asset_name+': '+p.file+'; '+p.rows+' Rows, '+p.columns+
+          ' Columns; '+p.count+' card faces, beginning with face '+p.first_face).join('\n')+
+        '\nback.png: Rows 1, Columns 1.\n\n'+
+        'In the Screentop game editor, upload these images as Assets, using exactly the asset names above.\n'+
+        'Create a Blank Tile component with the card proportions, then create variants.\n'+
+        'The first face on each sheet occupies the top-left cell; subsequent faces progress left to right, then downward.\n'+
+        'This pack does NOT yet contain a verified bulk-variant script. Configure variants in Screentop manually.\n');
+      bga.file('README.txt',
+        'Board Game Arena Studio art assets (not a playable game)\n\n'+
+        'Copy the card sprite images and back.png into your game img/ directory.\n'+
+        'Prefer the WebP images produced here, where the browser supports encoding them.\n'+
+        'Card positions, rows, columns, and pixel cell sizes are in manifest.json at archive root.\n'+
+        'Configure CSS sprites in your game interface; implement game rules separately.\n'+
+        'Browser art must stay at or below 4096 pixels on either axis.\n');
+      playing.file('README.txt',
+        'PlayingCards.io individual upload pack\n'+
+        'Every face is repeated according to Copies of each face. Files are in deck order.\n'+
+        'Upload all card-*.png images using the custom deck image upload interface.\n'+
+        'Set back.png as the common card back if wanted.\n');
       report('Generating PDF files');
       zip.file('contact-sheet.pdf',await contact.save());
       zip.file('trimmed-cards.pdf',await trimmedPdf());
@@ -203,6 +267,7 @@
       return {blob:output,manifest};
     } finally {
       if(currentSheet)release(currentSheet);
+      if(sprite)release(sprite);
       if(back)release(back);
       if(!finished)report('Export interrupted.');
     }
