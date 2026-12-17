@@ -1,0 +1,83 @@
+'use strict';
+/* Browser smoke test: real PDF upload, TrimBox detection, export, PNG pixel
+ * transparency, PDF page size, and Tabletop Simulator atlas constraints.
+ * Requires: npm install --no-save playwright pdf-lib pdfjs-dist@3.11.174 jszip pngjs
+ *           npx playwright install chromium
+ */
+const assert = require('node:assert/strict');
+const { test } = require('node:test');
+const fs = require('node:fs');
+const http = require('node:http');
+const path = require('node:path');
+const { chromium } = require('playwright');
+const PDFLib = require('pdf-lib');
+const JSZip = require('jszip');
+const { PNG } = require('pngjs');
+const root = path.resolve(__dirname,'..');
+
+function serve() {
+  const server=http.createServer((req,res)=>{
+    const name=(req.url==='/'?'index.html':req.url.slice(1));
+    if(!['index.html','deck-layout.js'].includes(name)){res.writeHead(404);res.end();return;}
+    const data=fs.readFileSync(path.join(root,'web',name));
+    res.writeHead(200,{'content-type':name.endsWith('.js')?'text/javascript':'text/html'});
+    res.end(data);
+  });
+  return new Promise(resolve=>server.listen(0,'127.0.0.1',()=>resolve(server)));
+}
+async function fixture(withTrim=true) {
+  const doc=await PDFLib.PDFDocument.create();
+  for(let i=0;i<3;i++){
+    const p=doc.addPage([240,340]);
+    p.drawRectangle({x:0,y:0,width:240,height:340,color:PDFLib.rgb(1,0,0)});
+    p.drawRectangle({x:12,y:12,width:216,height:316,color:PDFLib.rgb(.1,.65,.4)});
+    p.drawText('FACE '+(i+1),{x:70,y:150,size:20,color:PDFLib.rgb(1,1,1)});
+    if(withTrim)p.setTrimBox(12,12,216,316);
+  }
+  return Buffer.from(await doc.save());
+}
+function pixel(img,x,y) { const i=(Math.floor(y)*img.width+Math.floor(x))*4;return Array.from(img.data.subarray(i,i+4));}
+test('full PDF-to-ZIP workflow with true-alpha corners and TTS-friendly texture', {timeout:180000}, async()=>{
+  const server=await serve(),browser=await chromium.launch({headless:true,args:['--no-sandbox']});
+  try {
+    const page=await browser.newPage({acceptDownloads:true});
+    const errors=[];page.on('pageerror',e=>errors.push(String(e)));
+    const libs={
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js':'node_modules/pdfjs-dist/build/pdf.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js':'node_modules/pdfjs-dist/build/pdf.worker.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js':'node_modules/pdf-lib/dist/pdf-lib.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js':'node_modules/jszip/dist/jszip.min.js'
+    };
+    for(const [url,file] of Object.entries(libs))await page.route(url,route=>route.fulfill({path:path.join(root,file)}));
+    await page.goto('http://127.0.0.1:'+server.address().port+'/',{waitUntil:'load'});
+    await page.locator('#art').setInputFiles({name:'example.pdf',mimeType:'application/pdf',buffer:await fixture(true)});
+    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Applied explicit artwork TrimBox'),null,{timeout:30000});
+    assert.ok(Math.abs(Number(await page.locator('#left').inputValue())-12/72*25.4)<.001);
+    assert.ok(Math.abs(Number(await page.locator('#top').inputValue())-12/72*25.4)<.001);
+    await page.locator('#back').selectOption('last');
+    const dlWait=page.waitForEvent('download',{timeout:90000});
+    await page.locator('#export').click();
+    const download=await dlWait;
+    const zip=await JSZip.loadAsync(fs.readFileSync(await download.path()));
+    const expected=['trimmed-cards.pdf','contact-sheet.pdf','individual-cards/card-001.png',
+      'individual-cards/card-002.png','individual-cards/shared-back.png',
+      'tabletop-simulator/deck-01.png','tabletop-simulator/back.png','manifest.json'];
+    for(const name of expected) assert.ok(zip.file(name),'Missing '+name);
+    const card=PNG.sync.read(await zip.file('individual-cards/card-001.png').async('nodebuffer'));
+    const topLeft=pixel(card,0,0),center=pixel(card,card.width/2,card.height/2);
+    assert.equal(topLeft[3],0,'Rounded corner must be transparent');
+    assert.equal(center[3],255,'Card center must be opaque');
+    assert.ok(center[1]>center[0]*1.3,'Center must show card art, not blank canvas');
+    const atlas=PNG.sync.read(await zip.file('tabletop-simulator/deck-01.png').async('nodebuffer'));
+    assert.ok(atlas.width<=4096 && atlas.height<=4096,'Atlas exceeds texture limit');
+    const manifest=JSON.parse(await zip.file('manifest.json').async('string'));
+    assert.equal(manifest.tabletop_simulator[0].count,2);
+    assert.equal(manifest.tabletop_simulator[0].hidden_slot_index,
+      manifest.tabletop_simulator[0].columns*manifest.tabletop_simulator[0].rows-1);
+    const pdf=await PDFLib.PDFDocument.load(await zip.file('trimmed-cards.pdf').async('uint8array'));
+    assert.equal(pdf.getPageCount(),2);
+    assert.equal(pdf.getPage(0).getWidth(),216);
+    assert.equal(pdf.getPage(0).getHeight(),316);
+    assert.deepEqual(errors,[],'Browser errors: '+errors.join(', '));
+  } finally {await browser.close();await new Promise(resolve=>server.close(resolve));}
+});
