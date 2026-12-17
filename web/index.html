@@ -23,6 +23,14 @@ pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/p
 const fields=['left','right','top','bottom','radius','dpi','copies'];
 let templateImage=null,templateImageUrl=null,downloadUrl=null,firstPageSize=null;
 let exportController=null,sourceLoadSeq=0;
+function disposeDocument(doc){
+  // Explicitly terminate PDF.js workers and purge decoded page caches when a
+  // deck/template is replaced. Waiting for garbage collection is unreliable
+  // on memory-constrained iPads and iPhones.
+  if(doc&&typeof doc.destroy==='function'){
+    try{Promise.resolve(doc.destroy()).catch(()=>{});}catch(_){}
+  }
+}
 function invalidateDownload(){
   const link=$('download');
   if(downloadUrl){URL.revokeObjectURL(downloadUrl);downloadUrl=null;}
@@ -182,9 +190,10 @@ async function refresh(){
   updateBudgetPreview();
   if(!art)return;
   const sequence=++previewSeq;
+  let cv;
   try{
     const showTemplate=previewMode===2&&!!(template||templateImage);
-    let cv,pdf,unscaled,n;
+    let pdf,unscaled,n;
     if(showTemplate&&templateImage){
       cv=document.createElement('canvas');
       const scale=Math.min(2.5,850/templateImage.naturalWidth,1200/templateImage.naturalHeight);
@@ -220,6 +229,11 @@ async function refresh(){
     $('page').textContent=(showTemplate?'Template ':previewMode===1?'Source ': 'Finished card ')+
       (showTemplate&&templateImage?1:n+1)+' / '+total;
   }catch(e){if(sequence===previewSeq)$('status').textContent='Preview: '+e.message;}
+  finally{
+    // A preview renders into a second, persistent visible canvas. Release its
+    // temporary backing store even if a newer preview supersedes this render.
+    if(cv){cv.width=0;cv.height=0;}
+  }
 }
 $('art').addEventListener('change',async e=>{
   const token=++sourceLoadSeq;
@@ -227,7 +241,9 @@ $('art').addEventListener('change',async e=>{
   // even if converting hundreds of images takes time or the next file fails.
   invalidateDownload();
   const selected=Array.from(e.target.files||[]);
+  const previousArt=art;
   art=null;artBytes=null;firstPageSize=null;
+  disposeDocument(previousArt);
   idx=0;previewMode=0;previewSeq++;
   $('export').disabled=true;$('prev').disabled=true;$('next').disabled=true;
   $('page').textContent='No file';
@@ -297,7 +313,9 @@ $('template').addEventListener('change',async e=>{
     invalidateDownload();
     const file=e.target.files[0];
     if(templateImageUrl){URL.revokeObjectURL(templateImageUrl);templateImageUrl=null;}
+    const previousTemplate=template;
     template=null;templateBytes=null;templateImage=null;
+    disposeDocument(previousTemplate);
     if(!file){
       if(previewMode===2)previewMode=0;
       idx=0;updateModeButton();await refresh();
