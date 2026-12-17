@@ -70,6 +70,8 @@
     const g=geometry(view.width,view.height);
     const width=Math.round(g.cw*pixels/72),height=Math.round(g.ch*pixels/72);
     if(width<1 || height<1) throw Error('Card '+pageNumber+' has invalid finished dimensions.');
+    if(width*height>50000000)
+      throw Error('Card '+pageNumber+' exceeds the 50-million-pixel limit. Lower the export resolution.');
     return {width,height};
   }
   function sheetCanvas(plan,back) {
@@ -141,6 +143,23 @@
     const first=await art.getPage(1);
     checkCancelled();
     const size=verifyCardSize(first,dimensions,dpi,1);
+    // Inspect every page's finished geometry before allocating atlases,
+    // rendering images, or building a ZIP. A mismatched last page should not
+    // waste minutes of work and memory on an otherwise unusable large deck.
+    // Include the optional shared back in this check.
+    for(let i=2;i<=art.numPages;i++){
+      checkCancelled();
+      report('Checking page dimensions '+i+' of '+art.numPages);
+      const page=await art.getPage(i);
+      checkCancelled();
+      const measured=verifyCardSize(page,dimensions,dpi,i);
+      if(measured.width!==size.width||measured.height!==size.height){
+        if(useLastPageAsBack&&i===art.numPages)
+          throw Error('Shared back has different finished dimensions from the card faces.');
+        throw Error('Card '+i+' has different finished dimensions. Split or normalize the deck; stretching is not permitted.');
+      }
+    }
+    checkCancelled();
     const manifest={
       version:5,trim_mm:trimMm,dpi,copies,faces:faceCount,
       face_quantities:copiesByFace,deck_cards:totalCards,quantity_overrides:parsed.overrides,

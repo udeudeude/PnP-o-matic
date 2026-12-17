@@ -337,3 +337,15 @@ Outstanding work remains genuine manufacturer templates, actual platform imports
 2. Actual in-service imports for Tabletop Simulator, Tabletop Playground, Tabletopia, PlayingCards.io, Screentop.gg, Board Game Arena and VirtualTabletop.io; artwork packaging alone is not proof of compatibility.
 3. Physical iPhone/iPad/macOS Safari tests and high-resolution large-deck memory limits. ZIP generation still buffers the final archive.
 4. Public GitHub Pages activation and live verification; the existing repository administration setting blocked deployment. Do not claim a public site until it is live.
+
+## Cycle 17 — December 17, 2026
+
+### High-impact defect addressed
+- Identified an expensive failure mode: geometry mismatches on a late source page (or the shared back) were discovered only after generating many earlier card PNGs, sheets, and temporary PDF data. High-resolution decks could consume substantial time and memory before producing no usable output.
+- Added all-page geometry validation before creating the ZIP or rendering any card, including the shared back and per-page 50-million-pixel limit. Reports inspection progress and honors cancellation between page reads. Valid decks still use their established export path.
+- Added four isolated tests for a late mismatched face, incompatible back, giant later page, and cancelled inspection. Added a Chromium/WebKit browser regression using the committed real PDF fixture files for nonzero MediaBox origin, distinct Media/Crop/Trim boxes, raster/vector output alignment, and an intentionally mixed-size PDF rejected before PNG encoding.
+
+### Verification and limitations
+- Commit pending verification at the time of authoring. Check the current Digital Card Finisher Tests and general CI workflow before declaring the changes verified.
+- The baseline PDF files are procedural repository fixtures, not commercial manufacturer dielines. No third-party import or physical Apple Safari check was performed.
+- Pages activation and public deployment remain outstanding; the GitHub Pages workflow is still manual until site settings change.

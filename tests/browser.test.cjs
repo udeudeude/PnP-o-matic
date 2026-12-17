@@ -1221,6 +1221,105 @@ test('obsolete cutline detection cannot overwrite a newer template or manual adj
   }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
 });
 
+test('repository PDF fixtures validate real page boxes and reject mixed deck sizes before encoding',
+  {timeout:180000},async()=>{
+  const server=await serve(),browser=await browserType.launch({
+    headless:true,...(browserType===chromium?{args:['--no-sandbox']}:{})
+  });
+  try {
+    const page=await browser.newPage({acceptDownloads:true});
+    const libs={
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js':'node_modules/pdfjs-dist/build/pdf.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js':'node_modules/pdfjs-dist/build/pdf.worker.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js':'node_modules/pdf-lib/dist/pdf-lib.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js':'node_modules/jszip/dist/jszip.min.js'
+    };
+    for(const [url,file] of Object.entries(libs))
+      await page.route(url,route=>route.fulfill({path:path.join(root,file)}));
+    await page.goto('http://127.0.0.1:'+server.address().port+'/',{waitUntil:'load'});
+    await page.locator('#dpi').fill('72');
+    for(const option of await page.locator('.target-grid input').all())
+      if(await option.getAttribute('id')!=='target_core')await option.uncheck();
+    await page.locator('#radius').fill('0');
+    await page.evaluate(()=>{
+      window.__encoded=0;
+      const original=HTMLCanvasElement.prototype.toBlob;
+      HTMLCanvasElement.prototype.toBlob=function(...args){
+        window.__encoded++;
+        return original.apply(this,args);
+      };
+    });
+    const known=[
+      {file:'05-pdf-variations/all-distinct-page-boxes.pdf',
+        size:[186,262],insets:[17,17,17,17]},
+      {file:'05-pdf-variations/nonzero-mediabox-origin.pdf',
+        size:[196,272],insets:[19,19,21,19]}
+    ];
+    for(const fixtureInfo of known){
+      const file=path.join(root,'test-fixtures',fixtureInfo.file);
+      await page.locator('#art').setInputFiles({
+        name:path.basename(file),mimeType:'application/pdf',buffer:fs.readFileSync(file)
+      });
+      await page.waitForFunction(()=>
+        document.querySelector('#status').textContent.includes('Applied explicit artwork TrimBox'));
+      const measured=await Promise.all(['left','right','top','bottom'].map(
+        id=>page.locator('#'+id).inputValue().then(Number)));
+      for(let i=0;i<4;i++)
+        assert.ok(Math.abs(measured[i]-fixtureInfo.insets[i]*25.4/72)<.001,
+          fixtureInfo.file+' inset '+i+': '+measured[i]);
+      const download=page.waitForEvent('download',{timeout:60000});
+      await page.locator('#export').click();
+      const archive=fs.readFileSync(await (await download).path());
+      const zip=await JSZip.loadAsync(archive,{checkCRC32:true});
+      const pdfBytes=await zip.file('trimmed-cards.pdf').async('uint8array');
+      const pdf=await PDFLib.PDFDocument.load(pdfBytes);
+      assert.equal(pdf.getPageCount(),1);
+      assert.ok(Math.abs(pdf.getPage(0).getWidth()-fixtureInfo.size[0])<.001);
+      assert.ok(Math.abs(pdf.getPage(0).getHeight()-fixtureInfo.size[1])<.001);
+      const png=PNG.sync.read(await zip.file('individual-cards/card-001.png').async('nodebuffer'));
+      assert.deepEqual([png.width,png.height],fixtureInfo.size);
+      const rendered=await page.evaluate(async pdfData=>{
+        const doc=await pdfjsLib.getDocument({data:Uint8Array.from(pdfData)}).promise;
+        try{
+          const p=await doc.getPage(1),v=p.getViewport({scale:1});
+          const canvas=document.createElement('canvas');
+          canvas.width=Math.round(v.width);canvas.height=Math.round(v.height);
+          const ctx=canvas.getContext('2d',{willReadFrequently:true});
+          await p.render({canvasContext:ctx,viewport:v}).promise;
+          const coords=[[.2,.2],[.5,.5],[.8,.8]];
+          return coords.map(([x,y])=>{
+            const at=ctx.getImageData(Math.floor(x*canvas.width),Math.floor(y*canvas.height),1,1).data;
+            return Array.from(at);
+          });
+        }finally{await doc.destroy();}
+      },Array.from(pdfBytes));
+      for(const [index,point] of [[.2,.2],[.5,.5],[.8,.8]].entries()){
+        const a=pixel(png,point[0]*png.width,point[1]*png.height);
+        for(let k=0;k<3;k++)
+          assert.ok(Math.abs(a[k]-rendered[index][k])<85,
+            fixtureInfo.file+' raster/vector misalignment at point '+index+' channel '+k);
+      }
+    }
+    // The pre-existing eight-page mixed-size PDF must fail before generating
+    // a single image, rather than rendering seven pages and then failing.
+    await page.locator('#art').setInputFiles({
+      name:'mixed-size-pages.pdf',mimeType:'application/pdf',
+      buffer:fs.readFileSync(path.join(root,'test-fixtures/02-card-sizes/mixed-size-pages.pdf'))
+    });
+    await page.waitForFunction(()=>!document.querySelector('#export').disabled);
+    await page.evaluate(()=>window.__encoded=0);
+    await page.locator('#export').click();
+    await page.waitForFunction(()=>
+      document.querySelector('#status').textContent.includes('different finished dimensions'));
+    assert.equal(await page.evaluate(()=>window.__encoded),0,
+      'Mixed page sizes must fail before rendering or image encoding.');
+    assert.equal(await page.locator('#download').isHidden(),true);
+  }finally{
+    await browser.close();
+    await new Promise(resolve=>server.close(resolve));
+  }
+});
+
 test('oversized manufacturer image is rejected before Image decoding or object URL allocation', {timeout:90000},async()=>{
   const server=await serve(),browser=await browserType.launch({
     headless:true,...(browserType===chromium?{args:['--no-sandbox']}:{})
