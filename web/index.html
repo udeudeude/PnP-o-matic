@@ -69,7 +69,7 @@ async function refresh(){
   try{
     const showTemplate=previewMode===2&&!!template;
     const pdf=showTemplate?template:art;
-    const n=Math.min(idx,pdf.numPages-1),p=await pdf.getPage(n),unscaled=p.getViewport({scale:1});
+    const n=Math.min(idx,pdf.numPages-1),p=await pdf.getPage(n+1),unscaled=p.getViewport({scale:1});
     const scale=Math.min(2.5,850/unscaled.width);
     let cv;
     if(previewMode===0){cv=await renderCard(p,scale);}
@@ -154,7 +154,7 @@ async function trimmedPdf(){
 }
 async function contactPdf(canvases){const pdf=await PDFLib.PDFDocument.create(),margin=24,gap=12,cols=3,rows=3,pw=612,ph=792,cellW=(pw-2*margin-(cols-1)*gap)/cols,cellH=(ph-2*margin-(rows-1)*gap)/rows;for(let i=0;i<canvases.length;i++){if(i%9===0)pdf.addPage([pw,ph]);const page=pdf.getPage(pdf.getPageCount()-1),cv=canvases[i],bytes=new Uint8Array(await (await blob(cv)).arrayBuffer()),im=await pdf.embedPng(bytes),sc=Math.min(cellW/im.width,cellH/im.height),w=im.width*sc,h=im.height*sc,col=i%3,row=Math.floor((i%9)/3);page.drawImage(im,{x:margin+col*(cellW+gap)+(cellW-w)/2,y:ph-margin-(row+1)*cellH-row*gap+(cellH-h)/2,width:w,height:h});}return pdf.save();}
 $('export').onclick=async()=>{if(busy||!art)return;busy=true;$('export').disabled=true;try{const dpi=num('dpi'),copies=num('copies');if(dpi<72||dpi>600||!Number.isInteger(copies)||copies<1||copies>99)throw Error('Invalid resolution or quantity.');const back=$('back').value==='last',faces=art.numPages-(back?1:0);if(faces<1)throw Error('No card faces found.');const zip=new JSZip(),cards=[],manifest={version:1,trim_mm:{left:num('left'),right:num('right'),top:num('top'),bottom:num('bottom'),corner_radius:num('radius')},dpi,copies,faces,has_shared_back:back,platforms:['Tabletop Simulator','Tabletop Playground','Tabletopia','PlayingCards.io','Screentop.gg','Board Game Arena','VirtualTabletop.io']};const faceFolder=zip.folder('individual-cards');const platform=zip.folder('platform-assets');const tts=zip.folder('tabletop-simulator');let backCv=null;
-for(let i=0;i<art.numPages;i++){ $('status').textContent='Rendering '+(i+1)+' / '+art.numPages;await new Promise(r=>setTimeout(r,0));const p=await art.getPage(i),cv=await renderCard(p,dpi/72);if(back&&i===art.numPages-1){backCv=cv;faceFolder.file('shared-back.png',await blob(cv));continue;}cards.push(cv);faceFolder.file(safeName(i+1),await blob(cv));}
+for(let i=0;i<art.numPages;i++){ $('status').textContent='Rendering '+(i+1)+' / '+art.numPages;await new Promise(r=>setTimeout(r,0));const p=await art.getPage(i+1),cv=await renderCard(p,dpi/72);if(back&&i===art.numPages-1){backCv=cv;faceFolder.file('shared-back.png',await blob(cv));continue;}cards.push(cv);faceFolder.file(safeName(i+1),await blob(cv));}
 if(cards.length){zip.file('trimmed-cards.pdf',await trimmedPdf());zip.file('contact-sheet.pdf',await contactPdf(cards));}
 if(!backCv){
   backCv=document.createElement('canvas');
