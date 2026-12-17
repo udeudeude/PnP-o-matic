@@ -976,7 +976,7 @@ test('calibrates a template chosen during a slow artwork load, but respects inte
       File.prototype.arrayBuffer=function(...args){
         if(!this.name.startsWith('delayed-'))return original.apply(this,args);
         return new Promise((resolve,reject)=>{
-          window.__releaseArtwork=()=>original.apply(this,args).then(resolve,reject);
+          window.__releaseArtwork=()=>{window.__releaseArtwork=null;return original.apply(this,args).then(resolve,reject);};
         });
       };
     });
