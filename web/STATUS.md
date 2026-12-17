@@ -102,3 +102,25 @@ GitHub Pages is **not enabled** for this repository. GitHub Actions cannot creat
 - [Final cycle-4 three-job test run passed](https://github.com/udeudeude/PnP-o-matic/actions/runs/50008294619) in unit tests, Chromium and Linux WebKit. An initial browser test failed only because it used strict floating-point equality for PDF points; this was corrected to a 0.001-point tolerance, and the complete revised suite passed.
 
 Outstanding work remains genuine manufacturer templates, actual platform imports, rotated pages, large-deck stress tests, device-level Safari, and the repository-admin GitHub Pages activation. None is represented as verified.
+
+## Cycle 5 — December 17, 2026
+
+### Implemented
+- Added deterministic 0°/90°/180°/270° geometry conversions to `deck-layout.js`, including negative/large rotation normalization, display-to-source bleed mapping, correct display dimensions, the source clip box, and vector form placement.
+- PDF TrimBox detection now honors a page's `/Rotate` flag. Template TrimBoxes are compared in **display space**, so matching templates and artwork may have different raw page orientations.
+- Rounded vector PDF export now correctly reorients each clipped source page rather than rejecting rotated artwork. Manual bleed controls refer to the **orientation visible in the preview**. The existing mixed-size guard still rejects genuinely inconsistent finished card dimensions.
+- Added Node regression tests for asymmetric bleed round trips across all rotations and mathematical coverage of the resulting vector bounding boxes.
+- Added an end-to-end browser acceptance fixture with color-coded quadrants, different raw page orientations, explicit rotated TrimBoxes, and a per-pixel comparison between each transparent PNG and the rendered vector-trimmed PDF. An additional test iteration puts a 90° rotated page **first**, to exercise automatic TrimBox detection directly.
+
+### Verification
+- [Initial complete three-job rotation run](https://github.com/udeudeude/PnP-o-matic/actions/runs/50016370425) passed Node geometry tests and both Chromium and Linux WebKit PDF-to-ZIP tests. The browser test compared image samples across all four rotations and confirmed vector-PDF orientation and trim dimensions.
+- [Stronger rotated-first follow-up run](https://github.com/udeudeude/PnP-o-matic/actions/runs/50016768472) was triggered after reordering the synthetic fixture; check its final status before treating that addition as independently verified.
+- Rotated-PDF support has not been tested against actual manufacturer production files, and Linux WebKit is not physical Safari. These distinctions remain important.
+
+### Highest-impact remaining work
+1. Acquire real Panda and The Game Crafter card production templates with appropriately authorized use, and compare exact cut geometry to detection results; reject false positives and wrong page shapes.
+2. Stress-test high-resolution, multi-hundred-card exports and implement better Safari memory safeguards.
+3. Verify end-to-end imports in the actual tabletop services (not merely their output image formats).
+4. Test physical iPhone, iPad and Mac Safari, and improve touch interaction based on results.
+5. GitHub Pages still requires repository-administrator activation; do not retry the known-failing deploy until the setting changes.
+
