@@ -183,8 +183,8 @@ test('repeated cards cross the 69-card sheet boundary without duplicating PNG fa
     assert.ok(zip.file('virtualtabletop-io/back.png'));
     assert.ok(zip.file('tabletopia/README.txt'));
     assert.ok(zip.file('virtualtabletop-io/README.txt'));
-    const expectedMap='face,front_png,copies,first_instance,last_instance\\r\\n'+
-      '1,card-001.png,36,1,36\\r\\n2,card-002.png,36,37,72\\r\\n';
+    const expectedMap='face,front_png,copies,first_instance,last_instance\r\n'+
+      '1,card-001.png,36,1,36\r\n2,card-002.png,36,37,72\r\n';
     for(const folder of ['playingcards-io','tabletop-playground','tabletopia','virtualtabletop-io']) {
       const file=zip.file(folder+'/card-map.csv');
       assert.ok(file,'Missing quantity map for '+folder);
