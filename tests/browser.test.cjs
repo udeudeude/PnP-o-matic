@@ -381,3 +381,94 @@ test('a PDF CropBox nested inside MediaBox preserves image and vector trim align
       'Vector-clipped PDF must retain the centered green artwork.');
   }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
 });
+
+
+test('rotated PDF pages keep PNG and vector PDF pixels aligned in all four orientations',
+  {timeout:180000},async()=>{
+  const server=await serve(),browser=await browserType.launch({headless:true,
+    ...(browserType===chromium?{args:['--no-sandbox']}:{})});
+  try{
+    const pdf=await PDFLib.PDFDocument.create();
+    const {displayInsetsToSource}=require('../web/deck-layout.js');
+    const displayInsets={left:12,right:9,top:15,bottom:18};
+    for(const angle of [0,90,180,270]){
+      const sideways=angle===90||angle===270;
+      const width=sideways?340:240,height=sideways?240:340;
+      const p=pdf.addPage([width,height]);
+      p.setRotation(PDFLib.degrees(angle));
+      // Four asymmetric, vector-drawn colored quadrants expose mirroring or
+      // rotation errors that a uniform test-card background would miss.
+      const colors=[PDFLib.rgb(.9,.1,.15),PDFLib.rgb(.1,.8,.25),
+        PDFLib.rgb(.15,.3,.95),PDFLib.rgb(.9,.75,.15)];
+      p.drawRectangle({x:0,y:0,width:width/2,height:height/2,color:colors[0]});
+      p.drawRectangle({x:width/2,y:0,width:width/2,height:height/2,color:colors[1]});
+      p.drawRectangle({x:0,y:height/2,width:width/2,height:height/2,color:colors[2]});
+      p.drawRectangle({x:width/2,y:height/2,width:width/2,height:height/2,color:colors[3]});
+      const inset=displayInsetsToSource(displayInsets,angle);
+      p.setTrimBox(inset.left,inset.bottom,width-inset.left-inset.right,
+        height-inset.top-inset.bottom);
+    }
+    const page=await browser.newPage({acceptDownloads:true});
+    const errors=[];page.on('pageerror',e=>errors.push(String(e)));
+    const libs={
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js':'node_modules/pdfjs-dist/build/pdf.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js':'node_modules/pdfjs-dist/build/pdf.worker.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js':'node_modules/pdf-lib/dist/pdf-lib.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js':'node_modules/jszip/dist/jszip.min.js'
+    };
+    for(const [url,file] of Object.entries(libs))
+      await page.route(url,route=>route.fulfill({path:path.join(root,file)}));
+    await page.goto('http://127.0.0.1:'+server.address().port+'/',{waitUntil:'load'});
+    await page.locator('#art').setInputFiles({
+      name:'rotations.pdf',mimeType:'application/pdf',buffer:Buffer.from(await pdf.save())
+    });
+    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Applied explicit artwork TrimBox'));
+    for(const [id,points] of Object.entries(displayInsets)){
+      assert.ok(Math.abs(Number(await page.locator('#'+id).inputValue())-points/72*25.4)<.001,
+        'Displayed '+id+' inset did not match PDF TrimBox');
+    }
+    await page.locator('#dpi').fill('96');
+    await page.locator('#radius').fill('0');
+    const download=page.waitForEvent('download',{timeout:120000});
+    await page.locator('#export').click();
+    const zip=await JSZip.loadAsync(fs.readFileSync(await (await download).path()));
+    const trimmed=await zip.file('trimmed-cards.pdf').async('uint8array');
+    const vector=await PDFLib.PDFDocument.load(trimmed);
+    assert.equal(vector.getPageCount(),4);
+    const samples=[[.2,.2],[.8,.2],[.2,.8],[.8,.8]];
+    const pdfPixels=await page.evaluate(async({bytes,samples})=>{
+      const doc=await pdfjsLib.getDocument({data:Uint8Array.from(bytes)}).promise;
+      const outputs=[];
+      for(let i=1;i<=doc.numPages;i++){
+        const p=await doc.getPage(i),vp=p.getViewport({scale:96/72});
+        const cv=document.createElement('canvas');cv.width=Math.round(vp.width);cv.height=Math.round(vp.height);
+        const ctx=cv.getContext('2d',{willReadFrequently:true});
+        await p.render({canvasContext:ctx,viewport:vp}).promise;
+        outputs.push({width:cv.width,height:cv.height,
+          pixels:samples.map(([x,y])=>Array.from(ctx.getImageData(Math.floor(x*cv.width),
+            Math.floor(y*cv.height),1,1).data))});
+        cv.width=0;cv.height=0;
+      }
+      return outputs;
+    },{bytes:Array.from(trimmed),samples});
+    for(let i=0;i<4;i++){
+      const p=vector.getPage(i);
+      assert.ok(Math.abs(p.getWidth()-219)<.001,'Wrong width for rotation '+i*90);
+      assert.ok(Math.abs(p.getHeight()-307)<.001,'Wrong height for rotation '+i*90);
+      assert.equal(p.getRotation().angle,0);
+      const png=PNG.sync.read(await zip.file('individual-cards/card-'+String(i+1).padStart(3,'0')+'.png').async('nodebuffer'));
+      assert.equal(png.width,pdfPixels[i].width);
+      assert.equal(png.height,pdfPixels[i].height);
+      for(let j=0;j<samples.length;j++){
+        const [x,y]=samples[j];
+        const raster=pixel(png,x*png.width,y*png.height);
+        const pdfSample=pdfPixels[i].pixels[j];
+        for(let channel=0;channel<3;channel++)
+          assert.ok(Math.abs(raster[channel]-pdfSample[channel])<=5,
+            'Vector and PNG pixels diverge at page '+(i+1)+
+            ', quadrant '+j+', channel '+channel+': '+raster+' vs '+pdfSample);
+      }
+    }
+    assert.deepEqual(errors,[]);
+  }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
+});
