@@ -77,6 +77,41 @@
     if(cornerRadii.some(r=>Math.abs(r-median)>Math.max(3,median*.2)))return null;
     return median;
   }
+  // Projected row/column totals alone can mistake four unrelated red
+  // decorations for a cutting rectangle. Require each of the four proposed
+  // sides to contain a mostly continuous, geometrically aligned guide.
+  // Ignore only genuine circular corner arcs and a few pixels of endpoint
+  // noise; ordinary separated bars must never calibrate artwork.
+  function coherentOutline(pixels,width,height,box,radiusPixels){
+    const left=Math.round(box.x0),right=Math.round(box.x1);
+    const top=Math.round(box.y0),bottom=Math.round(box.y1);
+    const radius=radiusPixels===null?0:Math.ceil(radiusPixels);
+    function colored(x,y){
+      if(x<0||y<0||x>=width||y>=height)return false;
+      const i=(y*width+x)*4;
+      return colorMatches(pixels[i],pixels[i+1],pixels[i+2],pixels[i+3]);
+    }
+    function support(horizontal,at,from,to){
+      const inset=radius+3;
+      const start=Math.ceil(from+inset),end=Math.floor(to-inset);
+      if(end<start)return 0;
+      let hits=0,total=0;
+      for(let pos=start;pos<=end;pos++){
+        total++;
+        for(let offset=-2;offset<=2;offset++){
+          if(horizontal?colored(pos,at+offset):colored(at+offset,pos)){
+            hits++;break;
+          }
+        }
+      }
+      return hits/total;
+    }
+    return support(true,top,left,right)>=.7 &&
+      support(true,bottom,left,right)>=.7 &&
+      support(false,left,top,bottom)>=.7 &&
+      support(false,right,top,bottom)>=.7;
+  }
+
   function locate(pixels,width,height){
     if(!Number.isInteger(width)||!Number.isInteger(height)||width<50||height<50||
       !pixels||pixels.length!==width*height*4)throw new RangeError('Invalid RGBA template.');
@@ -96,6 +131,7 @@
        x0>width*.3||width-x1>width*.3||
        y0>height*.3||height-y1>height*.3)return null;
     const radiusPixels=estimateCornerRadius(pixels,width,height,{x0,y0,x1,y1});
+    if(!coherentOutline(pixels,width,height,{x0,y0,x1,y1},radiusPixels))return null;
     return {x0,y0,x1,y1,radiusPixels,kind:'colored-outline',confidence:'candidate'};
   }
   return Object.freeze({locate});
