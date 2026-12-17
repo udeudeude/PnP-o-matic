@@ -4,7 +4,7 @@
 :root{font:16px system-ui,sans-serif;color:#e9edf4;background:#111722}*{box-sizing:border-box}body{margin:0}header{padding:24px max(20px,calc((100vw - 1100px)/2));background:#1b2636;border-bottom:1px solid #3a485b}h1{margin:0;font-size:1.7rem}p{line-height:1.5;color:#bac6d7}main{max-width:1100px;margin:auto;padding:22px;display:grid;grid-template-columns:330px 1fr;gap:22px}.panel{background:#1b2636;border:1px solid #35455b;border-radius:14px;padding:18px;margin-bottom:16px}h2{font-size:1.05rem;margin:0 0 15px}label{display:block;margin:12px 0 4px;font-size:.9rem}input,select,button{font:inherit}input[type=file]{width:100%;font-size:.8rem}input[type=number],select{width:100%;padding:9px;background:#0e1723;color:white;border:1px solid #53647a;border-radius:7px}button{background:#81d4b0;color:#09251c;border:0;border-radius:8px;padding:12px 16px;font-weight:700;cursor:pointer}button:disabled{opacity:.4;cursor:not-allowed}.secondary{background:#35465b;color:white}button+button{margin-left:6px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}.preview{min-height:450px;display:grid;place-items:center;background-color:#fff;background-image:linear-gradient(45deg,#ddd 25%,transparent 25%),linear-gradient(-45deg,#ddd 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#ddd 75%),linear-gradient(-45deg,transparent 75%,#ddd 75%);background-size:24px 24px;background-position:0 0,0 12px,12px -12px,-12px 0;border-radius:10px;overflow:hidden;padding:18px}.preview canvas{max-width:100%;max-height:62vh;object-fit:contain;box-shadow:0 5px 25px #0005}#status{white-space:pre-wrap;font-size:.87rem;color:#a7d9c6}small{color:#aebbd0}footer{max-width:1100px;margin:20px auto;padding:15px;color:#9aa9bc}@media(max-width:750px){main{grid-template-columns:1fr}.preview{min-height:300px}} </style></head>
 <body><header><h1>PnP-o-matic <span style="font-weight:400;color:#81d4b0">/ Digital Card Finisher</span></h1><p>Convert print-ready card PDFs into trimmed cards, transparent images, and virtual tabletop assets. Processing stays on this device.</p></header>
 <main><section>
-<div class="panel"><h2>1. Source files</h2><label for="art">Card artwork PDF (one card per page)</label><input id="art" type="file" accept="application/pdf,.pdf"><label for="template">Manufacturer template PDF (optional)</label><input id="template" type="file" accept="application/pdf,.pdf"><p><small>Use the template as a visual reference. Enter or verify its trim measurements below. Automatic die-line recognition is not assumed.</small></p></div>
+<div class="panel"><h2>1. Source files</h2><label for="art">Card artwork PDF (one card per page)</label><input id="art" type="file" accept="application/pdf,.pdf"><label for="template">Manufacturer template (PDF or PNG/JPEG)</label><input id="template" type="file" accept="application/pdf,image/png,image/jpeg,.pdf,.png,.jpg,.jpeg"><p><small>A matching template PDF, PNG or JPEG can provide the colored cut line. Inspect suggested cuts before exporting.</small></p></div>
 <div class="panel"><h2>2. Trim geometry</h2><label for="profile">Manufacturer preset</label><select id="profile"><option value="manual">Custom / manual measurements</option><option value="panda">Panda standard cards (3 mm bleed, 2.5 mm radius)</option><option value="tgc">The Game Crafter cards (1/8 inch bleed; verify radius)</option></select><div class="grid"><div><label>Left bleed (mm)</label><input id="left" type="number" step=".1" value="3"></div><div><label>Right bleed (mm)</label><input id="right" type="number" step=".1" value="3"></div><div><label>Top bleed (mm)</label><input id="top" type="number" step=".1" value="3"></div><div><label>Bottom bleed (mm)</label><input id="bottom" type="number" step=".1" value="3"></div><div><label>Corner radius (mm)</label><input id="radius" type="number" min="0" step=".1" value="3"></div><div><label>PNG resolution (pixels/in)</label><input id="dpi" type="number" min="72" max="600" step="1" value="300"></div></div><button id="detect" class="secondary" type="button">Read PDF TrimBox</button><button id="detectOutline" class="secondary" type="button">Find colored cut line</button><p><small>Uses an explicit TrimBox from artwork, or a same-sized template. Otherwise enter measurements manually. Rounded corners are clipped with antialiasing.</small></p></div>
 <div class="panel"><h2>3. Deck export</h2><label>Card back</label><select id="back"><option value="none">No back</option><option value="last">Last PDF page is the common back</option></select><label>Copies of each face</label><input id="copies" type="number" min="1" max="99" value="1"><p><small>Exports: transparent PNG cards, vector-preserving trimmed PDF, contact sheet, Tabletop Simulator atlas and back, platform asset folders and manifest.</small></p><button id="export" disabled>Export ZIP</button><p id="status" role="status">Choose an artwork PDF to begin.</p></div>
 </section><section><div class="panel"><h2>Live preview</h2><div style="display:flex;gap:8px;align-items:center;margin-bottom:12px"><button id="prev" class="secondary" disabled>Previous</button><span id="page">No file</span><button id="next" class="secondary" disabled>Next</button><button id="mode" class="secondary">View source + cut line</button></div><div class="preview"><canvas id="canvas"></canvas></div><p><small>The preview shows the finished shape. Transparent corners appear over the checkerboard. The PDF export uses a vector clipping path where supported.</small></p></div></section></main><footer>Runs in your browser. No artwork is sent to a server. Libraries load from a public content delivery network on first visit.</footer>
@@ -18,6 +18,7 @@ const $=id=>document.getElementById(id), MM=72/25.4;
 let art=null,template=null,artBytes=null,templateBytes=null,idx=0,previewMode=0,previewSeq=0,busy=false;
 pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 const fields=['left','right','top','bottom','radius','dpi','copies'];
+let templateImage=null,templateImageUrl=null;
 const num=id=>Number($(id).value);
 function dimensions(w,h){const l=num('left')*MM,r=num('right')*MM,t=num('top')*MM,b=num('bottom')*MM;const cw=w-l-r,ch=h-t-b,rad=num('radius')*MM;if(![l,r,t,b,rad].every(v=>Number.isFinite(v)&&v>=0)||cw<=0||ch<=0||rad>Math.min(cw,ch)/2)throw Error('Invalid trim or corner radius. Check measurements.');return {l,r,t,b,cw,ch,rad};}
 function roundPath(ctx,x,y,w,h,r){
@@ -55,21 +56,50 @@ async function detectTrimBox(){
   return true;
 }
 async function detectOutline(){
-  if(!template||!art){$('status').textContent='Load artwork and a matching template PDF first.';return false;}
-  const src=await art.getPage(1),tpl=await template.getPage(1);
-  const a=src.getViewport({scale:1}),b=tpl.getViewport({scale:1});
-  if(Math.abs(a.width-b.width)>.5||Math.abs(a.height-b.height)>.5){
-    $('status').textContent='Template and artwork page dimensions differ. Align them manually; colored-line detection was not applied.';return false;
+  if((!template&&!templateImage)||!art){
+    $('status').textContent='Load artwork and a matching template PDF or image first.';return false;
   }
-  const scale=Math.min(3,2400/Math.max(b.width,b.height)),v=tpl.getViewport({scale});
-  const canvas=document.createElement('canvas');canvas.width=Math.ceil(v.width);canvas.height=Math.ceil(v.height);
-  const ctx=canvas.getContext('2d',{willReadFrequently:true});
-  await tpl.render({canvasContext:ctx,viewport:v}).promise;
+  const src=await art.getPage(1),a=src.getViewport({scale:1});
+  const sample=templateImage;
+  let canvas,ctx;
+  if(sample){
+    const naturalWidth=sample.naturalWidth,naturalHeight=sample.naturalHeight;
+    if(Math.abs(naturalWidth/naturalHeight-a.width/a.height)>.008){
+      $('status').textContent='Template image aspect ratio differs from the artwork. Verify you have the matching template; no trim was applied.';return false;
+    }
+    const scale=Math.min(1,2400/Math.max(naturalWidth,naturalHeight));
+    canvas=document.createElement('canvas');
+    canvas.width=Math.max(1,Math.round(naturalWidth*scale));
+    canvas.height=Math.max(1,Math.round(naturalHeight*scale));
+    ctx=canvas.getContext('2d',{willReadFrequently:true});
+    ctx.drawImage(sample,0,0,canvas.width,canvas.height);
+  }else{
+    const tpl=await template.getPage(1),b=tpl.getViewport({scale:1});
+    if(Math.abs(a.width-b.width)>.5||Math.abs(a.height-b.height)>.5){
+      $('status').textContent='Template PDF and artwork page dimensions differ. Align them manually; colored-line detection was not applied.';return false;
+    }
+    const scale=Math.min(3,2400/Math.max(b.width,b.height)),v=tpl.getViewport({scale});
+    canvas=document.createElement('canvas');
+    canvas.width=Math.ceil(v.width);canvas.height=Math.ceil(v.height);
+    ctx=canvas.getContext('2d',{willReadFrequently:true});
+    await tpl.render({canvasContext:ctx,viewport:v}).promise;
+  }
   const box=CutLineDetector.locate(ctx.getImageData(0,0,canvas.width,canvas.height).data,canvas.width,canvas.height);
-  if(!box){$('status').textContent='No unambiguous red or magenta card outline found. Verify and enter trim dimensions manually.';return false;}
-  const values={left:box.x0/scale/MM,right:(canvas.width-box.x1)/scale/MM,top:box.y0/scale/MM,bottom:(canvas.height-box.y1)/scale/MM};
+  if(!box){
+    $('status').textContent='No unambiguous red or magenta card outline found. Verify and enter trim dimensions manually.';return false;
+  }
+  const pixelsPerPointX=canvas.width/a.width,pixelsPerPointY=canvas.height/a.height;
+  const values={
+    left:box.x0/pixelsPerPointX/MM,
+    right:(canvas.width-box.x1)/pixelsPerPointX/MM,
+    top:box.y0/pixelsPerPointY/MM,
+    bottom:(canvas.height-box.y1)/pixelsPerPointY/MM
+  };
+  if(Object.values(values).some(value=>!Number.isFinite(value)||value<0)){
+    $('status').textContent='Unusable cut line geometry. Enter trim measurements manually.';return false;
+  }
   for(const [id,value] of Object.entries(values))$(id).value=value.toFixed(3);
-  $('status').textContent='Possible cut line detected from colored template outline. This is not authoritative: inspect the magenta overlay and verify the corner radius.';
+  $('status').textContent='Possible cut line detected from colored template '+(sample?'image':'PDF')+'. Inspect the source overlay, especially corners, before exporting.';
   previewMode=1;updateModeButton();await refresh();return true;
 }
 $('detectOutline').onclick=()=>detectOutline().catch(e=>{$('status').textContent='Cut line detection: '+e.message;});
@@ -79,41 +109,78 @@ async function refresh(){
   if(!art)return;
   const sequence=++previewSeq;
   try{
-    const showTemplate=previewMode===2&&!!template;
-    const pdf=showTemplate?template:art;
-    const n=Math.min(idx,pdf.numPages-1),p=await pdf.getPage(n+1),unscaled=p.getViewport({scale:1});
-    const scale=Math.min(2.5,850/unscaled.width);
-    let cv;
-    if(previewMode===0){cv=await renderCard(p,scale);}
-    else{
-      const vp=p.getViewport({scale}),ctxCanvas=document.createElement('canvas');
-      ctxCanvas.width=Math.ceil(vp.width);ctxCanvas.height=Math.ceil(vp.height);
-      const ctx=ctxCanvas.getContext('2d');
-      await p.render({canvasContext:ctx,viewport:vp}).promise;
-      if(previewMode===1){
-        const g=dimensions(unscaled.width,unscaled.height);
-        ctx.save();
-        roundPath(ctx,g.l*scale,g.t*scale,g.cw*scale,g.ch*scale,g.rad*scale);
-        ctx.lineWidth=Math.max(2,2*scale);ctx.strokeStyle='#ef2860';ctx.setLineDash([12,7]);ctx.stroke();
-        ctx.restore();
+    const showTemplate=previewMode===2&&!!(template||templateImage);
+    let cv,pdf,unscaled,n;
+    if(showTemplate&&templateImage){
+      cv=document.createElement('canvas');
+      const scale=Math.min(2.5,850/templateImage.naturalWidth,1200/templateImage.naturalHeight);
+      cv.width=Math.max(1,Math.ceil(templateImage.naturalWidth*scale));
+      cv.height=Math.max(1,Math.ceil(templateImage.naturalHeight*scale));
+      cv.getContext('2d').drawImage(templateImage,0,0,cv.width,cv.height);
+    }else{
+      pdf=showTemplate?template:art;
+      n=Math.min(idx,pdf.numPages-1);
+      const p=await pdf.getPage(n+1);
+      unscaled=p.getViewport({scale:1});
+      const scale=Math.min(2.5,850/unscaled.width);
+      if(previewMode===0){cv=await renderCard(p,scale);}
+      else{
+        const vp=p.getViewport({scale}),ctxCanvas=document.createElement('canvas');
+        ctxCanvas.width=Math.ceil(vp.width);ctxCanvas.height=Math.ceil(vp.height);
+        const ctx=ctxCanvas.getContext('2d');
+        await p.render({canvasContext:ctx,viewport:vp}).promise;
+        if(previewMode===1){
+          const g=dimensions(unscaled.width,unscaled.height);
+          ctx.save();
+          roundPath(ctx,g.l*scale,g.t*scale,g.cw*scale,g.ch*scale,g.rad*scale);
+          ctx.lineWidth=Math.max(2,2*scale);ctx.strokeStyle='#ef2860';
+          ctx.setLineDash([12,7]);ctx.stroke();ctx.restore();
+        }
+        cv=ctxCanvas;
       }
-      cv=ctxCanvas;
     }
     if(sequence!==previewSeq)return;
     const out=$('canvas');out.width=cv.width;out.height=cv.height;
     out.getContext('2d').drawImage(cv,0,0);
-    $('page').textContent=(showTemplate?'Template ':previewMode===1?'Source ': 'Finished card ')+(n+1)+' / '+pdf.numPages;
+    const total=showTemplate?(templateImage?1:template.numPages):art.numPages;
+    $('page').textContent=(showTemplate?'Template ':previewMode===1?'Source ': 'Finished card ')+
+      (showTemplate&&templateImage?1:n+1)+' / '+total;
   }catch(e){if(sequence===previewSeq)$('status').textContent='Preview: '+e.message;}
 }
 $('art').addEventListener('change',async e=>{try{const file=e.target.files[0];if(!file)return;artBytes=await file.arrayBuffer();art=await pdfjsLib.getDocument({data:new Uint8Array(artBytes.slice(0))}).promise;idx=0;previewMode=0;$('export').disabled=false;$('prev').disabled=false;$('next').disabled=false;$('status').textContent=art.numPages+' PDF pages loaded.';const found=await detectTrimBox();if(!found&&template)await detectOutline();await refresh();}catch(e){$('status').textContent='Cannot load PDF: '+e.message;}});
-$('template').addEventListener('change',async e=>{try{if(e.target.files[0]){templateBytes=await e.target.files[0].arrayBuffer();template=await pdfjsLib.getDocument({data:new Uint8Array(templateBytes.slice(0))}).promise;const found=await detectTrimBox();if(!found)await detectOutline();await refresh();}}catch(e){$('status').textContent=e.message;}});
+$('template').addEventListener('change',async e=>{
+  try{
+    const file=e.target.files[0];if(!file)return;
+    if(templateImageUrl){URL.revokeObjectURL(templateImageUrl);templateImageUrl=null;}
+    template=null;templateBytes=null;templateImage=null;
+    if(file.type==='application/pdf'||/\.pdf$/i.test(file.name)){
+      templateBytes=await file.arrayBuffer();
+      template=await pdfjsLib.getDocument({data:new Uint8Array(templateBytes.slice(0))}).promise;
+    }else if(file.type==='image/png'||file.type==='image/jpeg'||/\.(png|jpe?g)$/i.test(file.name)){
+      if(file.size>50*1024*1024)throw Error('Template image exceeds 50 MB.');
+      templateImageUrl=URL.createObjectURL(file);
+      templateImage=await new Promise((resolve,reject)=>{
+        const image=new Image();
+        image.onload=()=>resolve(image);
+        image.onerror=()=>reject(Error('Cannot decode template image.'));
+        image.src=templateImageUrl;
+      });
+      if(templateImage.naturalWidth*templateImage.naturalHeight>50e6)
+        throw Error('Template image exceeds 50 million pixels.');
+    }else throw Error('Choose a PDF, PNG or JPEG template.');
+    const found=await detectTrimBox();
+    if(!found)await detectOutline();
+    await refresh();
+  }catch(e){$('status').textContent='Template: '+e.message;}
+});
 function currentPdf(){return previewMode===2&&template?template:art;}
+function pageCount(){return previewMode===2&&templateImage?1:(currentPdf()?.numPages||1);}
 function updateModeButton(){
-  $('mode').textContent=previewMode===0?'View source + cut line':previewMode===1?(template?'View template':'View finished card'):'View finished card';
+  $('mode').textContent=previewMode===0?'View source + cut line':previewMode===1?((template||templateImage)?'View template':'View finished card'):'View finished card';
 }
 $('prev').onclick=()=>{idx=Math.max(0,idx-1);refresh();};
-$('next').onclick=()=>{idx=Math.min((currentPdf()?.numPages||1)-1,idx+1);refresh();};
-$('mode').onclick=()=>{previewMode=(previewMode+1)%(template?3:2);idx=0;updateModeButton();refresh();};
+$('next').onclick=()=>{idx=Math.min(pageCount()-1,idx+1);refresh();};
+$('mode').onclick=()=>{previewMode=(previewMode+1)%((template||templateImage)?3:2);idx=0;updateModeButton();refresh();};
 $('profile').onchange=()=>{
   const mode=$('profile').value;
   if(mode==='manual')return;
