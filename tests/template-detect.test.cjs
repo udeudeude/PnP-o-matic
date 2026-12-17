@@ -34,3 +34,30 @@ test('refuses blank or red-filled pages and unsupported dimensions',()=>{
  assert.equal(locate(red.data,w,h),null);
  assert.throws(()=>locate(new Uint8Array(10),w,h),/Invalid/);
 });
+
+test('estimates circular corner radius from a genuinely rounded red die line',()=>{
+ const w=250,h=350,{data,dot}=raster(w,h);
+ const left=13,right=238,top=9,bottom=327,radius=18;
+ // Four straight segments plus four quarter-circular corner arcs.
+ for(let x=left+radius;x<=right-radius;x++){dot(x,top);dot(x,bottom);}
+ for(let y=top+radius;y<=bottom-radius;y++){dot(left,y);dot(right,y);}
+ for(let i=0;i<=300;i++){
+  const angle=(Math.PI/2)*(i/300),c=Math.cos(angle),s=Math.sin(angle);
+  dot(Math.round(left+radius-radius*c),Math.round(top+radius-radius*s));
+  dot(Math.round(right-radius+radius*c),Math.round(top+radius-radius*s));
+  dot(Math.round(right-radius+radius*c),Math.round(bottom-radius+radius*s));
+  dot(Math.round(left+radius-radius*c),Math.round(bottom-radius+radius*s));
+ }
+ const detected=locate(data,w,h);
+ assert.ok(detected);
+ assert.ok(Math.abs(detected.radiusPixels-radius)<=2,
+  'Estimated radius was '+detected.radiusPixels+' rather than '+radius);
+});
+test('does not invent a corner radius for square or incomplete cut lines',()=>{
+ const w=240,h=340,{data,dot}=raster(w,h);
+ for(let x=20;x<=220;x++){dot(x,20);dot(x,320);}
+ for(let y=20;y<=320;y++){dot(20,y);dot(220,y);}
+ const detected=locate(data,w,h);
+ assert.ok(detected);
+ assert.equal(detected.radiusPixels,null);
+});
