@@ -114,7 +114,7 @@ Outstanding work remains genuine manufacturer templates, actual platform imports
 
 ### Verification
 - [Initial complete three-job rotation run](https://github.com/udeudeude/PnP-o-matic/actions/runs/50016370425) passed Node geometry tests and both Chromium and Linux WebKit PDF-to-ZIP tests. The browser test compared image samples across all four rotations and confirmed vector-PDF orientation and trim dimensions.
-- [Stronger rotated-first follow-up run](https://github.com/udeudeude/PnP-o-matic/actions/runs/50016768472) was triggered after reordering the synthetic fixture; check its final status before treating that addition as independently verified.
+- [Stronger rotated-first follow-up run](https://github.com/udeudeude/PnP-o-matic/actions/runs/50016768472) **also passed all three jobs**: Node/unit, Chromium integration, and Linux WebKit integration. It verifies auto-detection of TrimBox when the first artwork page is itself rotated 90°.
 - Rotated-PDF support has not been tested against actual manufacturer production files, and Linux WebKit is not physical Safari. These distinctions remain important.
 
 ### Highest-impact remaining work
