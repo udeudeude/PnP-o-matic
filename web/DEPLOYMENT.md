@@ -15,11 +15,11 @@ The GitHub Actions token cannot create the Pages site for this repository. A rea
 ## Using the web app
 
 1. Choose artwork PDF (one card per page).
-2. Optional: select a PDF template. The app checks for explicit PDF TrimBox metadata, then can examine red/magenta cut outlines on a single-card, same-sized template. Both operations require visual verification, and neither claims to understand arbitrary die-cuts.
+2. Optional: select a PDF, PNG, or JPEG template. The app checks for explicit PDF TrimBox metadata, then can examine red/magenta cut outlines on a single-card, same-sized PDF template or aspect-matched PNG/JPEG template. Rounded arcs can provide a tentative corner-radius estimate. Both operations require visual verification, and neither claims to understand arbitrary die-cuts.
 3. Alternatively, select a manufacturer preset or enter exact bleed and corner radius manually.
 4. Switch between **finished card**, **source with cut-line overlay**, and **template** before exporting.
 5. If the final page is a shared back, choose that option. Otherwise Tabletop Simulator receives a clearly marked placeholder back.
-6. Export ZIP. It contains a one-card-per-page PDF, a contact sheet PDF, transparent rounded PNGs, platform assets, a Tabletop Simulator texture sheet and back, a manifest and instructions.
+6. Export ZIP. If Safari does not begin the delayed download automatically, use the persistent **Download finished ZIP** link. It contains a one-card-per-page PDF, a contact sheet PDF, transparent rounded PNGs, platform assets, a Tabletop Simulator texture sheet and back, a manifest and instructions.
 
 Panda standard cards use 3 mm bleed and 2.5 mm corner radius according to the [Panda Design Guidebook](https://pandagm.com/tool_file/design-guidebook/#page=17). The Game Crafter's [template documentation](https://help.thegamecrafter.com/article/39-templates) specifies a cut line 1/8 inch from the artwork edge; verify the radius for the particular component.
 
