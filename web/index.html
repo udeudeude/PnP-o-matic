@@ -219,13 +219,13 @@ $('art').addEventListener('change',async e=>{
   // exportable under the newly selected filename.
   invalidateDownload();
   const file=e.target.files[0];
-  if(!file)return;
   art=null;artBytes=null;firstPageSize=null;
   idx=0;previewMode=0;previewSeq++;
   $('export').disabled=true;$('prev').disabled=true;$('next').disabled=true;
   $('page').textContent='No file';
   $('canvas').width=0;$('canvas').height=0;
   updateModeButton();updateQuantityPreview();updateBudgetPreview();
+  if(!file){$('status').textContent='Choose an artwork PDF to begin.';return;}
   try {
     const bytes=await file.arrayBuffer();
     if(!bytes.byteLength)throw Error('The artwork PDF is empty.');
