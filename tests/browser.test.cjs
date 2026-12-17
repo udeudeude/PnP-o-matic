@@ -1315,6 +1315,25 @@ test('repository PDF fixtures validate real page boxes and reject mixed deck siz
     assert.equal(await page.evaluate(()=>window.__encoded),0,
       'Mixed page sizes must fail before rendering or image encoding.');
     assert.equal(await page.locator('#download').isHidden(),true);
+    // 180.0 and 180.2 points produce identical 180-pixel PNG widths at
+    // 72 dpi. The physical PDF dimensions must still fail preflight.
+    const nearMatch=await PDFLib.PDFDocument.create();
+    nearMatch.addPage([180,252]);
+    nearMatch.addPage([180.2,252]);
+    await page.locator('#art').setInputFiles({
+      name:'subpixel-mixed-size.pdf',mimeType:'application/pdf',
+      buffer:Buffer.from(await nearMatch.save())
+    });
+    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('2 PDF pages loaded.'));
+    await page.waitForFunction(()=>!document.querySelector('#export').disabled);
+    for(const id of ['left','right','top','bottom'])
+      await page.locator('#'+id).fill('0');
+    await page.evaluate(()=>window.__encoded=0);
+    await page.locator('#export').click();
+    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Card 2 has different finished dimensions'));
+    assert.equal(await page.evaluate(()=>window.__encoded),0,
+      'Subpixel PDF page mismatch must fail before any PNG encoding.');
+    assert.equal(await page.locator('#download').isHidden(),true);
   }finally{
     await browser.close();
     await new Promise(resolve=>server.close(resolve));
