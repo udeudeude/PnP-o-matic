@@ -859,3 +859,142 @@ test('imports a numbered PNG deck with named shared back and accurate 300-pixel 
     assert.ok(Math.abs(pdf.getPage(0).getHeight()-252)<.01);
   }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
 });
+
+
+// Regression: a slow previously selected PDF must never replace a newer
+// template or silently restore its trim settings after a late decode.
+test('rapid template replacement ignores a late PDF.js load', {timeout:90000},async()=>{
+  const server=await serve(),browser=await browserType.launch({
+    headless:true,...(browserType===chromium?{args:['--no-sandbox']}:{})
+  });
+  try{
+    const page=await browser.newPage();
+    const libs={
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js':'node_modules/pdfjs-dist/build/pdf.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js':'node_modules/pdfjs-dist/build/pdf.worker.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js':'node_modules/pdf-lib/dist/pdf-lib.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js':'node_modules/jszip/dist/jszip.min.js'
+    };
+    for(const [url,file] of Object.entries(libs))
+      await page.route(url,route=>route.fulfill({path:path.join(root,file)}));
+    await page.goto('http://127.0.0.1:'+server.address().port+'/',{waitUntil:'load'});
+    await page.locator('#art').setInputFiles({
+      name:'art-no-trim.pdf',mimeType:'application/pdf',buffer:await fixture(false)
+    });
+    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('No explicit TrimBox'));
+    async function templatePdf(inset){
+      const doc=await PDFLib.PDFDocument.create(),p=doc.addPage([240,340]);
+      p.drawRectangle({x:0,y:0,width:240,height:340,color:PDFLib.rgb(1,1,1)});
+      p.setTrimBox(inset,inset,240-2*inset,340-2*inset);
+      return Buffer.from(await doc.save());
+    }
+    await page.evaluate(()=>{
+      const real=pdfjsLib.getDocument;
+      let hold=true;
+      pdfjsLib.getDocument=(...args)=>{
+        const task=real(...args);
+        if(!hold)return task;
+        hold=false;
+        return {
+          promise:new Promise((resolve,reject)=>{
+            window.__releaseOldTemplate=()=>task.promise.then(resolve,reject);
+          }),
+          destroy:()=>task.destroy()
+        };
+      };
+    });
+    await page.locator('#template').setInputFiles({
+      name:'old.pdf',mimeType:'application/pdf',buffer:await templatePdf(5)
+    });
+    await page.waitForFunction(()=>typeof window.__releaseOldTemplate==='function');
+    await page.locator('#template').setInputFiles({
+      name:'new.pdf',mimeType:'application/pdf',buffer:await templatePdf(20)
+    });
+    await page.waitForFunction(()=>
+      document.querySelector('#status').textContent.includes('Applied explicit matching template TrimBox'));
+    const newInset=20/72*25.4;
+    assert.ok(Math.abs(Number(await page.locator('#left').inputValue())-newInset)<.001);
+    await page.evaluate(()=>window.__releaseOldTemplate());
+    await page.waitForTimeout(300);
+    assert.ok(Math.abs(Number(await page.locator('#left').inputValue())-newInset)<.001,
+      'Old template completion must not overwrite the new trim geometry.');
+    assert.notMatch(await page.locator('#status').textContent(),/Template:|Preview:/);
+    await page.locator('#mode').click();
+    await page.locator('#mode').click();
+    await page.waitForFunction(()=>document.querySelector('#page').textContent.includes('Template'));
+    assert.equal(await page.locator('#page').textContent(),'Template 1 / 1');
+  } finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
+});
+
+test('obsolete cutline detection cannot overwrite a newer template or manual adjustment',
+  {timeout:90000},async()=>{
+  const server=await serve(),browser=await browserType.launch({
+    headless:true,...(browserType===chromium?{args:['--no-sandbox']}:{})
+  });
+  try{
+    const page=await browser.newPage();
+    const libs={
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js':'node_modules/pdfjs-dist/build/pdf.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js':'node_modules/pdfjs-dist/build/pdf.worker.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js':'node_modules/pdf-lib/dist/pdf-lib.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js':'node_modules/jszip/dist/jszip.min.js'
+    };
+    for(const [url,file] of Object.entries(libs))
+      await page.route(url,route=>route.fulfill({path:path.join(root,file)}));
+    await page.goto('http://127.0.0.1:'+server.address().port+'/',{waitUntil:'load'});
+    await page.locator('#art').setInputFiles({
+      name:'no-trim.pdf',mimeType:'application/pdf',buffer:await fixture(false)
+    });
+    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('No explicit TrimBox'));
+    async function templatePdf(inset){
+      const doc=await PDFLib.PDFDocument.create(),p=doc.addPage([240,340]);
+      p.setTrimBox(inset,inset,240-2*inset,340-2*inset);
+      return Buffer.from(await doc.save());
+    }
+    await page.evaluate(()=>{
+      const real=PDFLib.PDFDocument.load;
+      let hold=true;
+      PDFLib.PDFDocument.load=function(...args){
+        const promise=real.apply(this,args);
+        if(!hold)return promise;
+        hold=false;
+        return new Promise((resolve,reject)=>{
+          window.__releaseOldDetector=()=>promise.then(resolve,reject);
+        });
+      };
+    });
+    await page.locator('#template').setInputFiles({
+      name:'old-detection.pdf',mimeType:'application/pdf',buffer:await templatePdf(5)
+    });
+    await page.waitForFunction(()=>typeof window.__releaseOldDetector==='function');
+    await page.locator('#template').setInputFiles({
+      name:'new-detection.pdf',mimeType:'application/pdf',buffer:await templatePdf(18)
+    });
+    await page.waitForFunction(()=>
+      document.querySelector('#status').textContent.includes('Applied explicit matching template TrimBox'));
+    const freshInset=18/72*25.4;
+    assert.ok(Math.abs(Number(await page.locator('#left').inputValue())-freshInset)<.001);
+    await page.evaluate(()=>window.__releaseOldDetector());
+    await page.waitForTimeout(250);
+    assert.ok(Math.abs(Number(await page.locator('#left').inputValue())-freshInset)<.001);
+
+    // Delay a manually requested detection, then edit the bleed field.
+    await page.evaluate(()=>{
+      const real=PDFLib.PDFDocument.load;
+      PDFLib.PDFDocument.load=function(...args){
+        const promise=real.apply(this,args);
+        return new Promise((resolve,reject)=>{
+          window.__releaseManualDetector=()=>promise.then(resolve,reject);
+        });
+      };
+    });
+    await page.locator('#detect').click();
+    await page.waitForFunction(()=>typeof window.__releaseManualDetector==='function');
+    await page.locator('#left').fill('8');
+    await page.locator('#left').dispatchEvent('change');
+    await page.evaluate(()=>window.__releaseManualDetector());
+    await page.waitForTimeout(250);
+    assert.equal(Number(await page.locator('#left').inputValue()),8,
+      'Editing trim geometry must invalidate a pending automatic calculation.');
+  }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
+});
