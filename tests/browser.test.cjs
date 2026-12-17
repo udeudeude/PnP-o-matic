@@ -1252,8 +1252,9 @@ test('repository PDF fixtures validate real page boxes and reject mixed deck siz
     const known=[
       {file:'05-pdf-variations/all-distinct-page-boxes.pdf',
         size:[186,262],insets:[17,17,17,17]},
+      // The visible CropBox is [21,29,245,330], NOT the wider MediaBox.
       {file:'05-pdf-variations/nonzero-mediabox-origin.pdf',
-        size:[196,272],insets:[19,19,21,19]}
+        size:[196,272],insets:[14,14,15,14]}
     ];
     for(const fixtureInfo of known){
       const file=path.join(root,'test-fixtures',fixtureInfo.file);
