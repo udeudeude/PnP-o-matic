@@ -57,6 +57,38 @@
     return groups;
   }
 
+  // Grids for platforms that do not reserve a hidden card position.
+  function planSpriteSheet(cardCount, cardWidth, cardHeight) {
+    if(!Number.isInteger(cardCount)||cardCount<1||cardCount>100)
+      throw new RangeError('A sprite sheet requires 1 to 100 card faces.');
+    if(![cardWidth,cardHeight].every(n=>Number.isFinite(n)&&n>0))
+      throw new RangeError('Card dimensions must be positive.');
+    let best=null;
+    for(let columns=1;columns<=10;columns++)for(let rows=1;rows<=10;rows++){
+      const slots=columns*rows;
+      if(slots<cardCount)continue;
+      const scale=Math.min(1,MAX_TEXTURE/(columns*cardWidth),MAX_TEXTURE/(rows*cardHeight));
+      const cellWidth=Math.max(1,Math.floor(cardWidth*scale));
+      const cellHeight=Math.max(1,Math.floor(cardHeight*scale));
+      const pixels=cellWidth*cellHeight,unused=slots-cardCount;
+      if(!best||pixels>best.pixels||(pixels===best.pixels&&unused<best.unused)) {
+        best={columns,rows,cellWidth,cellHeight,width:columns*cellWidth,
+          height:rows*cellHeight,unused,pixels,count:cardCount};
+      }
+    }
+    if(!best||best.width>MAX_TEXTURE||best.height>MAX_TEXTURE)
+      throw Error('Cannot fit sprite sheet into 4096-pixel bounds.');
+    delete best.pixels;return best;
+  }
+
+  function partitionSprites(total) {
+    if(!Number.isInteger(total)||total<0)throw new RangeError('Invalid face count.');
+    const groups=[];
+    for(let start=0;start<total;start+=100)
+      groups.push({start,count:Math.min(100,total-start)});
+    return groups;
+  }
+
   function trimFromBoxes(media, trim) {
     if (!media || !trim) throw new TypeError('Both MediaBox and TrimBox are required.');
     const left = trim.x - media.x;
@@ -73,5 +105,5 @@
       top: Math.max(0,top), bottom: Math.max(0,bottom) };
   }
 
-  return Object.freeze({ MAX_TEXTURE, MAX_PER_SHEET, planSheet, partitionDeck, trimFromBoxes });
+  return Object.freeze({ MAX_TEXTURE, MAX_PER_SHEET, planSheet, partitionDeck, planSpriteSheet, partitionSprites, trimFromBoxes });
 });
