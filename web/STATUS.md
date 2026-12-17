@@ -197,7 +197,7 @@ Outstanding work remains genuine manufacturer templates, actual platform imports
 - Reviewed The Game Crafter's [official template instructions](https://help.thegamecrafter.com/article/39-templates) and Panda's [manufacturer tools](https://pandagm.com/tools/). Both provide relevant design guidance, but actual downloaded manufacturer template-file detection has **not** been tested.
 
 ### Verification and limitations
-- The standalone JavaScript/syntax job passed in [GitHub Actions run 50059289089](https://github.com/udeudeude/PnP-o-matic/actions/runs/50059289089). Chromium and Linux WebKit integration jobs were still running when this status entry was first committed; their final conclusions must be checked and recorded before calling browser validation successful.
+- **Verified:** [GitHub Actions run 50059289089](https://github.com/udeudeude/PnP-o-matic/actions/runs/50059289089) completed **all three jobs successfully**: JavaScript unit and syntax tests, Chromium browser acceptance (13/13 passing, including the 210-card stress case), and Linux WebKit browser acceptance (12 passing, 1 deliberately skipped Chromium-only stress case). The new selective-archive case passes in both engines, checking target omissions, PNG/PDF dependencies, exact selection in the manifest, and ZIP integrity.
 - All browser fixture PDFs are synthetic. There is still no verified import into any third-party platform, no physical Apple Safari test, and no public GitHub Pages deployment. Enabling Pages in repository settings remains outside the available integration.
 - Selective outputs reduce redundant rendering/encoding and ZIP size. They do **not** eliminate JSZip's in-memory final archive or the memory limits of Safari.
 
