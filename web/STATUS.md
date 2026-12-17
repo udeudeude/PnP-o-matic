@@ -220,3 +220,25 @@ Outstanding work remains genuine manufacturer templates, actual platform imports
 - **Verified:** [Digital Card Finisher Tests run 50073091648](https://github.com/udeudeude/PnP-o-matic/actions/runs/50073091648) passed all three jobs on the corrected source importer: **29/29 unit checks**, **14/14 Chromium browser cases**, and **13/13 Linux WebKit browser cases** (the 210-distinct-card stress case remains intentionally Chromium-only and was skipped in WebKit). The new PNG deck test checked natural file ordering, automatic back assignment, 3.175 mm bleed, correct finished image/PDF dimensions, alpha corners, and ZIP checksum integrity. The first run exposed an inconsistent PDF MIME label in a unit fixture; a follow-up run exposed two obsolete error-message expectations. Both were corrected and the complete suite rerun successfully.
 - Genuine manufacturer template **files** have still not been evaluated; The Game Crafter dimension and 300-pixel-per-inch claims were verified against their official published specifications, not a real downloaded template.
 - No actual third-party platform import or physical Apple Safari test, and GitHub Pages remains disabled. Existing large-deck memory limitations continue.
+
+## Cycle 11 — December 17, 2026
+
+### Inspected defect and code changes
+- Inspected the previous run's **successful** [complete browser/unit test run](https://github.com/udeudeude/PnP-o-matic/actions/runs/50073091648), source importer, current workflow runs, and mobile preview lifecycle.
+- Found an import-time memory-safety hole: the 50-million-pixel limit was enforced **after** pdf-lib embedded and potentially inflated PNG data. A tiny malicious or malformed image could consume excessive memory before rejection; unequal-size cards likewise were embedded before being checked.
+- Implemented a compressed-header preflight for PNG IHDR and JPEG frame markers. The importer now checks positive dimensions, 50-million-pixel limit and exact face sizes **before** embedding. The decoder's dimensions are compared to the header afterward.
+- Added unit regressions for huge PNG/JPEG declarations, malformed image headers, zero dimensions, and wrong-size second images. Tests verify that disallowed images never reach pdf-lib's embed methods. Existing PNG/JPEG ordering and 300-pixel-per-inch conversion remain covered.
+- Replacing an artwork PDF or PDF template now destroys the previous PDF.js document worker and cached page resources. Preview rendering also frees its temporary canvas backing store on success, supersession, or failure. The persistent visible canvas stays available.
+- Updated the user guide to explain early compressed-image rejection and the extent of Safari memory cleanup.
+
+### Verification and limits
+- [Current code-change test run](https://github.com/udeudeude/PnP-o-matic/actions/runs/50084826072): the Node unit/syntax job passed, including new malformed/oversized header regressions. Chromium and Linux WebKit browser jobs were still running when this status entry was written; no browser success is claimed until their outcomes are confirmed.
+- GitHub Actions runs for superseded intermediate commits were canceled by the existing concurrency rule. These cancellations do not constitute test failures or passes.
+- The compressed-header preflight does **not** establish safety for every corrupt image, and explicit PDF.js cleanup does not make high-resolution ZIP assembly constant-memory.
+- Manufacturer-file detection with genuine production templates, direct service imports, physical Apple Safari and public GitHub Pages deployment remain unverified. Earlier Pages activation was blocked by repository administration settings; no successful live deployment has been established.
+
+### Next highest-impact work
+1. Confirm all jobs in the current integration run; repair regressions rather than accepting a partial pass.
+2. Address asynchronous template-selection races and stale auto-detection, which could apply the wrong cutline if the template is replaced mid-load.
+3. Obtain genuine manufacturer template files; test actual service imports and physical Apple devices.
+4. Reduce final ZIP buffering for large decks; complete public deployment when Pages activation is available.
