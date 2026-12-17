@@ -93,6 +93,15 @@ test('full PDF-to-ZIP workflow with true-alpha corners and TTS-friendly texture'
     },Array.from(await zip.file('trimmed-cards.pdf').async('uint8array')));
     assert.ok(pdfOperators.clipped,'Vector PDF page is missing rounded clipping operators');
     assert.ok(pdfOperators.paintOperations>5,'Vector PDF page lost artwork operations');
+    assert.equal(await page.locator('#download').isVisible(),true,
+      'The ZIP must remain available as a direct link for iOS Safari.');
+    const manualDownload=page.waitForEvent('download',{timeout:20000});
+    await page.locator('#download').click();
+    assert.equal((await manualDownload).suggestedFilename(),'pnp-o-matic-digital-cards.zip');
+    await page.locator('#left').fill('5');
+    await page.locator('#left').dispatchEvent('change');
+    assert.equal(await page.locator('#download').isHidden(),true,
+      'Changing geometry must invalidate the previously generated ZIP.');
     assert.deepEqual(errors,[],'Browser errors: '+errors.join(', '));
   } finally {await browser.close();await new Promise(resolve=>server.close(resolve));}
 });
