@@ -346,6 +346,25 @@ Outstanding work remains genuine manufacturer templates, actual platform imports
 - Added four isolated tests for a late mismatched face, incompatible back, giant later page, and cancelled inspection. Added a Chromium/WebKit browser regression using the committed real PDF fixture files for nonzero MediaBox origin, distinct Media/Crop/Trim boxes, raster/vector output alignment, and an intentionally mixed-size PDF rejected before PNG encoding.
 
 ### Verification and limitations
-- Commit pending verification at the time of authoring. Check the current Digital Card Finisher Tests and general CI workflow before declaring the changes verified.
+- Cycle-17 baseline verification subsequently passed: [Digital Card Finisher Tests 50157870738](https://github.com/udeudeude/PnP-o-matic/actions/runs/50157870738) (42 unit, 20 Chromium, 19 Linux WebKit executed, one WebKit stress-case skip) and [general CI 50157870671](https://github.com/udeudeude/PnP-o-matic/actions/runs/50157870671) (including macOS build and packaging).
 - The baseline PDF files are procedural repository fixtures, not commercial manufacturer dielines. No third-party import or physical Apple Safari check was performed.
 - Pages activation and public deployment remain outstanding; the GitHub Pages workflow is still manual until site settings change.
+
+## Cycle 18 — December 17, 2026
+
+### High-impact precision defect repaired
+- Inspected the latest source, the previous successful page-box regression, and current official tabletop documentation. Found that all-page preflight compared **rounded raster pixel dimensions only**. At 72 pixels/inch, 180.0-point and 180.2-point cards both produce 180-pixel widths, so physically mismatched pages could silently be accepted into a supposedly uniform printed PDF.
+- Export now requires **finished PDF-point dimensions** to agree within 0.01 point in addition to identical integer raster dimensions. This applies to all faces and the optional shared back. The preflight also rejects nonfinite or nonpositive trim geometry before allocating ZIP data or canvases.
+- Added four unit regressions for fractional-point face/back mismatches, tolerated harmless floating-point jitter, and invalid/nonfinite geometry. Expanded the actual browser PDF-fixture test with a two-page 180.0/180.2-point input, verifying rejection before image encoding in Chromium and Linux WebKit.
+- The first browser attempt relied on a transient loading-status sentence and timed out in both browsers; that **test readiness check** was repaired to wait for the actual two-page preview and enabled export control. No change to the precision check was needed to resolve this test failure.
+
+### Verification
+- [Latest complete Digital Card Finisher Tests, run 50168928828](https://github.com/udeudeude/PnP-o-matic/actions/runs/50168928828) passed on [browser-test correction commit 9d0f4f2](https://github.com/udeudeude/PnP-o-matic/commit/9d0f4f228239ab76b69596380146f309e1766d1d): **46/46 unit tests, 20/20 Chromium browser cases, 19/19 executed Linux WebKit cases**, one intentional WebKit stress-test skip, zero failures. Browser tests include the exact point-precision mismatch check with real generated PDF bytes and verify no image encoding occurs before rejection.
+- An earlier [run 50168427073](https://github.com/udeudeude/PnP-o-matic/actions/runs/50168427073) failed because the added browser test observed a transient status label, not because the underlying geometry behavior failed; the revised complete test matrix passed.
+- The separate [macOS/general CI run 50168928709](https://github.com/udeudeude/PnP-o-matic/actions/runs/50168928709) was in progress when this entry was prepared; do not claim it passed without checking. Documentation-only commits may supersede its run.
+
+### Unverified work and next priorities
+1. Import and measure real Panda and The Game Crafter manufacturer files; test against authoritative cut geometry, including non-red or dashed dielines. Official [The Game Crafter guidance](https://help.thegamecrafter.com/article/39-templates) confirms 300 pixels/inch and one-eighth-inch cut inset, but is not a substitute for calibrating a real file.
+2. Carry out in-application imports for the seven tabletop targets; formats and offline ZIP validation alone do not establish service compatibility.
+3. High-resolution, hundreds-of-cards memory testing on physical iPhone, iPad and Mac Safari; ZIP assembly still buffers finished output.
+4. Enable GitHub Pages in repository settings, then verify a publicly served application. Do not repeat the earlier denied Pages workflow without changed settings.
