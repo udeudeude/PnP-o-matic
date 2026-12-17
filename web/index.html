@@ -172,7 +172,8 @@ async function detectOutline(isCurrent=detectionGuard()){
     canvas=document.createElement('canvas');
     canvas.width=Math.ceil(v.width);canvas.height=Math.ceil(v.height);
     ctx=canvas.getContext('2d',{willReadFrequently:true});
-    await tpl.render({canvasContext:ctx,viewport:v}).promise;
+    try{await tpl.render({canvasContext:ctx,viewport:v}).promise;}
+    catch(e){canvas.width=0;canvas.height=0;throw e;}
   }
   if(!isCurrent()){canvas.width=0;canvas.height=0;return false;}
   const box=CutLineDetector.locate(ctx.getImageData(0,0,canvas.width,canvas.height).data,canvas.width,canvas.height);
@@ -313,9 +314,15 @@ $('art').addEventListener('change',async e=>{
         (converted.tgcPokerSize?' Detected an 825 × 1125 pixel canvas compatible with The Game Crafter poker cards; inspect the proposed bleed and radius.':'')
       :loaded.numPages+' PDF pages loaded.';
     const check=token===sourceLoadSeq&&geometryVersion===detectSeq?detectionGuard():()=>false;
-    const found=await detectTrimBox(check);
-    if(!check())return;
-    if(!found&&(template||templateImage))await detectOutline(check);
+    let found=false;
+    try{
+      if(check())found=await detectTrimBox(check);
+      if(!check())return;
+      if(!found&&(template||templateImage))await detectOutline(check);
+    }catch(e){
+      // Invalid calibration should never discard otherwise valid artwork.
+      if(check())$('status').textContent='Artwork loaded; automatic trim detection failed: '+e.message;
+    }
     if(!check())return;
     await refresh();
     if(token===sourceLoadSeq&&converted&&!found&&!(template||templateImage)){
@@ -337,13 +344,14 @@ $('template').addEventListener('change',async e=>{
   const token=++templateLoadSeq,geometryVersion=++detectSeq;
   templatePending=true;
   $('export').disabled=true;
+  $('detect').disabled=true;$('detectOutline').disabled=true;
   previewSeq++;
   invalidateDownload();
   const file=e.target.files[0],previousTemplate=template;
   if(templateImageUrl)URL.revokeObjectURL(templateImageUrl);
   template=null;templateBytes=null;templateImage=null;templateImageUrl=null;
   disposeDocument(previousTemplate);
-  let pendingDoc=null,pendingUrl=null,loadingTask=null,adopted=false;
+  let pendingDoc=null,pendingUrl=null,loadingTask=null,adopted=false,activeCheck=null;
   try{
     if(!file){
       if(previewMode===2)previewMode=0;
@@ -381,6 +389,7 @@ $('template').addEventListener('change',async e=>{
     templateBytes=nextBytes;templateImage=nextImage;
     templateImageUrl=pendingUrl;pendingUrl=null;
     const check=token===templateLoadSeq&&geometryVersion===detectSeq?detectionGuard():()=>false;
+    activeCheck=check;
     if(check()&&art){
       const found=await detectTrimBox(check);
       if(!check())return;
@@ -392,9 +401,13 @@ $('template').addEventListener('change',async e=>{
       $('status').textContent='Template loaded. Choose artwork to calibrate trim.';
   }catch(e){
     if(token!==templateLoadSeq)return;
-    // A new artwork selection may invalidate an in-progress detection without
-    // invalidating the selected template itself.
-    if(geometryVersion!==detectSeq&&template) return;
+    // A bad die line does not invalidate the successfully decoded template.
+    // Superseded or manually overridden detections must remain silent.
+    if(template){
+      if(activeCheck&&activeCheck())
+        $('status').textContent='Template loaded; automatic calibration failed: '+e.message+'. Enter trim manually.';
+      return;
+    }
     const badTemplate=template;
     template=null;templateBytes=null;templateImage=null;
     disposeDocument(badTemplate);
@@ -410,6 +423,7 @@ $('template').addEventListener('change',async e=>{
     }
     if(token===templateLoadSeq){
       templatePending=false;
+      $('detect').disabled=false;$('detectOutline').disabled=false;
       updateQuantityPreview();
     }
   }
