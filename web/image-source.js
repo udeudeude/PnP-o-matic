@@ -111,7 +111,8 @@
       if(pos+2>bytes.length)break;
       const size=bytes[pos]*256+bytes[pos+1];
       if(size<2||pos+size>bytes.length)throw malformed();
-      if(marker===225)orientation=jpegExifOrientation(bytes,pos+2,pos+size)||orientation;
+      if(marker===225&&orientation===1)
+        orientation=jpegExifOrientation(bytes,pos+2,pos+size);
       if((marker>=192&&marker<=195)||(marker>=197&&marker<=199)||
          (marker>=201&&marker<=203)||(marker>=205&&marker<=207)){
         if(size<7)throw malformed();

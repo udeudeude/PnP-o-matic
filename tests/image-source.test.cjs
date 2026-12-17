@@ -163,3 +163,20 @@ test('EXIF display dimensions are validated before an inconsistent second image 
   assert.equal(out.height,825);
   assert.equal(consistent.pages.length,2);
 });
+
+test('non-EXIF APP1 metadata after an orientation tag does not erase it',async()=>{
+  const file=jpegWithExif('photo.jpg',2,6);
+  const original=new Uint8Array(await file.arrayBuffer());
+  // The first APP1 is 36 bytes including its marker/length; an XMP-like
+  // second APP1 before SOF must not reset an earlier EXIF orientation.
+  const assembled=new Uint8Array(original.length+8);
+  assembled.set(original.subarray(0,38),0);
+  assembled.set([255,225,0,6,88,77,80,0],38);
+  assembled.set(original.subarray(38),46);
+  const mock=fakePDF();
+  const output=await ImageSource.toPdf([{
+    ...file,size:assembled.length,arrayBuffer:async()=>assembled.buffer
+  }],mock);
+  assert.deepEqual([output.width,output.height],[1125,825]);
+  assert.equal(mock.pages[0].position.rotate.angle,-90);
+});
