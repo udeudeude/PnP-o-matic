@@ -1,0 +1,33 @@
+# Digital Card Finisher: deployment and operation
+
+The implementation lives in `web/` alongside the existing macOS utility. It is a static site: no server-side processing or user account is needed.
+
+## One-time GitHub Pages activation (repository administrator)
+
+The GitHub Actions token cannot create the Pages site for this repository. A real deployment attempt on December 17, 2026 failed at `actions/configure-pages@v5` with `Resource not accessible by integration`. This is a repository setting/permission issue, not evidence of successful deployment.
+
+1. Open [PnP-o-matic Pages settings](https://github.com/udeudeude/PnP-o-matic/settings/pages).
+2. Under **Build and deployment**, choose **GitHub Actions** as the source. This creates/enables Pages with the necessary repository permission.
+3. Open [Actions: Deploy Digital Card Finisher](https://github.com/udeudeude/PnP-o-matic/actions/workflows/web-pages.yml) and choose **Run workflow**.
+4. Check the deployment job and the URL it reports. The anticipated URL is `https://udeudeude.github.io/PnP-o-matic/`; do not assume it exists before the job succeeds.
+5. Deployment is manual until the first Pages site has been enabled and its workflow verified. Do not repeatedly run a known-failing workflow.
+
+## Using the web app
+
+1. Choose artwork PDF (one card per page).
+2. Optional: select a PDF template. The app checks for explicit PDF TrimBox metadata, then can examine red/magenta cut outlines on a single-card, same-sized template. Both operations require visual verification, and neither claims to understand arbitrary die-cuts.
+3. Alternatively, select a manufacturer preset or enter exact bleed and corner radius manually.
+4. Switch between **finished card**, **source with cut-line overlay**, and **template** before exporting.
+5. If the final page is a shared back, choose that option. Otherwise Tabletop Simulator receives a clearly marked placeholder back.
+6. Export ZIP. It contains a one-card-per-page PDF, a contact sheet PDF, transparent rounded PNGs, platform assets, a Tabletop Simulator texture sheet and back, a manifest and instructions.
+
+Panda standard cards use 3 mm bleed and 2.5 mm corner radius according to the [Panda Design Guidebook](https://pandagm.com/tool_file/design-guidebook/#page=17). The Game Crafter's [template documentation](https://help.thegamecrafter.com/article/39-templates) specifies a cut line 1/8 inch from the artwork edge; verify the radius for the particular component.
+
+## Accuracy and platform limits
+
+- Red/magenta detection is only a candidate outline. It does not replace the manufacturer's actual die geometry.
+- Nonzero page rotation and nontrivial CropBox data currently block vector PDF export rather than producing an inaccurate result.
+- PDF output retains original vector artwork inside a rounded clipping path. Its PDF page boundary remains rectangular; PNG corners have true alpha transparency.
+- Tabletop Simulator card sheets reserve the last grid cell for its hidden face and stay within 4096 pixels per side.
+- Other tabletop platform folders contain image assets, *not* playable game packages. Board Game Arena requires development of game logic independently.
+- Browser smoke tests run in Chromium. iPad/iPhone Safari compatibility remains a separate acceptance milestone.
