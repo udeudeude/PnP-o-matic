@@ -232,7 +232,7 @@ Outstanding work remains genuine manufacturer templates, actual platform imports
 - Updated the user guide to explain early compressed-image rejection and the extent of Safari memory cleanup.
 
 ### Verification and limits
-- [Current code-change test run](https://github.com/udeudeude/PnP-o-matic/actions/runs/50084826072): the Node unit/syntax job passed, including new malformed/oversized header regressions. Chromium and Linux WebKit browser jobs were still running when this status entry was written; no browser success is claimed until their outcomes are confirmed.
+- **Verified:** [GitHub Actions run 50084826072](https://github.com/udeudeude/PnP-o-matic/actions/runs/50084826072) finished with all three jobs successful on the image-header and preview-cleanup code commit: **32/32 unit tests**, **14/14 Chromium browser tests**, and **13/13 Linux WebKit browser tests** (one Chromium-only 210-card stress test intentionally skipped in WebKit). Logs show zero failures in every job. These browser checks exercise genuine browser image-decoding and export paths using synthetic fixtures; they are not physical Apple Safari tests.
 - GitHub Actions runs for superseded intermediate commits were canceled by the existing concurrency rule. These cancellations do not constitute test failures or passes.
 - The compressed-header preflight does **not** establish safety for every corrupt image, and explicit PDF.js cleanup does not make high-resolution ZIP assembly constant-memory.
 - Manufacturer-file detection with genuine production templates, direct service imports, physical Apple Safari and public GitHub Pages deployment remain unverified. Earlier Pages activation was blocked by repository administration settings; no successful live deployment has been established.
