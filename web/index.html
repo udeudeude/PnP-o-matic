@@ -5,11 +5,12 @@
 <body><header><h1>PnP-o-matic <span style="font-weight:400;color:#81d4b0">/ Digital Card Finisher</span></h1><p>Convert print-ready card PDFs into trimmed cards, transparent images, and virtual tabletop assets. Processing stays on this device.</p></header>
 <main><section>
 <div class="panel"><h2>1. Source files</h2><label for="art">Card artwork PDF (one card per page)</label><input id="art" type="file" accept="application/pdf,.pdf"><label for="template">Manufacturer template PDF (optional)</label><input id="template" type="file" accept="application/pdf,.pdf"><p><small>Use the template as a visual reference. Enter or verify its trim measurements below. Automatic die-line recognition is not assumed.</small></p></div>
-<div class="panel"><h2>2. Trim geometry</h2><label for="profile">Manufacturer preset</label><select id="profile"><option value="manual">Custom / manual measurements</option><option value="panda">Panda standard cards (3 mm bleed, 2.5 mm radius)</option><option value="tgc">The Game Crafter cards (1/8 inch bleed; verify radius)</option></select><div class="grid"><div><label>Left bleed (mm)</label><input id="left" type="number" step=".1" value="3"></div><div><label>Right bleed (mm)</label><input id="right" type="number" step=".1" value="3"></div><div><label>Top bleed (mm)</label><input id="top" type="number" step=".1" value="3"></div><div><label>Bottom bleed (mm)</label><input id="bottom" type="number" step=".1" value="3"></div><div><label>Corner radius (mm)</label><input id="radius" type="number" min="0" step=".1" value="3"></div><div><label>PNG resolution (pixels/in)</label><input id="dpi" type="number" min="72" max="600" step="1" value="300"></div></div><button id="detect" class="secondary" type="button">Read PDF TrimBox</button><p><small>Uses an explicit TrimBox from artwork, or a same-sized template. Otherwise enter measurements manually. Rounded corners are clipped with antialiasing.</small></p></div>
+<div class="panel"><h2>2. Trim geometry</h2><label for="profile">Manufacturer preset</label><select id="profile"><option value="manual">Custom / manual measurements</option><option value="panda">Panda standard cards (3 mm bleed, 2.5 mm radius)</option><option value="tgc">The Game Crafter cards (1/8 inch bleed; verify radius)</option></select><div class="grid"><div><label>Left bleed (mm)</label><input id="left" type="number" step=".1" value="3"></div><div><label>Right bleed (mm)</label><input id="right" type="number" step=".1" value="3"></div><div><label>Top bleed (mm)</label><input id="top" type="number" step=".1" value="3"></div><div><label>Bottom bleed (mm)</label><input id="bottom" type="number" step=".1" value="3"></div><div><label>Corner radius (mm)</label><input id="radius" type="number" min="0" step=".1" value="3"></div><div><label>PNG resolution (pixels/in)</label><input id="dpi" type="number" min="72" max="600" step="1" value="300"></div></div><button id="detect" class="secondary" type="button">Read PDF TrimBox</button><button id="detectOutline" class="secondary" type="button">Find colored cut line</button><p><small>Uses an explicit TrimBox from artwork, or a same-sized template. Otherwise enter measurements manually. Rounded corners are clipped with antialiasing.</small></p></div>
 <div class="panel"><h2>3. Deck export</h2><label>Card back</label><select id="back"><option value="none">No back</option><option value="last">Last PDF page is the common back</option></select><label>Copies of each face</label><input id="copies" type="number" min="1" max="99" value="1"><p><small>Exports: transparent PNG cards, vector-preserving trimmed PDF, contact sheet, Tabletop Simulator atlas and back, platform asset folders and manifest.</small></p><button id="export" disabled>Export ZIP</button><p id="status" role="status">Choose an artwork PDF to begin.</p></div>
 </section><section><div class="panel"><h2>Live preview</h2><div style="display:flex;gap:8px;align-items:center;margin-bottom:12px"><button id="prev" class="secondary" disabled>Previous</button><span id="page">No file</span><button id="next" class="secondary" disabled>Next</button><button id="mode" class="secondary">View source + cut line</button></div><div class="preview"><canvas id="canvas"></canvas></div><p><small>The preview shows the finished shape. Transparent corners appear over the checkerboard. The PDF export uses a vector clipping path where supported.</small></p></div></section></main><footer>Runs in your browser. No artwork is sent to a server. Libraries load from a public content delivery network on first visit.</footer>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script><script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script><script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="deck-layout.js"></script>
+<script src="template-detect.js"></script>
 <script>
 (()=>{'use strict';
 const $=id=>document.getElementById(id), MM=72/25.4;
@@ -31,15 +32,35 @@ async function detectTrimBox(){
       target=p;origin='matching template';
     }
   }
-  if(!target.node.TrimBox()){$('status').textContent='No explicit TrimBox found in the artwork or a same-sized template. Set the trim manually.';return;}
+  if(!target.node.TrimBox()){$('status').textContent='No explicit TrimBox found in the artwork or a same-sized template. Set the trim manually.';return false;}
   if(first.getRotation().angle!==0||target.getRotation().angle!==0){
-    $('status').textContent='Rotated pages require manual inspection; TrimBox detection was not applied.';return;
+    $('status').textContent='Rotated pages require manual inspection; TrimBox detection was not applied.';return false;
   }
   const insets=CardLayout.trimFromBoxes(target.getMediaBox(),target.getTrimBox());
   for(const [k,v] of Object.entries(insets))$(k).value=(v/MM).toFixed(3);
   $('status').textContent='Applied explicit '+origin+' TrimBox. Verify the preview against the die line.';
   await refresh();
+  return true;
 }
+async function detectOutline(){
+  if(!template||!art){$('status').textContent='Load artwork and a matching template PDF first.';return false;}
+  const src=await art.getPage(1),tpl=await template.getPage(1);
+  const a=src.getViewport({scale:1}),b=tpl.getViewport({scale:1});
+  if(Math.abs(a.width-b.width)>.5||Math.abs(a.height-b.height)>.5){
+    $('status').textContent='Template and artwork page dimensions differ. Align them manually; colored-line detection was not applied.';return false;
+  }
+  const scale=Math.min(3,2400/Math.max(b.width,b.height)),v=tpl.getViewport({scale});
+  const canvas=document.createElement('canvas');canvas.width=Math.ceil(v.width);canvas.height=Math.ceil(v.height);
+  const ctx=canvas.getContext('2d',{willReadFrequently:true});
+  await tpl.render({canvasContext:ctx,viewport:v}).promise;
+  const box=CutLineDetector.locate(ctx.getImageData(0,0,canvas.width,canvas.height).data,canvas.width,canvas.height);
+  if(!box){$('status').textContent='No unambiguous red or magenta card outline found. Verify and enter trim dimensions manually.';return false;}
+  const values={left:box.x0/scale/MM,right:(canvas.width-box.x1)/scale/MM,top:box.y0/scale/MM,bottom:(canvas.height-box.y1)/scale/MM};
+  for(const [id,value] of Object.entries(values))$(id).value=value.toFixed(3);
+  $('status').textContent='Possible cut line detected from colored template outline. This is not authoritative: inspect the magenta overlay and verify the corner radius.';
+  previewMode=1;updateModeButton();await refresh();return true;
+}
+$('detectOutline').onclick=()=>detectOutline().catch(e=>{$('status').textContent='Cut line detection: '+e.message;});
 $('detect').onclick=()=>detectTrimBox().catch(e=>{$('status').textContent='TrimBox detection: '+e.message;});
 async function renderCard(page,scale){const vp=page.getViewport({scale:1}),g=dimensions(vp.width,vp.height),width=Math.round(g.cw*scale),height=Math.round(g.ch*scale);if(width*height>50000000)throw Error('Image exceeds 50 million pixels; lower resolution.');const cv=document.createElement('canvas');cv.width=width;cv.height=height;const ctx=cv.getContext('2d');ctx.save();roundPath(ctx,0,0,width,height,g.rad*scale);ctx.clip();await page.render({canvasContext:ctx,viewport:page.getViewport({scale}),transform:[1,0,0,1,-g.l*scale,-g.t*scale]}).promise;ctx.restore();return cv;}
 async function refresh(){
@@ -72,8 +93,8 @@ async function refresh(){
     $('page').textContent=(showTemplate?'Template ':previewMode===1?'Source ': 'Finished card ')+(n+1)+' / '+pdf.numPages;
   }catch(e){if(sequence===previewSeq)$('status').textContent='Preview: '+e.message;}
 }
-$('art').addEventListener('change',async e=>{try{const file=e.target.files[0];if(!file)return;artBytes=await file.arrayBuffer();art=await pdfjsLib.getDocument({data:new Uint8Array(artBytes.slice(0))}).promise;idx=0;previewMode=0;$('export').disabled=false;$('prev').disabled=false;$('next').disabled=false;$('status').textContent=art.numPages+' PDF pages loaded.';await detectTrimBox();await refresh();}catch(e){$('status').textContent='Cannot load PDF: '+e.message;}});
-$('template').addEventListener('change',async e=>{try{if(e.target.files[0]){templateBytes=await e.target.files[0].arrayBuffer();template=await pdfjsLib.getDocument({data:new Uint8Array(templateBytes.slice(0))}).promise;await detectTrimBox();await refresh();}}catch(e){$('status').textContent=e.message;}});
+$('art').addEventListener('change',async e=>{try{const file=e.target.files[0];if(!file)return;artBytes=await file.arrayBuffer();art=await pdfjsLib.getDocument({data:new Uint8Array(artBytes.slice(0))}).promise;idx=0;previewMode=0;$('export').disabled=false;$('prev').disabled=false;$('next').disabled=false;$('status').textContent=art.numPages+' PDF pages loaded.';const found=await detectTrimBox();if(!found&&template)await detectOutline();await refresh();}catch(e){$('status').textContent='Cannot load PDF: '+e.message;}});
+$('template').addEventListener('change',async e=>{try{if(e.target.files[0]){templateBytes=await e.target.files[0].arrayBuffer();template=await pdfjsLib.getDocument({data:new Uint8Array(templateBytes.slice(0))}).promise;const found=await detectTrimBox();if(!found)await detectOutline();await refresh();}}catch(e){$('status').textContent=e.message;}});
 function currentPdf(){return previewMode===2&&template?template:art;}
 function updateModeButton(){
   $('mode').textContent=previewMode===0?'View source + cut line':previewMode===1?(template?'View template':'View finished card'):'View finished card';
