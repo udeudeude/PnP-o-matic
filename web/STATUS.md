@@ -368,3 +368,22 @@ Outstanding work remains genuine manufacturer templates, actual platform imports
 2. Carry out in-application imports for the seven tabletop targets; formats and offline ZIP validation alone do not establish service compatibility.
 3. High-resolution, hundreds-of-cards memory testing on physical iPhone, iPad and Mac Safari; ZIP assembly still buffers finished output.
 4. Enable GitHub Pages in repository settings, then verify a publicly served application. Do not repeat the earlier denied Pages workflow without changed settings.
+
+
+## Cycle 19 — December 17, 2026
+
+### High-impact trim-input defect repaired
+- Inspected current `main`, the previously successful cycle-18 test record, the export form and its browser acceptance suite. Found that `Number('') === 0` caused a **blank bleed or corner-radius control** to be silently accepted as zero. Clearing a field with the mobile keyboard could produce an incorrectly cropped card or square corners, without any preflight error.
+- Numeric form reads now explicitly treat empty values as invalid. Existing geometry validation therefore blocks export, displays the preflight error and invalidates any previously generated ZIP while the field is incomplete. Restoring valid measurements re-enables exporting.
+- Added a real PDF-to-ZIP Chromium and WebKit browser regression covering the left/right/top/bottom bleed and corner-radius fields one at a time. It first produces and verifies a finished ZIP, then clears each control and checks that export is disabled, the stale download is hidden and the warning is visible. Restoring all fields permits another completed export.
+
+### Verification
+- [Digital Card Finisher Tests run 50179060236](https://github.com/udeudeude/PnP-o-matic/actions/runs/50179060236) passed on [browser regression commit 563fd5a](https://github.com/udeudeude/PnP-o-matic/commit/563fd5a00489ca367a69dd500fb2d59d27769280): **46/46 unit tests, 21/21 Chromium browser cases, 20/20 executed Linux WebKit cases**. The one other WebKit stress case was intentionally skipped. No failures.
+- This is browser integration evidence, not an actual Apple Safari-device test.
+- The separate [general macOS/repository integration run 50179060227](https://github.com/udeudeude/PnP-o-matic/actions/runs/50179060227) was in progress when checked. Its result is not claimed here.
+
+### Remaining release blockers
+- Genuine manufacturer-template files and measured cutline comparison, including non-red guides.
+- Actual card/deck imports into the seven named tabletop platforms.
+- Physical iPhone/iPad/macOS Safari and high-resolution large-deck memory testing.
+- Public GitHub Pages activation by the repository administrator followed by end-to-end site verification. The known-denied deployment workflow should not be retried without changed settings.
