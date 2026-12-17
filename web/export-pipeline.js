@@ -10,6 +10,27 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
+  const targetNames=['core','tabletop_simulator','tabletop_playground','tabletopia',
+    'playingcards_io','screentop','board_game_arena','virtualtabletop_io'];
+  const targetLabels={
+    core:'Finished card files',tabletop_simulator:'Tabletop Simulator',
+    tabletop_playground:'Tabletop Playground',tabletopia:'Tabletopia',
+    playingcards_io:'PlayingCards.io',screentop:'Screentop.gg',
+    board_game_arena:'Board Game Arena',virtualtabletop_io:'VirtualTabletop.io'
+  };
+  function normalizeTargets(raw) {
+    if(raw===undefined || raw===null)
+      return Object.freeze(Object.fromEntries(targetNames.map(name=>[name,true])));
+    if(!raw || typeof raw!=='object' || Array.isArray(raw) ||
+      Object.keys(raw).some(name=>!targetNames.includes(name)) ||
+      targetNames.some(name=>raw[name]!==undefined && typeof raw[name]!=='boolean'))
+      throw new TypeError('Invalid export target selection.');
+    const chosen=Object.fromEntries(targetNames.map(name=>[name,raw[name]===true]));
+    if(!Object.values(chosen).some(Boolean))
+      throw new RangeError('Select at least one export output.');
+    return Object.freeze(chosen);
+  }
+
   function toBlob(canvas) {
     return new Promise((resolve,reject) =>
       canvas.toBlob(value => value ? resolve(value) : reject(Error('PNG encoding failed')), 'image/png'));
@@ -92,7 +113,7 @@
   async function exportDeck(options) {
     const {
       art,trimmedPdf,renderCard,dimensions,PDFLib,JSZip,CardLayout,
-      dpi,copies,quantityOverrides,CardQuantities,useLastPageAsBack,trimMm,onProgress,signal
+      dpi,copies,quantityOverrides,CardQuantities,useLastPageAsBack,trimMm,onProgress,signal,targets:requestedTargets
     }=options;
     function checkCancelled() {
       if(signal?.aborted) {
@@ -102,6 +123,11 @@
       }
     }
     checkCancelled();
+    const targets=normalizeTargets(requestedTargets);
+    const wantsSprites=targets.screentop||targets.tabletop_playground||targets.board_game_arena;
+    const wantsFaces=targets.core||targets.tabletopia||targets.virtualtabletop_io;
+    const wantsBack=targets.tabletop_simulator||targets.screentop||targets.tabletop_playground||
+      targets.tabletopia||targets.playingcards_io||targets.board_game_arena||targets.virtualtabletop_io;
     if (!art || typeof art.getPage!=='function' || !Number.isInteger(art.numPages))
       throw Error('A valid artwork PDF is required.');
     if (!Number.isInteger(copies) || copies<1 || copies>99 ||
@@ -116,21 +142,24 @@
     checkCancelled();
     const size=verifyCardSize(first,dimensions,dpi,1);
     const manifest={
-      version:4,trim_mm:trimMm,dpi,copies,faces:faceCount,
+      version:5,trim_mm:trimMm,dpi,copies,faces:faceCount,
       face_quantities:copiesByFace,deck_cards:totalCards,quantity_overrides:parsed.overrides,
       has_shared_back:!!useLastPageAsBack,generated_placeholder_back:!useLastPageAsBack,
-      platforms:['Tabletop Simulator','Tabletop Playground','Tabletopia','PlayingCards.io',
-        'Screentop.gg','Board Game Arena','VirtualTabletop.io'],
+      selected_targets:targetNames.filter(name=>targets[name]),
+      platforms:targetNames.filter(name=>name!=='core'&&targets[name]).map(name=>targetLabels[name]),
       tabletop_simulator:[]
     };
     const zip=new JSZip();
-    const facesFolder=zip.folder('individual-cards'),assets=zip.folder('platform-assets');
-    const tts=zip.folder('tabletop-simulator');
-    const screentop=zip.folder('screentop'),bga=zip.folder('board-game-arena');
-    const playing=zip.folder('playingcards-io');
-    const playground=zip.folder('tabletop-playground');
-    const tabletopia=zip.folder('tabletopia');
-    const virtual=zip.folder('virtualtabletop-io');
+    const facesFolder=wantsFaces?zip.folder('individual-cards'):null;
+    // Retain the historical shared-asset folder only for full finished-card packs.
+    const assets=targets.core?zip.folder('platform-assets'):null;
+    const tts=targets.tabletop_simulator?zip.folder('tabletop-simulator'):null;
+    const screentop=targets.screentop?zip.folder('screentop'):null;
+    const bga=targets.board_game_arena?zip.folder('board-game-arena'):null;
+    const playing=targets.playingcards_io?zip.folder('playingcards-io'):null;
+    const playground=targets.tabletop_playground?zip.folder('tabletop-playground'):null;
+    const tabletopia=targets.tabletopia?zip.folder('tabletopia'):null;
+    const virtual=targets.virtualtabletop_io?zip.folder('virtualtabletop-io'):null;
     // All platforms share the same distinct card faces. Copy counts and exact
     // source-file names are recorded once for consistent manual imports.
     let instance=1;
@@ -144,7 +173,7 @@
       cardRows.map(x=>[x.face,x.front_png,x.copies,x.first_instance,x.last_instance]
         .join(',')).join('\r\n')+'\r\n';
     for(const folder of [playing,playground,tabletopia,virtual])
-      folder.file('card-map.csv',cardCsv);
+      if(folder)folder.file('card-map.csv',cardCsv);
     zip.file('card-map.csv',cardCsv);
     manifest.card_map='card-map.csv';
     manifest.tabletop_playground=[];
@@ -154,12 +183,12 @@
       faces_folder:'individual-cards/',back_file:'virtualtabletop-io/back.png'};
     let back=null,currentSheet=null,currentPlan=null,groupIndex=0,slot=0;
     let sprite=null,spritePlan=null,spriteGroupIndex=0,spriteSlot=0;
-    const groups=CardLayout.partitionDeck(totalCards);
+    const groups=tts?CardLayout.partitionDeck(totalCards):[];
     let cardOrdinal=0;
-    const spriteGroups=CardLayout.partitionSprites(faceCount);
+    const spriteGroups=wantsSprites?CardLayout.partitionSprites(faceCount):[];
     manifest.screentop=[];
     manifest.board_game_arena=[];
-    const contact=await createContactAdder(PDFLib);
+    const contact=targets.core?await createContactAdder(PDFLib):null;
     checkCancelled();
     let finished=false;
 
@@ -171,7 +200,7 @@
     async function finishSheet() {
       if(!currentSheet)return;
       const file='deck-'+String(groupIndex+1).padStart(2,'0')+'.png';
-      tts.file(file,await toBlob(currentSheet));
+      if(tts)tts.file(file,await toBlob(currentSheet));
       manifest.tabletop_simulator.push({
         file,columns:currentPlan.columns,rows:currentPlan.rows,
         count:groups[groupIndex].count,first_card:groups[groupIndex].start+1,
@@ -191,21 +220,25 @@
       const n=String(spriteGroupIndex+1).padStart(2,'0'),base='cards-'+n;
       const pngName=base+'.png';
       const spritePng=await toBlob(sprite);
-      screentop.file(pngName,spritePng);
+      if(screentop)screentop.file(pngName,spritePng);
       // Tabletop Playground's existing-card-sheet importer uses the same
       // ordinary grid as Screentop (no hidden-card cell).
-      playground.file(pngName,spritePng);
-      const image=await new Promise((resolve,reject)=>
-        sprite.toBlob(b=>b?resolve(b):reject(Error('Sprite encoding failed')),'image/webp',.88));
-      const ext=image.type==='image/webp'?'webp':'png',webName=base+'.'+ext;
-      bga.file(webName,image);
+      if(playground)playground.file(pngName,spritePng);
+      let webName=null;
+      if(bga){
+        const image=await new Promise((resolve,reject)=>
+          sprite.toBlob(b=>b?resolve(b):reject(Error('Sprite encoding failed')),'image/webp',.88));
+        const ext=image.type==='image/webp'?'webp':'png';
+        webName=base+'.'+ext;
+        bga.file(webName,image);
+      }
       const g=spriteGroups[spriteGroupIndex];
       const mapping={file:pngName,asset_name:'pnp_cards_'+n,columns:spritePlan.columns,
         rows:spritePlan.rows,count:g.count,first_face:g.start+1,
         card_pixels:[spritePlan.cellWidth,spritePlan.cellHeight]};
-      manifest.screentop.push(mapping);
-      manifest.tabletop_playground.push({...mapping});
-      manifest.board_game_arena.push({...mapping,file:webName});
+      if(screentop)manifest.screentop.push(mapping);
+      if(playground)manifest.tabletop_playground.push({...mapping});
+      if(bga)manifest.board_game_arena.push({...mapping,file:webName});
       release(sprite);sprite=null;spriteGroupIndex++;
     }
     async function addSprite(face) {
@@ -227,21 +260,19 @@
         back=await renderCard(page,dpi/72);
         checkCancelled();
         const backPng=await toBlob(back);
-        facesFolder.file('shared-back.png',backPng);
-        assets.file('shared-back.png',backPng);
-      } else {
+        if(facesFolder)facesFolder.file('shared-back.png',backPng);
+        if(assets)assets.file('shared-back.png',backPng);
+      } else if(wantsBack) {
         back=placeholderBack(size.width,size.height);
       }
-      const opaque=opaqueBack(back);
-      const platformBack=await toBlob(opaque);
-      tts.file('back.png',platformBack);
-      screentop.file('back.png',platformBack);
-      bga.file('back.png',platformBack);
-      playing.file('back.png',platformBack);
-      playground.file('back.png',platformBack);
-      tabletopia.file('back.png',platformBack);
-      virtual.file('back.png',platformBack);
-      release(opaque);
+      if(wantsBack){
+        const opaque=opaqueBack(back);
+        try {
+          const platformBack=await toBlob(opaque);
+          for(const folder of [tts,screentop,bga,playing,playground,tabletopia,virtual])
+            if(folder)folder.file('back.png',platformBack);
+        } finally {release(opaque);}
+      }
       for(let i=0;i<faceCount;i++) {
         checkCancelled();
         report('Rendering card '+(i+1)+' of '+faceCount);
@@ -255,22 +286,24 @@
         try {
           checkCancelled();
           const facePng=await toBlob(cv);
-          facesFolder.file(cardName(i+1),facePng);
-          assets.file(cardName(i+1),facePng);
-          await contact.add(cv);
-          await addSprite(cv);
+          if(facesFolder)facesFolder.file(cardName(i+1),facePng);
+          if(assets)assets.file(cardName(i+1),facePng);
+          if(contact)await contact.add(cv);
+          if(wantsSprites)await addSprite(cv);
           for(let copy=0;copy<copiesByFace[i];copy++) {
             checkCancelled();
             cardOrdinal++;
-            playing.file('card-'+String(cardOrdinal).padStart(5,'0')+'.png',facePng);
-            if(!currentSheet)openSheet();
-            const col=slot%currentPlan.columns,row=Math.floor(slot/currentPlan.columns);
-            currentSheet.getContext('2d').drawImage(cv,col*currentPlan.cellWidth,
-              row*currentPlan.cellHeight,currentPlan.cellWidth,currentPlan.cellHeight);
-            slot++;
-            if(slot===groups[groupIndex].count) {
-              report('Encoding Tabletop Simulator sheet '+(groupIndex+1)+' of '+groups.length);
-              await finishSheet();
+            if(playing)playing.file('card-'+String(cardOrdinal).padStart(5,'0')+'.png',facePng);
+            if(tts){
+              if(!currentSheet)openSheet();
+              const col=slot%currentPlan.columns,row=Math.floor(slot/currentPlan.columns);
+              currentSheet.getContext('2d').drawImage(cv,col*currentPlan.cellWidth,
+                row*currentPlan.cellHeight,currentPlan.cellWidth,currentPlan.cellHeight);
+              slot++;
+              if(slot===groups[groupIndex].count) {
+                report('Encoding Tabletop Simulator sheet '+(groupIndex+1)+' of '+groups.length);
+                await finishSheet();
+              }
             }
           }
         } finally {release(cv);}
@@ -278,7 +311,7 @@
       if(cardOrdinal!==totalCards)throw Error('Deck quantities were not fully exported.');
       if(currentSheet || groupIndex!==groups.length)throw Error('Incomplete Tabletop Simulator sheets.');
       if(sprite || spriteGroupIndex!==spriteGroups.length)throw Error('Incomplete Screentop/BGA sheets.');
-      screentop.file('README.txt',
+      if(screentop)screentop.file('README.txt',
         'Screentop.gg asset sheets (setup required)\n\n'+
         manifest.screentop.map(p=>p.asset_name+': '+p.file+'; '+p.rows+' Rows, '+p.columns+
           ' Columns; '+p.count+' card faces, beginning with face '+p.first_face).join('\n')+
@@ -287,14 +320,14 @@
         'Create a Blank Tile component with the card proportions, then create variants.\n'+
         'The first face on each sheet occupies the top-left cell; subsequent faces progress left to right, then downward.\n'+
         'This pack does NOT yet contain a verified bulk-variant script. Configure variants in Screentop manually.\n');
-      bga.file('README.txt',
+      if(bga)bga.file('README.txt',
         'Board Game Arena Studio art assets (not a playable game)\n\n'+
         'Copy the card sprite images and back.png into your game img/ directory.\n'+
         'Prefer the WebP images produced here, where the browser supports encoding them.\n'+
         'Card positions, rows, columns, and pixel cell sizes are in manifest.json at archive root.\n'+
         'Configure CSS sprites in your game interface; implement game rules separately.\n'+
         'Browser art must stay at or below 4096 pixels on either axis.\n');
-      playground.file('README.txt',
+      if(playground)playground.file('README.txt',
         'Tabletop Playground card sheets (manual setup)\n\n'+
         'Open a Card object in the editor and select the cards-NN.png grid.\n'+
         'Each sheet grid is listed in manifest.json > tabletop_playground.\n'+
@@ -304,20 +337,20 @@
         'you reuse the same sheet index without duplicating image pixels.\n'+
         'Some beta editor builds can instead create a sheet from the images in\n'+
         '../individual-cards/. Actual in-app import remains to be verified.\n');
-      tabletopia.file('README.txt',
+      if(tabletopia)tabletopia.file('README.txt',
         'Tabletopia Workshop import materials (manual setup)\n\n'+
         'Upload the unique front images from ../individual-cards/card-NNN.png.\n'+
         'Use back.png as the common back, and use card-map.csv for quantities.\n'+
         'This directory avoids duplicating all large artwork files in the ZIP.\n'+
         'Tabletopia accepts PNG transparency for nonrectangular card graphics.\n'+
         'Create a deck in its Workshop; this is NOT a Tabletopia project file.\n');
-      virtual.file('README.txt',
+      if(virtual)virtual.file('README.txt',
         'VirtualTabletop.io Deck Editor import materials (manual setup)\n\n'+
         'Choose Create custom deck > one image per card and one shared back.\n'+
         'Upload the unique images from ../individual-cards/card-NNN.png, and back.png.\n'+
         'card-map.csv identifies each face and number of copies. Set those\n'+
         'quantities in the Deck Editor; this is NOT a native room/widget export.\n');
-      playing.file('README.txt',
+      if(playing)playing.file('README.txt',
         'PlayingCards.io individual upload pack\n'+
         'Faces are repeated according to default copies and per-face overrides. Files are in deck order.\n'+
         'Upload all card-*.png images using the custom deck image upload interface.\n'+
@@ -326,23 +359,24 @@
       checkCancelled();
       report('Generating PDF files');
       checkCancelled();
-      zip.file('contact-sheet.pdf',await contact.save());
+      if(contact)zip.file('contact-sheet.pdf',await contact.save());
       checkCancelled();
-      zip.file('trimmed-cards.pdf',await trimmedPdf());
+      if(targets.core)zip.file('trimmed-cards.pdf',await trimmedPdf());
       checkCancelled();
       zip.file('manifest.json',JSON.stringify(manifest,null,2));
       zip.file('README.txt',
         'PnP-o-matic Digital Card Finisher\n\n'+
-        'individual-cards/: transparent rounded PNGs and an optional shared-back.png.\n'+
-        'trimmed-cards.pdf: original artwork with rounded vector clipping when supported; preserves all source pages.\n'+
-        'contact-sheet.pdf: nine card fronts per page.\n'+
-        'tabletop-simulator/: texture sheets with last position reserved for the hidden face, plus back.png.\n'+
-        'See manifest.json for face_quantities, deck_cards, grid dimensions and slot counts. Set Back is Hidden on.\n'+
-        'tabletop-playground/: ordinary card grids, back and quantity map for manual deck setup.\n'+
-        'tabletopia/ and virtualtabletop-io/: backs and card maps; use unique art in individual-cards/.\n'+
-        'platform-assets/: numbered images and optional shared-back; import manually into the other editors.\n'+
-        'The other platforms require setup in their game editors. Board Game Arena additionally requires game programming.\n'+
-        'If there was no original card back, Tabletop Simulator gets a visibly labeled placeholder back.\n');
+        'Selected outputs: '+targetNames.filter(name=>targets[name]).map(name=>targetLabels[name]).join(', ')+'.\n'+
+        'card-map.csv and manifest.json record source faces and quantities.\n'+
+        (targets.core?'Finished artwork: individual-cards/, trimmed-cards.pdf and contact-sheet.pdf.\n':'')+
+        (tts?'tabletop-simulator/: grids reserve final hidden slot; turn on Back is Hidden.\n':'')+
+        (screentop?'screentop/: image grids and shared back for manual import.\n':'')+
+        (playground?'tabletop-playground/: grids and back for manual import.\n':'')+
+        (bga?'board-game-arena/: artwork sprites, not a playable game.\n':'')+
+        (playing?'playingcards-io/: one image per card instance and a shared back.\n':'')+
+        (tabletopia?'tabletopia/: back and quantities; fronts are in individual-cards/.\n':'')+
+        (virtual?'virtualtabletop-io/: back and quantities; fronts are in individual-cards/.\n':'')+
+        'No third-party platform import has been verified.\n');
       report('Compressing ZIP');
       checkCancelled();
       // JSZip's final generateAsync call is not cancellable. Cancellation
@@ -359,5 +393,5 @@
       if(!finished)report('Export interrupted.');
     }
   }
-  return Object.freeze({exportDeck,cardName});
+  return Object.freeze({exportDeck,cardName,normalizeTargets,targetNames});
 });
