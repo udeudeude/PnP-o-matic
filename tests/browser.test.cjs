@@ -326,3 +326,57 @@ test('non-uniform per-face quantities expand in PDF face order, with validation'
     assert.ok(!contents[2].equals(contents[3]),'The final card should use the second face.');
   }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
 });
+
+
+test('a PDF CropBox nested inside MediaBox preserves image and vector trim alignment', {timeout:180000},async()=>{
+  const server=await serve();
+  const browser=await browserType.launch({headless:true,...(browserType===chromium?{args:['--no-sandbox']}:{})});
+  try{
+    const page=await browser.newPage({acceptDownloads:true});
+    const libs={
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js':'node_modules/pdfjs-dist/build/pdf.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js':'node_modules/pdfjs-dist/build/pdf.worker.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js':'node_modules/pdf-lib/dist/pdf-lib.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js':'node_modules/jszip/dist/jszip.min.js'
+    };
+    for(const [url,file] of Object.entries(libs))await page.route(url,route=>route.fulfill({path:path.join(root,file)}));
+    await page.goto('http://127.0.0.1:'+server.address().port+'/',{waitUntil:'load'});
+    const pdf=await PDFLib.PDFDocument.create(),p=pdf.addPage([300,400]);
+    p.drawRectangle({x:0,y:0,width:300,height:400,color:PDFLib.rgb(1,0,0)});
+    p.drawRectangle({x:50,y:60,width:200,height:280,color:PDFLib.rgb(0,.7,.2)});
+    p.drawText('CENTER',{x:90,y:180,size:16,color:PDFLib.rgb(1,1,1)});
+    p.setCropBox(25,35,250,330);
+    p.setTrimBox(50,60,200,280);
+    await page.locator('#art').setInputFiles({
+      name:'crop.pdf',mimeType:'application/pdf',buffer:Buffer.from(await pdf.save())
+    });
+    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Applied explicit artwork TrimBox'));
+    for(const edge of ['left','right','top','bottom']){
+      assert.ok(Math.abs(Number(await page.locator('#'+edge).inputValue())-25/72*25.4)<.001,
+        edge+' must be measured from the visible CropBox, not the MediaBox.');
+    }
+    await page.locator('#dpi').fill('150');
+    await page.locator('#dpi').dispatchEvent('change');
+    const download=page.waitForEvent('download',{timeout:90000});
+    await page.locator('#export').click();
+    const zip=await JSZip.loadAsync(fs.readFileSync(await (await download).path()));
+    const png=PNG.sync.read(await zip.file('individual-cards/card-001.png').async('nodebuffer'));
+    assert.ok(Math.abs(png.width-200/72*150)<2);
+    assert.ok(Math.abs(png.height-280/72*150)<2);
+    const center=pixel(png,png.width/2,png.height/2);
+    assert.ok(center[1]>center[0]*2,'Raster crop must contain green finished artwork.');
+    const cut=await zip.file('trimmed-cards.pdf').async('uint8array');
+    const doc=await PDFLib.PDFDocument.load(cut),out=doc.getPage(0);
+    assert.equal(out.getWidth(),200);assert.equal(out.getHeight(),280);
+    const vectorSample=await page.evaluate(async bytes=>{
+      const doc=await pdfjsLib.getDocument({data:Uint8Array.from(bytes)}).promise;
+      const p=await doc.getPage(1),vp=p.getViewport({scale:2});
+      const c=document.createElement('canvas');c.width=Math.ceil(vp.width);c.height=Math.ceil(vp.height);
+      const ctx=c.getContext('2d');await p.render({canvasContext:ctx,viewport:vp}).promise;
+      const center=ctx.getImageData(c.width/2|0,c.height/2|0,1,1).data;
+      return Array.from(center);
+    },Array.from(cut));
+    assert.ok(vectorSample[1]>vectorSample[0]*2,
+      'Vector-clipped PDF must retain the centered green artwork.');
+  }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
+});
