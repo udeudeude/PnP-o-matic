@@ -261,3 +261,21 @@ Outstanding work remains genuine manufacturer templates, actual platform imports
 2. Reduce high-resolution ZIP assembly memory use; test hundreds of cards and physical Apple devices.
 3. Perform actual imports into all seven target tabletop services; format-level checks are not in-service import evidence.
 4. Enable GitHub Pages through repository Settings → Pages and verify a deployed public site. The previously denied deployment workflow should not be retried until access is corrected.
+
+## Cycle 13 — December 17, 2026
+
+### Highest-impact defect repaired
+- Reviewed the prior successful tests and the colored manufacturer-template detector. Found that simple row/column projection peaks could label **four disconnected red artwork decorations** as a rectangular cut guide, silently replacing correct trim with bad geometry.
+- Repaired `web/template-detect.js`: every proposed die line must now have at least 70% aligned red/magenta support along **each of the four sides**, with a two-pixel raster tolerance and exclusions for a genuinely detected circular corner radius. Projection peaks alone are no longer enough.
+- Added unit regressions for falsely connected bars and genuine guides containing repeated short gaps. Added a real Chromium/Linux WebKit browser test replacing a correct template with a misleading PDF: the detector now refuses the fake cutline and preserves the previous numeric trim measurements.
+- The check intentionally favors refusal over guessing. Dashed or multicolor guides may still require manual measurement. A *connected* colored border in artwork cannot reliably prove it is a manufacturing cut guide.
+
+### Verification
+- [GitHub Actions run 50109723848](https://github.com/udeudeude/PnP-o-matic/actions/runs/50109723848) passed on implementation/test commit [96d9168](https://github.com/udeudeude/PnP-o-matic/commit/96d9168e09646d877bebf2de69f168ffad3356d0): **34/34 unit tests**, **16/16 Chromium browser tests**, **15/15 executed Linux WebKit browser tests**, with one intentional WebKit-only stress-test skip; **zero failures**. The tests include the new false-guide browser regression and the existing PDF-to-ZIP acceptance cases.
+- These are synthetic manufacturing-guide PDFs, not actual downloaded Panda or The Game Crafter templates. They validate behavior against known geometry, not manufacturer compliance.
+
+### Remaining priorities
+1. Obtain genuine manufacturer template files for accuracy/rejection benchmarking; test more colors, dotted lines and rounded dies without accepting ambiguous artwork decorations.
+2. Validate actual imports into Tabletop Simulator, Tabletop Playground, Tabletopia, PlayingCards.io, Screentop.gg, Board Game Arena and VirtualTabletop.io. None is yet claimed as imported.
+3. Exercise high-resolution multi-hundred-card ZIP generation on physical iPhone/iPad/macOS Safari and reduce archive buffering.
+4. Complete GitHub Pages activation and live deployment only once repository settings allow it. Do not mistake passing tests for a deployed website.
