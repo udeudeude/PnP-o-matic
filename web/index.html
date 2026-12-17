@@ -252,9 +252,15 @@ $('art').addEventListener('change',async e=>{
 $('template').addEventListener('change',async e=>{
   try{
     invalidateDownload();
-    const file=e.target.files[0];if(!file)return;
+    const file=e.target.files[0];
     if(templateImageUrl){URL.revokeObjectURL(templateImageUrl);templateImageUrl=null;}
     template=null;templateBytes=null;templateImage=null;
+    if(!file){
+      if(previewMode===2)previewMode=0;
+      idx=0;updateModeButton();await refresh();
+      $('status').textContent='Template removed. Existing trim measurements are unchanged; verify them before exporting.';
+      return;
+    }
     if(file.type==='application/pdf'||/\.pdf$/i.test(file.name)){
       templateBytes=await file.arrayBuffer();
       template=await pdfjsLib.getDocument({data:new Uint8Array(templateBytes.slice(0))}).promise;
@@ -273,7 +279,13 @@ $('template').addEventListener('change',async e=>{
     const found=await detectTrimBox();
     if(!found)await detectOutline();
     await refresh();
-  }catch(e){$('status').textContent='Template: '+e.message;}
+  }catch(e){
+    if(templateImageUrl){URL.revokeObjectURL(templateImageUrl);templateImageUrl=null;}
+    template=null;templateBytes=null;templateImage=null;
+    if(previewMode===2)previewMode=0;
+    idx=0;updateModeButton();await refresh();
+    $('status').textContent='Template: '+e.message;
+  }
 });
 function currentPdf(){return previewMode===2&&template?template:art;}
 function pageCount(){return previewMode===2&&templateImage?1:(currentPdf()?.numPages||1);}
