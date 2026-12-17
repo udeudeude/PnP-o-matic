@@ -1,7 +1,7 @@
 'use strict';
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { MAX_TEXTURE, planSheet, partitionDeck, planSpriteSheet, partitionSprites, trimFromBoxes } = require('../web/deck-layout.js');
+const { MAX_TEXTURE, planSheet, partitionDeck, planSpriteSheet, partitionSprites, visibleBox, trimFromBoxes } = require('../web/deck-layout.js');
 
 test('every supported face count has a reserved hidden cell and fits texture limits', () => {
   for (let n = 1; n <= 69; n++) {
@@ -52,4 +52,16 @@ test('sprite grids contain every face, have no reserved hidden slot, and stay be
   assert.deepEqual(partitionSprites(0),[]);
   assert.throws(()=>planSpriteSheet(101,400,600));
   assert.throws(()=>planSpriteSheet(1,0,200));
+});
+
+test('PDF visible geometry uses the MediaBox/CropBox intersection',()=>{
+  assert.deepEqual(visibleBox({x:0,y:0,width:300,height:400},
+    {x:25,y:35,width:250,height:330}),{x:25,y:35,width:250,height:330});
+  assert.deepEqual(visibleBox({x:10,y:20,width:200,height:300},
+    {x:0,y:10,width:160,height:250}),{x:10,y:20,width:150,height:240});
+  const v=visibleBox({x:0,y:0,width:300,height:400},{x:25,y:35,width:250,height:330});
+  assert.deepEqual(trimFromBoxes(v,{x:50,y:60,width:200,height:280}),
+    {left:25,right:25,top:25,bottom:25});
+  assert.throws(()=>visibleBox({x:0,y:0,width:100,height:100},
+    {x:100,y:100,width:20,height:20}),/do not overlap/);
 });
