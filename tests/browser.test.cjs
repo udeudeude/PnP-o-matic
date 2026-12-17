@@ -62,7 +62,7 @@ test('full PDF-to-ZIP workflow with true-alpha corners and TTS-friendly texture'
     const dlWait=page.waitForEvent('download',{timeout:90000});
     await page.locator('#export').click();
     const download=await dlWait;
-    const zip=await JSZip.loadAsync(fs.readFileSync(await download.path()));
+    const zip=await JSZip.loadAsync(fs.readFileSync(await download.path()),{checkCRC32:true});
     const expected=['trimmed-cards.pdf','contact-sheet.pdf','individual-cards/card-001.png',
       'individual-cards/card-002.png','individual-cards/shared-back.png',
       'tabletop-simulator/deck-01.png','tabletop-simulator/back.png','manifest.json'];
