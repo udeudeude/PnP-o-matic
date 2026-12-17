@@ -1,15 +1,16 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PnP-o-matic | Digital Card Finisher</title>
 <style>
-:root{font:16px system-ui,sans-serif;color:#e9edf4;background:#111722}*{box-sizing:border-box}body{margin:0}header{padding:24px max(20px,calc((100vw - 1100px)/2));background:#1b2636;border-bottom:1px solid #3a485b}h1{margin:0;font-size:1.7rem}p{line-height:1.5;color:#bac6d7}main{max-width:1100px;margin:auto;padding:22px;display:grid;grid-template-columns:330px 1fr;gap:22px}.panel{background:#1b2636;border:1px solid #35455b;border-radius:14px;padding:18px;margin-bottom:16px}h2{font-size:1.05rem;margin:0 0 15px}label{display:block;margin:12px 0 4px;font-size:.9rem}input,select,button{font:inherit}input[type=file]{width:100%;font-size:.8rem}input[type=number],select{width:100%;padding:9px;background:#0e1723;color:white;border:1px solid #53647a;border-radius:7px}button{background:#81d4b0;color:#09251c;border:0;border-radius:8px;padding:12px 16px;font-weight:700;cursor:pointer}button:disabled{opacity:.4;cursor:not-allowed}#download:not([hidden]){display:inline-block;margin-top:12px;padding:10px 14px;border-radius:8px;background:#d6e4ff;color:#162840;font-weight:700;text-decoration:none}#download[hidden]{display:none}.secondary{background:#35465b;color:white}button+button{margin-left:6px}#preview-controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}#preview-controls button{margin-left:0}#page{min-width:74px;text-align:center}.grid{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}.preview{min-height:450px;display:grid;place-items:center;background-color:#fff;background-image:linear-gradient(45deg,#ddd 25%,transparent 25%),linear-gradient(-45deg,#ddd 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#ddd 75%),linear-gradient(-45deg,transparent 75%,#ddd 75%);background-size:24px 24px;background-position:0 0,0 12px,12px -12px,-12px 0;border-radius:10px;overflow:hidden;padding:18px}.preview canvas{max-width:100%;max-height:62vh;object-fit:contain;box-shadow:0 5px 25px #0005}#status{white-space:pre-wrap;font-size:.87rem;color:#a7d9c6}small{color:#aebbd0}footer{max-width:1100px;margin:20px auto;padding:15px;color:#9aa9bc}@media(max-width:750px){main{grid-template-columns:1fr}.preview{min-height:300px}} </style></head>
+:root{font:16px system-ui,sans-serif;color:#e9edf4;background:#111722}*{box-sizing:border-box}body{margin:0}header{padding:24px max(20px,calc((100vw - 1100px)/2));background:#1b2636;border-bottom:1px solid #3a485b}h1{margin:0;font-size:1.7rem}p{line-height:1.5;color:#bac6d7}main{max-width:1100px;margin:auto;padding:22px;display:grid;grid-template-columns:330px 1fr;gap:22px}.panel{background:#1b2636;border:1px solid #35455b;border-radius:14px;padding:18px;margin-bottom:16px}h2{font-size:1.05rem;margin:0 0 15px}label{display:block;margin:12px 0 4px;font-size:.9rem}input,select,button{font:inherit}input[type=file]{width:100%;font-size:.8rem}input[type=number],input[type=text],select{width:100%;padding:9px;background:#0e1723;color:white;border:1px solid #53647a;border-radius:7px}button{background:#81d4b0;color:#09251c;border:0;border-radius:8px;padding:12px 16px;font-weight:700;cursor:pointer}button:disabled{opacity:.4;cursor:not-allowed}#download:not([hidden]){display:inline-block;margin-top:12px;padding:10px 14px;border-radius:8px;background:#d6e4ff;color:#162840;font-weight:700;text-decoration:none}#download[hidden]{display:none}.secondary{background:#35465b;color:white}button+button{margin-left:6px}#preview-controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}#preview-controls button{margin-left:0}#page{min-width:74px;text-align:center}.grid{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}.preview{min-height:450px;display:grid;place-items:center;background-color:#fff;background-image:linear-gradient(45deg,#ddd 25%,transparent 25%),linear-gradient(-45deg,#ddd 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#ddd 75%),linear-gradient(-45deg,transparent 75%,#ddd 75%);background-size:24px 24px;background-position:0 0,0 12px,12px -12px,-12px 0;border-radius:10px;overflow:hidden;padding:18px}.preview canvas{max-width:100%;max-height:62vh;object-fit:contain;box-shadow:0 5px 25px #0005}#status{white-space:pre-wrap;font-size:.87rem;color:#a7d9c6}small{color:#aebbd0}footer{max-width:1100px;margin:20px auto;padding:15px;color:#9aa9bc}@media(max-width:750px){main{grid-template-columns:1fr}.preview{min-height:300px}} </style></head>
 <body><header><h1>PnP-o-matic <span style="font-weight:400;color:#81d4b0">/ Digital Card Finisher</span></h1><p>Convert print-ready card PDFs into trimmed cards, transparent images, and virtual tabletop assets. Processing stays on this device.</p></header>
 <main><section>
 <div class="panel"><h2>1. Source files</h2><label for="art">Card artwork PDF (one card per page)</label><input id="art" type="file" accept="application/pdf,.pdf"><label for="template">Manufacturer template (PDF or PNG/JPEG)</label><input id="template" type="file" accept="application/pdf,image/png,image/jpeg,.pdf,.png,.jpg,.jpeg"><p><small>A matching template PDF, PNG or JPEG can provide the colored cut line. Inspect suggested cuts before exporting.</small></p></div>
 <div class="panel"><h2>2. Trim geometry</h2><label for="profile">Manufacturer preset</label><select id="profile"><option value="manual">Custom / manual measurements</option><option value="panda">Panda standard cards (3 mm bleed, 2.5 mm radius)</option><option value="tgc">The Game Crafter cards (1/8 inch bleed; verify radius)</option></select><div class="grid"><div><label>Left bleed (mm)</label><input id="left" type="number" step=".1" value="3"></div><div><label>Right bleed (mm)</label><input id="right" type="number" step=".1" value="3"></div><div><label>Top bleed (mm)</label><input id="top" type="number" step=".1" value="3"></div><div><label>Bottom bleed (mm)</label><input id="bottom" type="number" step=".1" value="3"></div><div><label>Corner radius (mm)</label><input id="radius" type="number" min="0" step=".1" value="3"></div><div><label>PNG resolution (pixels/in)</label><input id="dpi" type="number" min="72" max="600" step="1" value="300"></div></div><button id="detect" class="secondary" type="button">Read PDF TrimBox</button><button id="detectOutline" class="secondary" type="button">Find colored cut line</button><p><small>Uses an explicit TrimBox from artwork, or a same-sized template. Otherwise enter measurements manually. Rounded corners are clipped with antialiasing.</small></p></div>
-<div class="panel"><h2>3. Deck export</h2><label>Card back</label><select id="back"><option value="none">No back</option><option value="last">Last PDF page is the common back</option></select><label>Copies of each face</label><input id="copies" type="number" min="1" max="99" value="1"><p><small>Exports: transparent PNG cards, vector-preserving trimmed PDF, contact sheet, Tabletop Simulator atlas and back, platform asset folders and manifest.</small></p><button id="export" disabled>Export ZIP</button><a id="download" hidden download="pnp-o-matic-digital-cards.zip">Download finished ZIP</a><p id="status" role="status">Choose an artwork PDF to begin.</p></div>
+<div class="panel"><h2>3. Deck export</h2><label>Card back</label><select id="back"><option value="none">No back</option><option value="last">Last PDF page is the common back</option></select><label for="copies">Default copies per face</label><input id="copies" type="number" min="1" max="99" value="1"><label for="overrides">Per-face quantity overrides (optional)</label><input id="overrides" type="text" spellcheck="false" placeholder="e.g. 1:3, 5:2" aria-describedby="quantitySummary"><p><small>Use face number:copies, separated by commas. For example 1:3, 5:2 makes three copies of face 1 and two of face 5; other faces use the default.</small></p><p id="quantitySummary" aria-live="polite"><small>Load artwork to calculate deck size.</small></p><p><small>Exports: transparent PNG cards, vector-preserving trimmed PDF, contact sheet, Tabletop Simulator atlas and back, platform asset folders and manifest.</small></p><button id="export" disabled>Export ZIP</button><a id="download" hidden download="pnp-o-matic-digital-cards.zip">Download finished ZIP</a><p id="status" role="status">Choose an artwork PDF to begin.</p></div>
 </section><section><div class="panel"><h2>Live preview</h2><div id="preview-controls"><button id="prev" class="secondary" disabled>Previous</button><span id="page">No file</span><button id="next" class="secondary" disabled>Next</button><button id="mode" class="secondary">View source + cut line</button></div><div class="preview"><canvas id="canvas"></canvas></div><p><small>The preview shows the finished shape. Transparent corners appear over the checkerboard. The PDF export uses a vector clipping path where supported.</small></p></div></section></main><footer>Runs in your browser. No artwork is sent to a server. Libraries load from a public content delivery network on first visit.</footer>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script><script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script><script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="deck-layout.js"></script>
+<script src="card-quantities.js"></script>
 <script src="template-detect.js"></script>
 <script src="export-pipeline.js"></script>
 <script>
@@ -25,7 +26,7 @@ function invalidateDownload(){
   link.hidden=true;link.removeAttribute('href');
 }
 const lockIds=['art','template','profile','left','right','top','bottom','radius',
-  'dpi','back','copies','detect','detectOutline','mode','prev','next'];
+  'dpi','back','copies','overrides','detect','detectOutline','mode','prev','next'];
 function lockInputs(locked){
   for(const id of lockIds){
     const el=$(id);
@@ -34,6 +35,21 @@ function lockInputs(locked){
   }
 }
 const num=id=>Number($(id).value);
+function updateQuantityPreview(){
+  const message=$('quantitySummary');
+  if(!art){message.textContent='Load artwork to calculate deck size.';return;}
+  try{
+    const faces=art.numPages-($('back').value==='last'?1:0);
+    const {total,overrides}=CardQuantities.parse(faces,num('copies'),$('overrides').value);
+    message.textContent=total+' cards across '+faces+' faces'+(overrides?' ('+overrides+' overrides)':'')+'.';
+    message.style.color='#a7d9c6';
+    if(!busy)$('export').disabled=false;
+  }catch(e){
+    message.textContent=e.message;
+    message.style.color='#ffc7bd';
+    $('export').disabled=true;
+  }
+}
 function dimensions(w,h){const l=num('left')*MM,r=num('right')*MM,t=num('top')*MM,b=num('bottom')*MM;const cw=w-l-r,ch=h-t-b,rad=num('radius')*MM;if(![l,r,t,b,rad].every(v=>Number.isFinite(v)&&v>=0)||cw<=0||ch<=0||rad>Math.min(cw,ch)/2)throw Error('Invalid trim or corner radius. Check measurements.');return {l,r,t,b,cw,ch,rad};}
 function roundPath(ctx,x,y,w,h,r){
   r=Math.min(r,w/2,h/2);const k=r*0.5522847498307936;
@@ -171,7 +187,7 @@ async function refresh(){
       (showTemplate&&templateImage?1:n+1)+' / '+total;
   }catch(e){if(sequence===previewSeq)$('status').textContent='Preview: '+e.message;}
 }
-$('art').addEventListener('change',async e=>{try{invalidateDownload();const file=e.target.files[0];if(!file)return;artBytes=await file.arrayBuffer();art=await pdfjsLib.getDocument({data:new Uint8Array(artBytes.slice(0))}).promise;idx=0;previewMode=0;$('export').disabled=false;$('prev').disabled=false;$('next').disabled=false;$('status').textContent=art.numPages+' PDF pages loaded.';const found=await detectTrimBox();if(!found&&(template||templateImage))await detectOutline();await refresh();}catch(e){$('status').textContent='Cannot load PDF: '+e.message;}});
+$('art').addEventListener('change',async e=>{try{invalidateDownload();const file=e.target.files[0];if(!file)return;artBytes=await file.arrayBuffer();art=await pdfjsLib.getDocument({data:new Uint8Array(artBytes.slice(0))}).promise;idx=0;previewMode=0;$('export').disabled=false;updateQuantityPreview();$('prev').disabled=false;$('next').disabled=false;$('status').textContent=art.numPages+' PDF pages loaded.';const found=await detectTrimBox();if(!found&&(template||templateImage))await detectOutline();await refresh();}catch(e){$('status').textContent='Cannot load PDF: '+e.message;}});
 $('template').addEventListener('change',async e=>{
   try{
     invalidateDownload();
@@ -216,8 +232,9 @@ $('profile').onchange=()=>{
   $('status').textContent=mode==='panda'?'Panda standard card preset applied. Verify against the actual template.':'The Game Crafter 1/8-inch bleed applied. Corner radius varies; verify it against your template.';
   refresh();
 };
-fields.forEach(id=>$(id).addEventListener('change',()=>{invalidateDownload();refresh();}));
-$('back').addEventListener('change',invalidateDownload);
+fields.forEach(id=>$(id).addEventListener('change',()=>{invalidateDownload();if(id==='copies')updateQuantityPreview();refresh();}));
+$('overrides').addEventListener('input',()=>{invalidateDownload();updateQuantityPreview();});
+$('back').addEventListener('change',()=>{invalidateDownload();updateQuantityPreview();refresh();});
 function blob(cv){return new Promise((resolve,reject)=>cv.toBlob(b=>b?resolve(b):reject(Error('PNG encoding failed')),'image/png'));}
 function safeName(n){return 'card-'+String(n).padStart(3,'0')+'.png';}
 function clipRoundPDF(page,w,h,r){
@@ -255,7 +272,8 @@ $('export').onclick=async()=>{
   try {
     const {blob:output,manifest}=await CardExporter.exportDeck({
       art,trimmedPdf,renderCard,dimensions,PDFLib,JSZip,CardLayout,
-      dpi:num('dpi'),copies:num('copies'),useLastPageAsBack:$('back').value==='last',
+       dpi:num('dpi'),copies:num('copies'),quantityOverrides:$('overrides').value,
+      CardQuantities,useLastPageAsBack:$('back').value==='last',
       trimMm:{left:num('left'),right:num('right'),top:num('top'),
         bottom:num('bottom'),corner_radius:num('radius')},
       onProgress:message=>{$('status').textContent=message;}
@@ -268,12 +286,12 @@ $('export').onclick=async()=>{
     link.click();
     const sheets=manifest.tabletop_simulator.length;
     $('status').textContent='ZIP ready: '+manifest.faces+' faces, '+
-      (manifest.faces*manifest.copies)+' deck cards, '+sheets+
+      manifest.deck_cards+' deck cards, '+sheets+
       ' Tabletop Simulator sheet(s). If the download did not start, tap Download finished ZIP.';
   } catch(e) {
     console.error(e);$('status').textContent='Export failed: '+e.message;
   } finally {
-    busy=false;$('export').disabled=false;lockInputs(false);
+    busy=false;$('export').disabled=false;lockInputs(false);updateQuantityPreview();
   }
 };
 })();
