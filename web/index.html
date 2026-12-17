@@ -214,7 +214,41 @@ async function refresh(){
       (showTemplate&&templateImage?1:n+1)+' / '+total;
   }catch(e){if(sequence===previewSeq)$('status').textContent='Preview: '+e.message;}
 }
-$('art').addEventListener('change',async e=>{try{invalidateDownload();const file=e.target.files[0];if(!file)return;artBytes=await file.arrayBuffer();art=await pdfjsLib.getDocument({data:new Uint8Array(artBytes.slice(0))}).promise;idx=0;previewMode=0;const firstPage=await art.getPage(1);const vp=firstPage.getViewport({scale:1});firstPageSize={width:vp.width,height:vp.height};$('export').disabled=false;updateQuantityPreview();$('prev').disabled=false;$('next').disabled=false;$('status').textContent=art.numPages+' PDF pages loaded.';const found=await detectTrimBox();if(!found&&(template||templateImage))await detectOutline();await refresh();}catch(e){$('status').textContent='Cannot load PDF: '+e.message;}});
+$('art').addEventListener('change',async e=>{
+  // Replacing a good file with a corrupt PDF must never leave the old document
+  // exportable under the newly selected filename.
+  invalidateDownload();
+  const file=e.target.files[0];
+  if(!file)return;
+  art=null;artBytes=null;firstPageSize=null;
+  idx=0;previewMode=0;previewSeq++;
+  $('export').disabled=true;$('prev').disabled=true;$('next').disabled=true;
+  $('page').textContent='No file';
+  $('canvas').width=0;$('canvas').height=0;
+  updateModeButton();updateQuantityPreview();updateBudgetPreview();
+  try {
+    const bytes=await file.arrayBuffer();
+    if(!bytes.byteLength)throw Error('The artwork PDF is empty.');
+    const loaded=await pdfjsLib.getDocument({data:new Uint8Array(bytes.slice(0))}).promise;
+    if(!loaded.numPages)throw Error('The artwork PDF has no pages.');
+    const firstPage=await loaded.getPage(1),vp=firstPage.getViewport({scale:1});
+    artBytes=bytes;art=loaded;
+    firstPageSize={width:vp.width,height:vp.height};
+    $('export').disabled=false;
+    updateQuantityPreview();$('prev').disabled=false;$('next').disabled=false;
+    $('status').textContent=art.numPages+' PDF pages loaded.';
+    const found=await detectTrimBox();
+    if(!found&&(template||templateImage))await detectOutline();
+    await refresh();
+  }catch(e){
+    art=null;artBytes=null;firstPageSize=null;
+    $('export').disabled=true;$('prev').disabled=true;$('next').disabled=true;
+    $('page').textContent='No file';
+    $('canvas').width=0;$('canvas').height=0;
+    updateQuantityPreview();updateBudgetPreview();
+    $('status').textContent='Cannot load PDF: '+e.message;
+  }
+});
 $('template').addEventListener('change',async e=>{
   try{
     invalidateDownload();
