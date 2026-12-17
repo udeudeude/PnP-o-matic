@@ -5,37 +5,94 @@
 <body><header><h1>PnP-o-matic <span style="font-weight:400;color:#81d4b0">/ Digital Card Finisher</span></h1><p>Convert print-ready card PDFs into trimmed cards, transparent images, and virtual tabletop assets. Processing stays on this device.</p></header>
 <main><section>
 <div class="panel"><h2>1. Source files</h2><label for="art">Card artwork PDF (one card per page)</label><input id="art" type="file" accept="application/pdf,.pdf"><label for="template">Manufacturer template PDF (optional)</label><input id="template" type="file" accept="application/pdf,.pdf"><p><small>Use the template as a visual reference. Enter or verify its trim measurements below. Automatic die-line recognition is not assumed.</small></p></div>
-<div class="panel"><h2>2. Trim geometry</h2><div class="grid"><div><label>Left bleed (mm)</label><input id="left" type="number" step=".1" value="3"></div><div><label>Right bleed (mm)</label><input id="right" type="number" step=".1" value="3"></div><div><label>Top bleed (mm)</label><input id="top" type="number" step=".1" value="3"></div><div><label>Bottom bleed (mm)</label><input id="bottom" type="number" step=".1" value="3"></div><div><label>Corner radius (mm)</label><input id="radius" type="number" step=".1" value="3"></div><div><label>PNG resolution (pixels/in)</label><input id="dpi" type="number" min="72" max="600" step="1" value="300"></div></div><p><small>Measurements are applied to the artwork page, not the template page. Rounded corners are clipped with antialiasing.</small></p></div>
+<div class="panel"><h2>2. Trim geometry</h2><div class="grid"><div><label>Left bleed (mm)</label><input id="left" type="number" step=".1" value="3"></div><div><label>Right bleed (mm)</label><input id="right" type="number" step=".1" value="3"></div><div><label>Top bleed (mm)</label><input id="top" type="number" step=".1" value="3"></div><div><label>Bottom bleed (mm)</label><input id="bottom" type="number" step=".1" value="3"></div><div><label>Corner radius (mm)</label><input id="radius" type="number" min="0" step=".1" value="3"></div><div><label>PNG resolution (pixels/in)</label><input id="dpi" type="number" min="72" max="600" step="1" value="300"></div></div><button id="detect" class="secondary" type="button">Read PDF TrimBox</button><p><small>Uses an explicit TrimBox from artwork, or a same-sized template. Otherwise enter measurements manually. Rounded corners are clipped with antialiasing.</small></p></div>
 <div class="panel"><h2>3. Deck export</h2><label>Card back</label><select id="back"><option value="none">No back</option><option value="last">Last PDF page is the common back</option></select><label>Copies of each face</label><input id="copies" type="number" min="1" max="99" value="1"><p><small>Exports: transparent PNG cards, vector-preserving trimmed PDF, contact sheet, Tabletop Simulator atlas and back, platform asset folders and manifest.</small></p><button id="export" disabled>Export ZIP</button><p id="status" role="status">Choose an artwork PDF to begin.</p></div>
 </section><section><div class="panel"><h2>Live preview</h2><div style="display:flex;gap:8px;align-items:center;margin-bottom:12px"><button id="prev" class="secondary" disabled>Previous</button><span id="page">No file</span><button id="next" class="secondary" disabled>Next</button><button id="mode" class="secondary">View template</button></div><div class="preview"><canvas id="canvas"></canvas></div><p><small>The preview shows the finished shape. Transparent corners appear over the checkerboard. The PDF export uses a vector clipping path where supported.</small></p></div></section></main><footer>Runs in your browser. No artwork is sent to a server. Libraries load from a public content delivery network on first visit.</footer>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script><script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script><script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="deck-layout.js"></script>
 <script>
 (()=>{'use strict';
 const $=id=>document.getElementById(id), MM=72/25.4;
-let art=null,template=null,artBytes=null,idx=0,viewTemplate=false,busy=false;
+let art=null,template=null,artBytes=null,templateBytes=null,idx=0,viewTemplate=false,busy=false;
 pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 const fields=['left','right','top','bottom','radius','dpi','copies'];
 const num=id=>Number($(id).value);
 function dimensions(w,h){const l=num('left')*MM,r=num('right')*MM,t=num('top')*MM,b=num('bottom')*MM;const cw=w-l-r,ch=h-t-b,rad=num('radius')*MM;if(![l,r,t,b,rad].every(v=>Number.isFinite(v)&&v>=0)||cw<=0||ch<=0||rad>Math.min(cw,ch)/2)throw Error('Invalid trim or corner radius. Check measurements.');return {l,r,t,b,cw,ch,rad};}
 function roundPath(ctx,x,y,w,h,r){r=Math.min(r,w/2,h/2);ctx.beginPath();ctx.moveTo(x+r,y);ctx.lineTo(x+w-r,y);ctx.quadraticCurveTo(x+w,y,x+w,y+r);ctx.lineTo(x+w,y+h-r);ctx.quadraticCurveTo(x+w,y+h,x+w-r,y+h);ctx.lineTo(x+r,y+h);ctx.quadraticCurveTo(x,y+h,x,y+h-r);ctx.lineTo(x,y+r);ctx.quadraticCurveTo(x,y,x+r,y);ctx.closePath();}
 async function load(file){return pdfjsLib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise;}
+async function detectTrimBox(){
+  if(!artBytes){$('status').textContent='Load artwork before detecting the trim box.';return;}
+  const a=await PDFLib.PDFDocument.load(artBytes),first=a.getPage(0);
+  let target=first,origin='artwork';
+  if(!first.node.TrimBox()&&templateBytes){
+    const t=await PDFLib.PDFDocument.load(templateBytes),p=t.getPage(0);
+    const x=first.getMediaBox(),y=p.getMediaBox();
+    if(p.node.TrimBox()&&Math.abs(x.width-y.width)<0.25&&Math.abs(x.height-y.height)<0.25){
+      target=p;origin='matching template';
+    }
+  }
+  if(!target.node.TrimBox()){$('status').textContent='No explicit TrimBox found in the artwork or a same-sized template. Set the trim manually.';return;}
+  if(first.getRotation().angle!==0||target.getRotation().angle!==0){
+    $('status').textContent='Rotated pages require manual inspection; TrimBox detection was not applied.';return;
+  }
+  const insets=CardLayout.trimFromBoxes(target.getMediaBox(),target.getTrimBox());
+  for(const [k,v] of Object.entries(insets))$(k).value=(v/MM).toFixed(3);
+  $('status').textContent='Applied explicit '+origin+' TrimBox. Verify the preview against the die line.';
+  await refresh();
+}
+$('detect').onclick=()=>detectTrimBox().catch(e=>{$('status').textContent='TrimBox detection: '+e.message;});
 async function renderCard(page,scale){const vp=page.getViewport({scale:1}),g=dimensions(vp.width,vp.height),width=Math.round(g.cw*scale),height=Math.round(g.ch*scale);if(width*height>50000000)throw Error('Image exceeds 50 million pixels; lower resolution.');const cv=document.createElement('canvas');cv.width=width;cv.height=height;const ctx=cv.getContext('2d');ctx.save();roundPath(ctx,0,0,width,height,g.rad*scale);ctx.clip();await page.render({canvasContext:ctx,viewport:page.getViewport({scale}),transform:[1,0,0,1,-g.l*scale,-g.t*scale]}).promise;ctx.restore();return cv;}
 async function refresh(){if(!art&&!template)return;try{const pdf=viewTemplate&&template?template:art;if(!pdf)return;const n=Math.min(idx,pdf.numPages-1),p=await pdf.getPage(n);let cv;if(viewTemplate){const vp=p.getViewport({scale:Math.min(2,900/p.getViewport({scale:1}).width)});cv=document.createElement('canvas');cv.width=Math.ceil(vp.width);cv.height=Math.ceil(vp.height);await p.render({canvasContext:cv.getContext('2d'),viewport:vp}).promise;}else{const vp=p.getViewport({scale:1});cv=await renderCard(p,Math.min(2.5,900/vp.width));}const out=$('canvas');out.width=cv.width;out.height=cv.height;out.getContext('2d').drawImage(cv,0,0);$('page').textContent=(viewTemplate?'Template ':'Card ')+(n+1)+' / '+pdf.numPages;}catch(e){$('status').textContent=e.message;}}
-$('art').addEventListener('change',async e=>{try{const file=e.target.files[0];if(!file)return;artBytes=await file.arrayBuffer();art=await pdfjsLib.getDocument({data:new Uint8Array(artBytes.slice(0))}).promise;idx=0;viewTemplate=false;$('export').disabled=false;$('prev').disabled=false;$('next').disabled=false;$('status').textContent=art.numPages+' PDF pages loaded.';await refresh();}catch(e){$('status').textContent='Cannot load PDF: '+e.message;}});
-$('template').addEventListener('change',async e=>{try{if(e.target.files[0]){template=await load(e.target.files[0]);$('status').textContent='Template loaded for visual inspection. Verify measurements manually.';await refresh();}}catch(e){$('status').textContent=e.message;}});
+$('art').addEventListener('change',async e=>{try{const file=e.target.files[0];if(!file)return;artBytes=await file.arrayBuffer();art=await pdfjsLib.getDocument({data:new Uint8Array(artBytes.slice(0))}).promise;idx=0;viewTemplate=false;$('export').disabled=false;$('prev').disabled=false;$('next').disabled=false;$('status').textContent=art.numPages+' PDF pages loaded.';await detectTrimBox();await refresh();}catch(e){$('status').textContent='Cannot load PDF: '+e.message;}});
+$('template').addEventListener('change',async e=>{try{if(e.target.files[0]){templateBytes=await e.target.files[0].arrayBuffer();template=await pdfjsLib.getDocument({data:new Uint8Array(templateBytes.slice(0))}).promise;await detectTrimBox();await refresh();}}catch(e){$('status').textContent=e.message;}});
 $('prev').onclick=()=>{idx=Math.max(0,idx-1);refresh();};$('next').onclick=()=>{idx=Math.min((viewTemplate&&template?template:art)?.numPages-1||0,idx+1);refresh();};$('mode').onclick=()=>{viewTemplate=!viewTemplate&&!!template;idx=0;$('mode').textContent=viewTemplate?'View finished card':'View template';refresh();};
 fields.forEach(id=>$(id).addEventListener('change',refresh));
 function blob(cv){return new Promise((resolve,reject)=>cv.toBlob(b=>b?resolve(b):reject(Error('PNG encoding failed')),'image/png'));}
 function safeName(n){return 'card-'+String(n).padStart(3,'0')+'.png';}
-function atlas(items){const columns=10,rows=Math.ceil(items.length/columns),w=items[0].width,h=items[0].height;if(rows>7)throw Error('Tabletop Simulator deck sheet supports at most 70 slots. Split large decks into multiple sheets.');const c=document.createElement('canvas');c.width=columns*w;c.height=rows*h;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);items.forEach((im,i)=>x.drawImage(im,(i%columns)*w,Math.floor(i/columns)*h));return {canvas:c,columns,rows};}
-async function trimmedPdf(){const src=await PDFLib.PDFDocument.load(artBytes),dst=await PDFLib.PDFDocument.create();const count=src.getPageCount()-($('back').value==='last'?1:0);for(let i=0;i<count;i++){const p=src.getPage(i),w=p.getWidth(),h=p.getHeight(),g=dimensions(w,h);const [embedded]=await dst.embedPdf(artBytes,[i]);const out=dst.addPage([g.cw,g.ch]);out.drawPage(embedded,{x:-g.l,y:-g.b,width:w,height:h}); // PDF page clips to its rectangular bounds
-}return dst.save();}
+function atlas(items,backImage){
+  const p=CardLayout.planSheet(items.length,items[0].width,items[0].height);
+  const c=document.createElement('canvas');c.width=p.width;c.height=p.height;
+  const x=c.getContext('2d');x.fillStyle='#ffffff';x.fillRect(0,0,c.width,c.height);
+  items.forEach((im,i)=>x.drawImage(im,(i%p.columns)*p.cellWidth,Math.floor(i/p.columns)*p.cellHeight,p.cellWidth,p.cellHeight));
+  const hiddenX=(p.hiddenIndex%p.columns)*p.cellWidth,hiddenY=Math.floor(p.hiddenIndex/p.columns)*p.cellHeight;
+  if(backImage)x.drawImage(backImage,hiddenX,hiddenY,p.cellWidth,p.cellHeight);
+  else {x.fillStyle='#303846';x.fillRect(hiddenX,hiddenY,p.cellWidth,p.cellHeight);}
+  return {canvas:c,columns:p.columns,rows:p.rows,cellWidth:p.cellWidth,cellHeight:p.cellHeight,hiddenIndex:p.hiddenIndex};
+}
+function clipRoundPDF(page,w,h,r){
+  if(r<=0)return false;
+  const {pushGraphicsState:push,moveTo:m,lineTo:l,appendBezierCurve:b,closePath:close,clip,endPath}=PDFLib;
+  const k=r*0.5522847498307936;
+  page.pushOperators(push(),
+    m(r,0),l(w-r,0),b(w-r+k,0,w,r-k,w,r),
+    l(w,h-r),b(w,h-r+k,w-r+k,h,w-r,h),
+    l(r,h),b(r-k,h,0,h-r+k,0,h-r),
+    l(0,r),b(0,r-k,r-k,0,r,0),
+    close(),clip(),endPath());
+  return true;
+}
+async function trimmedPdf(){
+  const src=await PDFLib.PDFDocument.load(artBytes),dst=await PDFLib.PDFDocument.create();
+  const count=src.getPageCount()-($('back').value==='last'?1:0);
+  for(let i=0;i<count;i++){
+    const p=src.getPage(i),box=p.getMediaBox(),crop=p.getCropBox();
+    if(p.getRotation().angle!==0)throw Error('Rotated PDF pages are not yet supported for vector PDF export; normalize page rotation first.');
+    if(Math.abs(crop.x-box.x)>0.01||Math.abs(crop.y-box.y)>0.01||Math.abs(crop.width-box.width)>0.01||Math.abs(crop.height-box.height)>0.01)
+      throw Error('Artwork has a separate CropBox; normalize the visible page boxes before vector PDF export.');
+    const w=box.width,h=box.height,g=dimensions(w,h);
+    const [embedded]=await dst.embedPdf(artBytes,[i]);
+    const out=dst.addPage([g.cw,g.ch]),clipped=clipRoundPDF(out,g.cw,g.ch,g.rad);
+    out.drawPage(embedded,{x:-g.l,y:-g.b,width:w,height:h});
+    if(clipped)out.pushOperators(PDFLib.popGraphicsState());
+  }
+  return dst.save();
+}
 async function contactPdf(canvases){const pdf=await PDFLib.PDFDocument.create(),margin=24,gap=12,cols=3,rows=3,pw=612,ph=792,cellW=(pw-2*margin-(cols-1)*gap)/cols,cellH=(ph-2*margin-(rows-1)*gap)/rows;for(let i=0;i<canvases.length;i++){if(i%9===0)pdf.addPage([pw,ph]);const page=pdf.getPage(pdf.getPageCount()-1),cv=canvases[i],bytes=new Uint8Array(await (await blob(cv)).arrayBuffer()),im=await pdf.embedPng(bytes),sc=Math.min(cellW/im.width,cellH/im.height),w=im.width*sc,h=im.height*sc,col=i%3,row=Math.floor((i%9)/3);page.drawImage(im,{x:margin+col*(cellW+gap)+(cellW-w)/2,y:ph-margin-(row+1)*cellH-row*gap+(cellH-h)/2,width:w,height:h});}return pdf.save();}
 $('export').onclick=async()=>{if(busy||!art)return;busy=true;$('export').disabled=true;try{const dpi=num('dpi'),copies=num('copies');if(dpi<72||dpi>600||!Number.isInteger(copies)||copies<1||copies>99)throw Error('Invalid resolution or quantity.');const back=$('back').value==='last',faces=art.numPages-(back?1:0);if(faces<1)throw Error('No card faces found.');const zip=new JSZip(),cards=[],manifest={version:1,trim_mm:{left:num('left'),right:num('right'),top:num('top'),bottom:num('bottom'),corner_radius:num('radius')},dpi,copies,faces,has_shared_back:back,platforms:['Tabletop Simulator','Tabletop Playground','Tabletopia','PlayingCards.io','Screentop.gg','Board Game Arena','VirtualTabletop.io']};const faceFolder=zip.folder('individual-cards');const platform=zip.folder('platform-assets');const tts=zip.folder('tabletop-simulator');let backCv=null;
 for(let i=0;i<art.numPages;i++){ $('status').textContent='Rendering '+(i+1)+' / '+art.numPages;await new Promise(r=>setTimeout(r,0));const p=await art.getPage(i),cv=await renderCard(p,dpi/72);if(back&&i===art.numPages-1){backCv=cv;faceFolder.file('shared-back.png',await blob(cv));continue;}cards.push(cv);faceFolder.file(safeName(i+1),await blob(cv));}
 if(cards.length){zip.file('trimmed-cards.pdf',await trimmedPdf());zip.file('contact-sheet.pdf',await contactPdf(cards));}
-const all=[];for(let i=0;i<cards.length;i++)for(let k=0;k<copies;k++)all.push(cards[i]);const sheets=[];for(let offset=0;offset<all.length;offset+=70){const group=all.slice(offset,offset+70),sheet=atlas(group),name='deck-'+String(sheets.length+1).padStart(2,'0')+'.png';tts.file(name,await blob(sheet.canvas));sheets.push({file:name,columns:sheet.columns,rows:sheet.rows,count:group.length,first_card:offset+1});}manifest.tabletop_simulator=sheets;if(backCv){const opaque=document.createElement('canvas');opaque.width=backCv.width;opaque.height=backCv.height;const c=opaque.getContext('2d');c.fillStyle='#fff';c.fillRect(0,0,opaque.width,opaque.height);c.drawImage(backCv,0,0);tts.file('back.png',await blob(opaque));}
-const info='PnP-o-matic digital card export\n\nindividual-cards/: transparent PNG faces and optional shared back.\ntrimmed-cards.pdf: finished rectangular page bounds with source vector content retained where possible. PDF corners are NOT transparent or rounded.\ncontact-sheet.pdf: nine cards per page.\ntabletop-simulator/: rectangular atlas images, up to 70 cards per sheet, plus optional back.png. Use manifest.json for actual grid dimensions.\nplatform-assets/: individual images suitable for importing into other tabletop editors. Platform-specific playable game definitions are NOT generated.\nBoard Game Arena requires separate game programming.\nScreentop.gg and other platforms may require additional manual editor setup.\n';zip.file('README.txt',info);
+const all=[];for(let i=0;i<cards.length;i++)for(let k=0;k<copies;k++)all.push(cards[i]);const sheets=[];for(let offset=0;offset<all.length;offset+=69){const group=all.slice(offset,offset+69),sheet=atlas(group,backCv),name='deck-'+String(sheets.length+1).padStart(2,'0')+'.png';tts.file(name,await blob(sheet.canvas));sheets.push({file:name,columns:sheet.columns,rows:sheet.rows,count:group.length,first_card:offset+1,hidden_slot_index:sheet.hiddenIndex,card_pixels:[sheet.cellWidth,sheet.cellHeight]});}manifest.tabletop_simulator=sheets;if(backCv){const opaque=document.createElement('canvas');opaque.width=backCv.width;opaque.height=backCv.height;const c=opaque.getContext('2d');c.fillStyle='#fff';c.fillRect(0,0,opaque.width,opaque.height);c.drawImage(backCv,0,0);tts.file('back.png',await blob(opaque));}
+const info='PnP-o-matic digital card export\n\nindividual-cards/: transparent PNG faces and optional shared back.\ntrimmed-cards.pdf: finished rectangular page bounds with source vector content retained where possible. PDF artwork is vector-clipped to the rounded die line; page geometry remains rectangular (PDF page backgrounds depend on viewer).\ncontact-sheet.pdf: nine cards per page.\ntabletop-simulator/: rectangular atlas images, up to 69 cards per sheet, with a reserved hidden slot, plus optional back.png. Every sheet stays within 4096 pixels per side. Use manifest.json for exact grid dimensions; set Back is Hidden on.\nplatform-assets/: individual images suitable for importing into other tabletop editors. Platform-specific playable game definitions are NOT generated.\nBoard Game Arena requires separate game programming.\nScreentop.gg and other platforms may require additional manual editor setup.\n';zip.file('README.txt',info);
 for(let i=0;i<cards.length;i++)platform.file(safeName(i+1),await blob(cards[i]));if(backCv)platform.file('shared-back.png',await blob(backCv));zip.file('manifest.json',JSON.stringify(manifest,null,2));
 $('status').textContent='Compressing ZIP...';const result=await zip.generateAsync({type:'blob',compression:'DEFLATE',compressionOptions:{level:4}});const url=URL.createObjectURL(result),a=document.createElement('a');a.href=url;a.download='pnp-o-matic-digital-cards.zip';a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);$('status').textContent='Export complete: '+faces+' faces, '+all.length+' deck cards, '+sheets.length+' Tabletop Simulator sheet(s).';
 }catch(e){console.error(e);$('status').textContent='Export failed: '+e.message;}finally{busy=false;$('export').disabled=false;}};
