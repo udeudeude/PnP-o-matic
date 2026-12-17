@@ -128,6 +128,22 @@ test('detects a red template trim rectangle on same-sized card artwork', {timeou
     }catch(e){throw new Error('Red cutline detection failed: '+await page.locator('#status').textContent(),{cause:e});}
     assert.ok(Math.abs(Number(await page.locator('#left').inputValue())-12/72*25.4)<.25);
     assert.ok(Math.abs(Number(await page.locator('#bottom').inputValue())-12/72*25.4)<.25);
+    const calibrated=await page.locator('#left').inputValue();
+    // Four disconnected decorations create convincing row and column peaks,
+    // but are not a physical die line. Replacing a valid template must not
+    // silently recalibrate a finished deck to this false rectangle.
+    const misleading=await PDFLib.PDFDocument.create(),m=misleading.addPage([240,340]);
+    m.drawRectangle({x:0,y:0,width:240,height:340,color:PDFLib.rgb(1,1,1)});
+    for(const x of [13,227])m.drawLine({start:{x,y:110},end:{x,y:250},
+      color:PDFLib.rgb(1,0,0),thickness:1});
+    for(const y of [13,331])m.drawLine({start:{x:68,y},end:{x:172,y},
+      color:PDFLib.rgb(1,0,0),thickness:1});
+    await page.locator('#template').setInputFiles({name:'decorations.pdf',
+      mimeType:'application/pdf',buffer:Buffer.from(await misleading.save())});
+    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes(
+      'No unambiguous red or magenta card outline found'),null,{timeout:15000});
+    assert.equal(await page.locator('#left').inputValue(),calibrated,
+      'Unrelated decorations must not replace previous trim measurements');
   }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
 });
 
