@@ -318,3 +318,22 @@ Outstanding work remains genuine manufacturer templates, actual platform imports
 ### Research and remaining blockers
 - Cross-checked the existing Tabletop Simulator sheet format against its [official custom-deck guidance](https://kb.tabletopsimulator.com/custom-content/custom-deck/) and the Tabletop Playground grid workflow against its [current knowledge base](https://tabletopplayground.com/knowledge-base/cards-tiles-and-tokens/). These describe supported asset layouts; no import into either actual service was executed.
 - Still need genuine accessible production dielines from Panda and The Game Crafter, not merely third-party decorative card templates; real in-service imports for all seven tabletop targets; physical Apple Safari and higher-resolution stress tests; and a public GitHub Pages deployment. The Pages administration setting has previously blocked activation. No unsupported claim of compatibility or deployment is made.
+
+## Cycle 16 — December 17, 2026
+
+### High-impact reliability improvement
+- Reviewed the export pipeline and prior successful browser/integration runs. Found that every PNG, WebP and PDF was being passed through a second ZIP DEFLATE compression, despite these payloads already using internal compression. This adds avoidable CPU work to high-resolution, multi-hundred-card exports, especially on mobile Safari.
+- Changed `web/export-pipeline.js` to use per-entry ZIP `STORE` for finished PNGs, common backs, tabletop sheets/sprites, WebP images and finished PDFs. Compact CSV, JSON and text files still use ZIP DEFLATE. This follows [JSZip's documented per-entry compression override](https://stuk.github.io/jszip/documentation/api_jszip/file_data.html).
+- Added an end-to-end check that parses the actual downloaded ZIP's central directory, asserting method 0 (STORE) for images/PDFs and method 8 (DEFLATE) for textual metadata, while preserving existing CRC32 checks and pixel/PDF geometry checks. Updated the user guide to describe the tradeoff: faster archive processing is expected but was not benchmarked, ZIP size can change, and ZIP assembly still buffers output in memory.
+
+### Verification
+- [Implementation and test commit 07dbe243](https://github.com/udeudeude/PnP-o-matic/commit/07dbe2437f756271157c15cb27b156f5bd8a2116) is on the main branch.
+- [Digital Card Finisher Tests, run 50146444248](https://github.com/udeudeude/PnP-o-matic/actions/runs/50146444248) passed **38/38 unit tests, 19/19 Chromium browser tests, and 18/18 executed Linux WebKit browser tests**. One 210-card stress test was intentionally skipped in WebKit. No failures. The browser regression verifies the ZIP compression methods, archive integrity and existing PNG transparency/vector PDF checks.
+- [Independent general CI, run 50146444494](https://github.com/udeudeude/PnP-o-matic/actions/runs/50146444494) passed, including the macOS build and packaging steps.
+- These are automated browser and build results, not physical Apple Safari testing or a measured speed/memory benchmark.
+
+### Still outstanding
+1. Real Panda and The Game Crafter manufacturing templates with measured calibration accuracy and clear handling of uncertain guides.
+2. Actual in-service imports for Tabletop Simulator, Tabletop Playground, Tabletopia, PlayingCards.io, Screentop.gg, Board Game Arena and VirtualTabletop.io; artwork packaging alone is not proof of compatibility.
+3. Physical iPhone/iPad/macOS Safari tests and high-resolution large-deck memory limits. ZIP generation still buffers the final archive.
+4. Public GitHub Pages activation and live verification; the existing repository administration setting blocked deployment. Do not claim a public site until it is live.
