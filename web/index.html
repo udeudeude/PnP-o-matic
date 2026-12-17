@@ -70,7 +70,8 @@ async function detectTrimBox(){
   let target=first,origin='artwork';
   if(!first.node.TrimBox()&&templateBytes){
     const t=await PDFLib.PDFDocument.load(templateBytes),p=t.getPage(0);
-    const x=first.getMediaBox(),y=p.getMediaBox();
+    const x=CardLayout.visibleBox(first.getMediaBox(),first.getCropBox());
+    const y=CardLayout.visibleBox(p.getMediaBox(),p.getCropBox());
     if(p.node.TrimBox()&&Math.abs(x.width-y.width)<0.25&&Math.abs(x.height-y.height)<0.25){
       target=p;origin='matching template';
     }
@@ -79,7 +80,8 @@ async function detectTrimBox(){
   if(first.getRotation().angle!==0||target.getRotation().angle!==0){
     $('status').textContent='Rotated pages require manual inspection; TrimBox detection was not applied.';return false;
   }
-  const insets=CardLayout.trimFromBoxes(target.getMediaBox(),target.getTrimBox());
+  const visible=CardLayout.visibleBox(target.getMediaBox(),target.getCropBox());
+  const insets=CardLayout.trimFromBoxes(visible,target.getTrimBox());
   invalidateDownload();
   for(const [k,v] of Object.entries(insets))$(k).value=(v/MM).toFixed(6);
   $('status').textContent='Applied explicit '+origin+' TrimBox. Verify the preview against the die line.';
@@ -253,14 +255,20 @@ async function trimmedPdf(){
   const src=await PDFLib.PDFDocument.load(artBytes),dst=await PDFLib.PDFDocument.create();
   const count=src.getPageCount(); // Preserve the original shared-back page in the trimmed PDF.
   for(let i=0;i<count;i++){
-    const p=src.getPage(i),box=p.getMediaBox(),crop=p.getCropBox();
+    const p=src.getPage(i);
     if(p.getRotation().angle!==0)throw Error('Rotated PDF pages are not yet supported for vector PDF export; normalize page rotation first.');
-    if(Math.abs(crop.x-box.x)>0.01||Math.abs(crop.y-box.y)>0.01||Math.abs(crop.width-box.width)>0.01||Math.abs(crop.height-box.height)>0.01)
-      throw Error('Artwork has a separate CropBox; normalize the visible page boxes before vector PDF export.');
-    const w=box.width,h=box.height,g=dimensions(w,h);
-    const [embedded]=await dst.embedPdf(artBytes,[i]);
+    const visible=CardLayout.visibleBox(p.getMediaBox(),p.getCropBox());
+    const g=dimensions(visible.width,visible.height);
+    const clippedBox={
+      left:visible.x+g.l,bottom:visible.y+g.b,
+      right:visible.x+visible.width-g.r,
+      top:visible.y+visible.height-g.t
+    };
+    // Embedded form bounding boxes crop original vector drawing commands, while
+    // their translation matrix positions the desired cut at the new page origin.
+    const embedded=await dst.embedPage(p,clippedBox);
     const out=dst.addPage([g.cw,g.ch]),clipped=clipRoundPDF(out,g.cw,g.ch,g.rad);
-    out.drawPage(embedded,{x:-g.l,y:-g.b,width:w,height:h});
+    out.drawPage(embedded,{x:0,y:0,width:g.cw,height:g.ch});
     if(clipped)out.pushOperators(PDFLib.popGraphicsState());
   }
   return dst.save();
