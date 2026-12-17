@@ -1,4 +1,7 @@
 name: Digital Card Finisher Tests
+concurrency:
+  group: web-tests-${{ github.ref }}
+  cancel-in-progress: true
 on:
   push:
     paths:
