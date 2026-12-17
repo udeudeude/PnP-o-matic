@@ -158,7 +158,7 @@ Outstanding work remains genuine manufacturer templates, actual platform imports
 - Extended the full browser integration test to compare Tabletop Playground and Screentop image bytes, check root/individual platform map content and quantity ranges, and verify the new ZIP structure. Fixed an initially over-escaped line-ending expectation before testing.
 
 ### Verification and limits
-- JavaScript syntax and unit checks passed in the GitHub Actions web test job for [commit fd3da40](https://github.com/udeudeude/PnP-o-matic/actions/runs/50038105427). Browser jobs are pending at time of this status entry; see the linked run for their final result rather than assuming success.
+- **Verified:** [GitHub Actions run 50038105427](https://github.com/udeudeude/PnP-o-matic/actions/runs/50038105427) completed successfully on the implementation commit: unit and syntax checks, Chromium PDF-to-ZIP integration, and Linux WebKit PDF-to-ZIP integration all passed. The browser suite checks the new Tabletop Playground sheet bytes and exact quantity maps across platform packs. This is automated file-format validation, not an in-platform import.
 - **No actual third-party app import is claimed.** The folders contain assets plus manual setup guides, not native playable-room definitions. Direct imports into Tabletop Playground, Tabletopia, and VirtualTabletop.io still need service-level verification.
 - Real Panda and The Game Crafter production templates, physical Safari devices, and Pages deployment remain unverified. Administrator activation of Pages is still required; do not rerun the known-blocked deploy without a setting change.
 
