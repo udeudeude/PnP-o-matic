@@ -1,5 +1,7 @@
 # Digital Card Finisher: virtual tabletop export guide
 
+The **Include in ZIP** checkboxes determine which of the following platform folders appear. All eight output types are initially selected. To minimize download size and browser work, uncheck services you do not use. **Finished cards** independently includes `individual-cards/`, `trimmed-cards.pdf`, and `contact-sheet.pdf`. Tabletopia and VirtualTabletop.io automatically include the unique `individual-cards/` front images they require, even with Finished cards unchecked. `manifest.json` and `card-map.csv` are included with every selection.
+
 This guide distinguishes **format preparation** from **successful import into the actual platform**. The application currently has automated Chromium tests for the PDF-to-ZIP workflow, including sprite dimensions and archive contents. Direct third-party application imports have **not** been verified.
 
 ## Tabletop Simulator
@@ -45,7 +47,7 @@ Official reference: [Board Game Arena Studio: Images](https://doc.studio.boardga
 - ZIP folder: `playingcards-io/`.
 - The folder contains one numbered image per card instance, **including duplicate copies**, and `back.png`. Individual quantities can be overridden by entering `face:copies` pairs such as `1:3, 5:2` in the web app; faces not mentioned use the default copies setting.
 - In a custom deck, use the card-image uploader to import the images in file-name order, then configure the common back. The default source `individual-cards/` folder instead includes only one image per unique face.
-- The root `manifest.json` version 4 records `face_quantities`, `deck_cards`, and cross-platform grid mappings. `card-map.csv` is also available at archive root and in each manual-import folder. No automatic room creation or game rules are included.
+- The root `manifest.json` version 5 records `face_quantities`, `deck_cards`, and cross-platform grid mappings. `card-map.csv` is also available at archive root and in each manual-import folder. No automatic room creation or game rules are included.
 
 ## Tabletopia
 
@@ -64,5 +66,5 @@ Official reference: [Board Game Arena Studio: Images](https://doc.studio.boardga
 
 1. Verify measurements in the cut-line preview before exporting. A manufacturer's template may not have any recognizable machine-readable cut line.
 2. Source assets are processed locally in the browser. External JavaScript libraries are currently loaded from a content delivery network, so the first use requires connectivity.
-3. Large decks require substantial storage and ZIP compression memory. The exporter processes only one decoded full-resolution card face at a time. Tabletop Playground atlases share the same encoded pixels as Screentop sheets while rendering, but are stored separately in the final ZIP; this increases archive size. The generated archive and contact-sheet PDF still scale with deck size.
+3. Large decks require substantial storage and ZIP compression memory. The exporter processes only one decoded full-resolution card face at a time, and skips PNG/PDF generation for unselected outputs. When both are selected, Tabletop Playground and Screentop store separate files containing the same encoded sprite pixels. Disable one to avoid that duplication. A selected archive and the PDFs it includes can still exhaust browser memory.
 4. A successful export test does not establish a successful import into a third-party platform. Test a small deck inside the target platform before relying on it for a playtest.
