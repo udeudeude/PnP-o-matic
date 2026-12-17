@@ -167,3 +167,22 @@ Outstanding work remains genuine manufacturer templates, actual platform imports
 2. Reduce ZIP size for large decks with optional export-target selection and fewer duplicated images; continue high-resolution memory testing.
 3. Test real manufacturer card templates. The Game Crafter's native artwork format is PNG/JPEG, not PDF, so consider direct multi-image deck import rather than requiring users to preconvert files.
 4. Validate real platform imports and physical Safari; enable and verify Pages when administrator settings permit.
+
+
+## Cycle 8 — December 17, 2026
+
+### Implemented
+- Added an explicit **Cancel export** button that remains available during card rendering and is touch-friendly in the export panel. An `AbortSignal` now propagates to the exporter, which checks for cancellation before reading source pages, between card faces and repeated card placements, between PDF assembly stages, and before and after ZIP generation. Canvas allocations are released in the existing finally path. Cancellation discards partial results, restores controls, and supports a new attempt.
+- Correctly bounded the cancellation claim: JavaScript cannot interrupt an already-running Canvas render or JSZip's final compression call. A cancellation requested during one of those stages takes effect at the next checkpoint; memory already allocated by that stage may remain until it completes.
+- Corrected a dangerous stale-state bug: replacing good artwork with an invalid/empty PDF now clears the old PDF, preview and estimate, disables export and navigation, and permits clean recovery on valid reupload. Previously the old valid document could remain exportable under a newly selected corrupt file.
+- Added a unit test for pre-cancelled export; added browser regressions for deterministic mid-deck cancellation, the visible Cancel button, successful retry, and invalid-PDF replacement recovery. Updated the test workflow and user documentation, and corrected obsolete deployment instructions that incorrectly claimed rotated vector PDFs were unsupported.
+
+### Verification
+- [New web test run](https://github.com/udeudeude/PnP-o-matic/actions/runs/50048448913) was started after the cancellation and invalid-input regression tests. Its actual conclusion must be checked before claiming success. The earlier [cycle-7 passing run](https://github.com/udeudeude/PnP-o-matic/actions/runs/50038105427) does not exercise these changes.
+- Manufacturer PDFs, physical Apple Safari, real platform imports, larger high-resolution deck stress and GitHub Pages activation remain outstanding.
+
+### Next priorities
+1. Resolve any failing cancellation/browser tests, and verify final implementation commit in unit, Chromium and Linux WebKit jobs.
+2. Reduce archive duplication and peak memory on high-resolution decks; exercise quality and memory metrics in WebKit.
+3. Benchmark real downloaded Panda and The Game Crafter templates and reject false-positive dieline geometry.
+4. Verify actual third-party imports and hardware Safari. GitHub Pages administrator setup remains necessary.
