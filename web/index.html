@@ -37,7 +37,7 @@ async function detectTrimBox(){
     $('status').textContent='Rotated pages require manual inspection; TrimBox detection was not applied.';return false;
   }
   const insets=CardLayout.trimFromBoxes(target.getMediaBox(),target.getTrimBox());
-  for(const [k,v] of Object.entries(insets))$(k).value=(v/MM).toFixed(3);
+  for(const [k,v] of Object.entries(insets))$(k).value=(v/MM).toFixed(6);
   $('status').textContent='Applied explicit '+origin+' TrimBox. Verify the preview against the die line.';
   await refresh();
   return true;
