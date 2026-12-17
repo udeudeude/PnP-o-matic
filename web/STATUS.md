@@ -124,3 +124,25 @@ Outstanding work remains genuine manufacturer templates, actual platform imports
 4. Test physical iPhone, iPad and Mac Safari, and improve touch interaction based on results.
 5. GitHub Pages still requires repository-administrator activation; do not retry the known-failing deploy until the setting changes.
 
+
+## Cycle 6 — December 17, 2026
+
+### Implemented
+- Added a dedicated `export-budget.js` module that estimates per-card raster dimensions, the uncompressed distinct-image and repeated-instance workloads, and a conservative decoded-canvas envelope. It explicitly does **not** present these estimates as the resulting ZIP size or a guarantee about device memory use.
+- Shows the estimate in the export panel and recommends a lower resolution when workload thresholds are exceeded. High-risk exports now require explicit confirmation *before* allocating full-resolution card canvases; declining leaves the application usable and avoids generating an archive.
+- Added standalone estimator tests for small decks, hundreds of faces, large copy counts, maximum resolution, and invalid inputs, including checks that changing quantities does not increase distinct-face rendering work.
+- Added an automated **210-distinct-card, 144 pixels/inch** Chromium PDF-to-ZIP stress case, checking all four Tabletop Simulator groups (69/69/69/3), three Screentop sprite groups (100/100/10), 210 individual images, 210 PlayingCards.io images, first/last alpha transparency, and persistent ZIP download.
+- Added Chromium and Linux WebKit acceptance coverage verifying a user can decline an estimated multi-gigabyte raw-workload export without triggering rendering.
+
+### Evidence and limits
+- Tests run in GitHub Actions under `.github/workflows/web-tests.yml`; see the most recent workflow result before claiming these cases passed.
+- The browser stores the final ZIP and PDF buffers in memory, so **large-deck exports remain bounded by browser and device RAM/storage**. No iOS hardware stress result has been obtained.
+- Manufacturer template precision and direct import to external game services remain unverified. The Game Crafter's official documentation confirms a one-eighth-inch cut inset, and Tabletop Simulator's official documentation confirms that the last sheet cell is a hidden-card slot; documentation alone does not constitute an import test.
+- GitHub Pages is still awaiting administrator activation, so public deployment remains unverified.
+
+### Highest-priority next work
+1. Record the new test run and fix any failures, especially WebKit confirmation handling and the 210-card archive checks.
+2. Run higher-resolution multi-hundred-card stress tests with browser memory instrumentation and a lower-memory archive strategy.
+3. Obtain genuine Panda and The Game Crafter template files, measure detected cut geometry against those files, and expand detection as warranted.
+4. Verify at least one direct import into Screentop, Tabletop Simulator, or another target service.
+5. Test on physical Safari and enable public Pages deployment once repository settings permit it.
