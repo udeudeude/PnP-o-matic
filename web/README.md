@@ -2,6 +2,23 @@
 
 This module belongs in PnP-o-matic, alongside the existing macOS print-and-play imposition tool. Do not replace or modify the Mac app.
 
+## Current implementation
+
+The browser application is in [index.html](./index.html). It uses [deck-layout.js](./deck-layout.js), [template-detect.js](./template-detect.js), and the [bounded-canvas export pipeline](./export-pipeline.js). It is committed alongside the original macOS application without replacing it.
+
+The ZIP includes:
+
+- Individually trimmed, transparent rounded-corner PNGs.
+- A vector-preserving (where supported) trimmed PDF, and a nine-per-page contact sheet.
+- Tabletop Simulator face-sheet grids with the last cell reserved as the hidden face, and a common back.
+- Screentop.gg sprite sheets with grid metadata, and Board Game Arena artwork sprites in WebP where supported.
+- PlayingCards.io numbered image files with requested duplicate quantities.
+- Shared platform artwork, import instructions, and a machine-readable manifest.
+
+**Direct imports into the third-party services are not yet verified.** The Screentop.gg output currently requires manual variant mapping and Board Game Arena requires game programming. See [PLATFORMS.md](./PLATFORMS.md) for precise instructions and current limits.
+
+**Deployment remains blocked** until GitHub Pages is enabled under the repository Pages settings. See [DEPLOYMENT.md](./DEPLOYMENT.md). Automated Chromium tests and unit tests run under [GitHub Actions](https://github.com/udeudeude/PnP-o-matic/actions/workflows/web-tests.yml).
+
 ## Goal
 Convert one-card-per-page, print-ready PDFs with bleed into accurately trimmed digital card assets. Accept a manufacturer's template PDF (for example Panda Game Manufacturing or The Game Crafter), extract or manually calibrate the finished cut rectangle and corner radius, and reuse that profile for a deck.
 
