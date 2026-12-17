@@ -107,7 +107,7 @@
     const first=await art.getPage(1);
     const size=verifyCardSize(first,dimensions,dpi,1);
     const manifest={
-      version:3,trim_mm:trimMm,dpi,copies,faces:faceCount,
+      version:4,trim_mm:trimMm,dpi,copies,faces:faceCount,
       face_quantities:copiesByFace,deck_cards:totalCards,quantity_overrides:parsed.overrides,
       has_shared_back:!!useLastPageAsBack,generated_placeholder_back:!useLastPageAsBack,
       platforms:['Tabletop Simulator','Tabletop Playground','Tabletopia','PlayingCards.io',
@@ -119,6 +119,29 @@
     const tts=zip.folder('tabletop-simulator');
     const screentop=zip.folder('screentop'),bga=zip.folder('board-game-arena');
     const playing=zip.folder('playingcards-io');
+    const playground=zip.folder('tabletop-playground');
+    const tabletopia=zip.folder('tabletopia');
+    const virtual=zip.folder('virtualtabletop-io');
+    // All platforms share the same distinct card faces. Copy counts and exact
+    // source-file names are recorded once for consistent manual imports.
+    let instance=1;
+    const cardRows=copiesByFace.map((count,i)=>{
+      const first=instance;
+      instance+=count;
+      return {face:i+1,front_png:cardName(i+1),copies:count,
+        first_instance:first,last_instance:instance-1};
+    });
+    const cardCsv='face,front_png,copies,first_instance,last_instance\r\n'+
+      cardRows.map(x=>[x.face,x.front_png,x.copies,x.first_instance,x.last_instance]
+        .join(',')).join('\r\n')+'\r\n';
+    for(const folder of [playing,playground,tabletopia,virtual])
+      folder.file('card-map.csv',cardCsv);
+    manifest.card_map='card-map.csv';
+    manifest.tabletop_playground=[];
+    manifest.tabletopia={card_map:'tabletopia/card-map.csv',
+      faces_folder:'individual-cards/',back_file:'tabletopia/back.png'};
+    manifest.virtualtabletop_io={card_map:'virtualtabletop-io/card-map.csv',
+      faces_folder:'individual-cards/',back_file:'virtualtabletop-io/back.png'};
     let back=null,currentSheet=null,currentPlan=null,groupIndex=0,slot=0;
     let sprite=null,spritePlan=null,spriteGroupIndex=0,spriteSlot=0;
     const groups=CardLayout.partitionDeck(totalCards);
@@ -156,7 +179,11 @@
       if(!sprite)return;
       const n=String(spriteGroupIndex+1).padStart(2,'0'),base='cards-'+n;
       const pngName=base+'.png';
-      screentop.file(pngName,await toBlob(sprite));
+      const spritePng=await toBlob(sprite);
+      screentop.file(pngName,spritePng);
+      // Tabletop Playground's existing-card-sheet importer uses the same
+      // ordinary grid as Screentop (no hidden-card cell).
+      playground.file(pngName,spritePng);
       const image=await new Promise((resolve,reject)=>
         sprite.toBlob(b=>b?resolve(b):reject(Error('Sprite encoding failed')),'image/webp',.88));
       const ext=image.type==='image/webp'?'webp':'png',webName=base+'.'+ext;
@@ -166,6 +193,7 @@
         rows:spritePlan.rows,count:g.count,first_face:g.start+1,
         card_pixels:[spritePlan.cellWidth,spritePlan.cellHeight]};
       manifest.screentop.push(mapping);
+      manifest.tabletop_playground.push({...mapping});
       manifest.board_game_arena.push({...mapping,file:webName});
       release(sprite);sprite=null;spriteGroupIndex++;
     }
@@ -197,6 +225,9 @@
       screentop.file('back.png',platformBack);
       bga.file('back.png',platformBack);
       playing.file('back.png',platformBack);
+      playground.file('back.png',platformBack);
+      tabletopia.file('back.png',platformBack);
+      virtual.file('back.png',platformBack);
       release(opaque);
       for(let i=0;i<faceCount;i++) {
         report('Rendering card '+(i+1)+' of '+faceCount);
@@ -246,11 +277,35 @@
         'Card positions, rows, columns, and pixel cell sizes are in manifest.json at archive root.\n'+
         'Configure CSS sprites in your game interface; implement game rules separately.\n'+
         'Browser art must stay at or below 4096 pixels on either axis.\n');
+      playground.file('README.txt',
+        'Tabletop Playground card sheets (manual setup)\n\n'+
+        'Open a Card object in the editor and select the cards-NN.png grid.\n'+
+        'Each sheet grid is listed in manifest.json > tabletop_playground.\n'+
+        'Enter the specified columns and rows; there is NO hidden-card slot.\n'+
+        'Use back.png as the separate shared card back.\n'+
+        'To match repeated-card quantities, use card-map.csv. The legacy editor lets\n'+
+        'you reuse the same sheet index without duplicating image pixels.\n'+
+        'Some beta editor builds can instead create a sheet from the images in\n'+
+        '../individual-cards/. Actual in-app import remains to be verified.\n');
+      tabletopia.file('README.txt',
+        'Tabletopia Workshop import materials (manual setup)\n\n'+
+        'Upload the unique front images from ../individual-cards/card-NNN.png.\n'+
+        'Use back.png as the common back, and use card-map.csv for quantities.\n'+
+        'This directory avoids duplicating all large artwork files in the ZIP.\n'+
+        'Tabletopia accepts PNG transparency for nonrectangular card graphics.\n'+
+        'Create a deck in its Workshop; this is NOT a Tabletopia project file.\n');
+      virtual.file('README.txt',
+        'VirtualTabletop.io Deck Editor import materials (manual setup)\n\n'+
+        'Choose Create custom deck > one image per card and one shared back.\n'+
+        'Upload the unique images from ../individual-cards/card-NNN.png, and back.png.\n'+
+        'card-map.csv identifies each face and number of copies. Set those\n'+
+        'quantities in the Deck Editor; this is NOT a native room/widget export.\n');
       playing.file('README.txt',
         'PlayingCards.io individual upload pack\n'+
         'Faces are repeated according to default copies and per-face overrides. Files are in deck order.\n'+
         'Upload all card-*.png images using the custom deck image upload interface.\n'+
         'Set back.png as the common card back if wanted.\n');
+      if(instance-1!==totalCards)throw Error('Card-map quantities do not match deck size.');
       report('Generating PDF files');
       zip.file('contact-sheet.pdf',await contact.save());
       zip.file('trimmed-cards.pdf',await trimmedPdf());
@@ -262,6 +317,8 @@
         'contact-sheet.pdf: nine card fronts per page.\n'+
         'tabletop-simulator/: texture sheets with last position reserved for the hidden face, plus back.png.\n'+
         'See manifest.json for face_quantities, deck_cards, grid dimensions and slot counts. Set Back is Hidden on.\n'+
+        'tabletop-playground/: ordinary card grids, back and quantity map for manual deck setup.\n'+
+        'tabletopia/ and virtualtabletop-io/: backs and card maps; use unique art in individual-cards/.\n'+
         'platform-assets/: numbered images and optional shared-back; import manually into the other editors.\n'+
         'The other platforms require setup in their game editors. Board Game Arena additionally requires game programming.\n'+
         'If there was no original card back, Tabletop Simulator gets a visibly labeled placeholder back.\n');
