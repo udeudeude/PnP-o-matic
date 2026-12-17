@@ -217,6 +217,6 @@ Outstanding work remains genuine manufacturer templates, actual platform imports
 - Documentation now distinguishes raster source PDFs from vector-preserving original-PDF exports and describes the 300-pixel-per-inch import assumption.
 
 ### Verification and remaining limitations
-- Test execution on the resulting commit is pending GitHub Actions; do not claim the new import is verified until the jobs pass.
+- **Verified:** [Digital Card Finisher Tests run 50073091648](https://github.com/udeudeude/PnP-o-matic/actions/runs/50073091648) passed all three jobs on the corrected source importer: **29/29 unit checks**, **14/14 Chromium browser cases**, and **13/13 Linux WebKit browser cases** (the 210-distinct-card stress case remains intentionally Chromium-only and was skipped in WebKit). The new PNG deck test checked natural file ordering, automatic back assignment, 3.175 mm bleed, correct finished image/PDF dimensions, alpha corners, and ZIP checksum integrity. The first run exposed an inconsistent PDF MIME label in a unit fixture; a follow-up run exposed two obsolete error-message expectations. Both were corrected and the complete suite rerun successfully.
 - Genuine manufacturer template **files** have still not been evaluated; The Game Crafter dimension and 300-pixel-per-inch claims were verified against their official published specifications, not a real downloaded template.
 - No actual third-party platform import or physical Apple Safari test, and GitHub Pages remains disabled. Existing large-deck memory limitations continue.
