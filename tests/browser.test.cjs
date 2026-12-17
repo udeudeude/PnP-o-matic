@@ -877,6 +877,83 @@ test('imports a numbered PNG deck with named shared back and accurate 300-pixel 
 });
 
 
+
+test('JPEG EXIF orientation 6 rotates image pixels and accepts an upright common back',
+  {timeout:180000},async()=>{
+  const server=await serve(),browser=await browserType.launch({
+    headless:true,...(browserType===chromium?{args:['--no-sandbox']}:{})
+  });
+  try{
+    const page=await browser.newPage({acceptDownloads:true});
+    const libs={
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js':'node_modules/pdfjs-dist/build/pdf.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js':'node_modules/pdfjs-dist/build/pdf.worker.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js':'node_modules/pdf-lib/dist/pdf-lib.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js':'node_modules/jszip/dist/jszip.min.js'
+    };
+    for(const [url,file] of Object.entries(libs))
+      await page.route(url,route=>route.fulfill({path:path.join(root,file)}));
+    await page.goto('http://127.0.0.1:'+server.address().port+'/',{waitUntil:'load'});
+    async function jpeg(width,height,quadrants){
+      const encoded=await page.evaluate(({width,height,quadrants})=>{
+        const c=document.createElement('canvas');c.width=width;c.height=height;
+        const ctx=c.getContext('2d');
+        const colors=quadrants?['#ee1010','#10d010','#1010ee','#eeee10']:
+          ['#f08820','#f08820','#f08820','#f08820'];
+        for(let n=0;n<4;n++){
+          ctx.fillStyle=colors[n];
+          ctx.fillRect((n%2)*width/2,Math.floor(n/2)*height/2,width/2,height/2);
+        }
+        return c.toDataURL('image/jpeg',.98).split(',')[1];
+      },{width,height,quadrants});
+      return Buffer.from(encoded,'base64');
+    }
+    // EXIF orientation=6: stored 600x400 landscape displays as 400x600.
+    const stored=await jpeg(600,400,true),app1=Buffer.alloc(32);
+    app1.write('Exif\\0\\0',0,'ascii');
+    app1.write('II',6,'ascii');
+    app1.writeUInt16LE(42,8);
+    app1.writeUInt32LE(8,10);
+    app1.writeUInt16LE(1,14);
+    app1.writeUInt16LE(0x112,16);
+    app1.writeUInt16LE(3,18);
+    app1.writeUInt32LE(1,20);
+    app1.writeUInt16LE(6,24);
+    const rotated=Buffer.concat([stored.subarray(0,2),Buffer.from([255,225,0,34]),
+      app1,stored.subarray(2)]);
+    await page.locator('#art').setInputFiles([
+      {name:'card-1.jpg',mimeType:'image/jpeg',buffer:rotated},
+      {name:'back.jpg',mimeType:'image/jpeg',buffer:await jpeg(400,600,false)}
+    ]);
+    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes(
+      'image cards loaded'),null,{timeout:30000});
+    assert.equal(await page.locator('#back').inputValue(),'last');
+    for(const id of ['left','right','top','bottom','radius'])
+      await page.locator('#'+id).fill('0');
+    await page.locator('#dpi').fill('72');
+    for(const box of await page.locator('.target-grid input').all())
+      if(await box.getAttribute('id')!=='target_core')await box.uncheck();
+    const wait=page.waitForEvent('download',{timeout:120000});
+    await page.locator('#export').click();
+    const zip=await JSZip.loadAsync(fs.readFileSync(await (await wait).path()),{checkCRC32:true});
+    const face=PNG.sync.read(await zip.file('individual-cards/card-001.png').async('nodebuffer'));
+    assert.deepEqual([face.width,face.height],[96,144],
+      'EXIF rotation must swap visible pixel dimensions without stretching.');
+    const tl=pixel(face,24,36),tr=pixel(face,72,36);
+    const bl=pixel(face,24,108),br=pixel(face,72,108);
+    assert.ok(tl[2]>150&&tl[0]<100,'Source bottom-left blue should become displayed top-left');
+    assert.ok(tr[0]>150&&tr[1]<100,'Source top-left red should become displayed top-right');
+    assert.ok(bl[0]>140&&bl[1]>140,'Source bottom-right yellow should become displayed bottom-left');
+    assert.ok(br[1]>140&&br[0]<100,'Source top-right green should become displayed bottom-right');
+    const back=PNG.sync.read(await zip.file('individual-cards/shared-back.png').async('nodebuffer'));
+    assert.deepEqual([back.width,back.height],[96,144]);
+    const pdf=await PDFLib.PDFDocument.load(await zip.file('trimmed-cards.pdf').async('uint8array'));
+    assert.equal(pdf.getPageCount(),2);
+    assert.ok(Math.abs(pdf.getPage(0).getWidth()-96)<.001);
+    assert.ok(Math.abs(pdf.getPage(0).getHeight()-144)<.001);
+  }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
+});
+
 // Regression: a slow previously selected PDF must never replace a newer
 // template or silently restore its trim settings after a late file read.
 test('rapid template replacement ignores a late PDF file read', {timeout:90000},async()=>{

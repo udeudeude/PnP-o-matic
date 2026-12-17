@@ -8,7 +8,7 @@ function file(name,w=825,h=1125,size=42){
 }
 function fakePDF(){
   const pages=[],inputs=[];
-  return {pages,inputs,PDFDocument:{async create(){
+  return {pages,inputs,degrees:angle=>({angle}),PDFDocument:{async create(){
     return {
       async embedPng(buffer){const id=buffer[buffer.length-1];inputs.push(['png',id]);return {width:images[id][0],height:images[id][1]};},
       async embedJpg(buffer){const id=buffer[buffer.length-1];inputs.push(['jpg',id]);return {width:images[id][0],height:images[id][1]};},
@@ -105,4 +105,61 @@ test('malformed and zero-sized image headers fail before decoding',async()=>{
     ...original,arrayBuffer:async()=>bytes.buffer
   }],mock),/50-million-pixel limit/);
   assert.equal(mock.inputs.length,0);
+});
+
+function jpegWithExif(name,id,orientation,littleEndian=true){
+  const source=picture(name,id);
+  return {...source,size:source.size+36,async arrayBuffer(){
+    const jpeg=new Uint8Array(await source.arrayBuffer()),app1=new Uint8Array(32);
+    app1.set([69,120,105,102,0,0],0); // Exif + two NUL bytes
+    app1.set(littleEndian?[73,73]:[77,77],6);
+    const v=new DataView(app1.buffer);
+    v.setUint16(8,42,littleEndian);
+    v.setUint32(10,8,littleEndian);
+    v.setUint16(14,1,littleEndian);
+    v.setUint16(16,0x112,littleEndian);
+    v.setUint16(18,3,littleEndian);
+    v.setUint32(20,1,littleEndian);
+    v.setUint16(24,orientation,littleEndian);
+    const out=new Uint8Array(jpeg.length+36);
+    out.set(jpeg.subarray(0,2),0);
+    out.set([255,225,0,34],2);
+    out.set(app1,6);
+    out.set(jpeg.subarray(2),38);
+    return out.buffer;
+  }};
+}
+test('JPEG EXIF rotations and mirrors place original pixels in the displayed card box',async()=>{
+  const w=825*72/300,h=1125*72/300;
+  const expected={
+    1:[0,0,w,h,0],2:[w,0,-w,h,0],
+    3:[w,h,w,h,180],4:[0,h,w,-h,0],
+    5:[h,w,-w,h,90],6:[0,w,w,h,-90],
+    7:[0,0,w,-h,90],8:[h,0,w,h,90]
+  };
+  for(let orientation=1;orientation<=8;orientation++){
+    const mock=fakePDF(),file=jpegWithExif('face.jpg',2,orientation,orientation%2===0);
+    const output=await ImageSource.toPdf([file],mock);
+    const reversed=orientation>=5;
+    assert.deepEqual([output.width,output.height],reversed?[1125,825]:[825,1125]);
+    assert.deepEqual(mock.pages[0].size,reversed?[h,w]:[w,h]);
+    const p=mock.pages[0].position;
+    assert.deepEqual([p.x,p.y,p.width,p.height,p.rotate?.angle||0],expected[orientation],
+      'Wrong PDF transform for EXIF orientation '+orientation);
+    assert.deepEqual(mock.inputs,[['jpg',2]],'JPEG must remain embedded without resampling');
+  }
+});
+test('EXIF display dimensions are validated before an inconsistent second image is embedded',async()=>{
+  const mock=fakePDF();
+  await assert.rejects(ImageSource.toPdf([
+    jpegWithExif('first.jpg',2,6),picture('second.png',1)
+  ],mock),/displays as .*All images must match/);
+  assert.deepEqual(mock.inputs,[['jpg',2]]);
+  const consistent=fakePDF();
+  const out=await ImageSource.toPdf([
+    jpegWithExif('first.jpg',2,6),jpegWithExif('second.jpg',2,8)
+  ],consistent);
+  assert.equal(out.width,1125);
+  assert.equal(out.height,825);
+  assert.equal(consistent.pages.length,2);
 });

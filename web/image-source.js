@@ -45,6 +45,49 @@
   // Read dimensions from compressed file headers before pdf-lib decodes a PNG.
   // A small malicious PNG can otherwise announce an enormous bitmap and exhaust
   // memory in Safari during embedPng(), before the former pixel check executes.
+
+  // EXIF orientation is stored in a JPEG APP1 TIFF directory. Read only
+  // bounded offsets within that APP1 segment; malformed metadata is ignored.
+  function jpegExifOrientation(bytes,start,end){
+    if(end-start<14||bytes[start]!==69||bytes[start+1]!==120||
+      bytes[start+2]!==105||bytes[start+3]!==102||
+      bytes[start+4]!==0||bytes[start+5]!==0)return 1;
+    const tiff=start+6;
+    const little=bytes[tiff]===73&&bytes[tiff+1]===73;
+    const big=bytes[tiff]===77&&bytes[tiff+1]===77;
+    if(!little&&!big||tiff+8>end)return 1;
+    const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+    if(view.getUint16(tiff+2,little)!==42)return 1;
+    const offset=view.getUint32(tiff+4,little);
+    if(offset>end-tiff-2)return 1;
+    const dir=tiff+offset,count=view.getUint16(dir,little);
+    for(let i=0;i<count&&dir+2+(i+1)*12<=end;i++){
+      const entry=dir+2+i*12;
+      if(view.getUint16(entry,little)!==274||
+        view.getUint16(entry+2,little)!==3||
+        view.getUint32(entry+4,little)!==1)continue;
+      const value=view.getUint16(entry+8,little);
+      return value>=1&&value<=8?value:1;
+    }
+    return 1;
+  }
+  // Rotate and/or mirror in PDF coordinates, preserving the original JPEG
+  // stream. These eight affine mappings match EXIF's display orientations.
+  function imagePlacement(orientation,w,h,PDFLib){
+    const draw=(x,y,width,height,angle=0)=>({
+      x,y,width,height,...(angle?{rotate:PDFLib.degrees(angle)}:{})
+    });
+    switch(orientation){
+      case 2:return draw(w,0,-w,h);
+      case 3:return draw(w,h,w,h,180);
+      case 4:return draw(0,h,w,-h);
+      case 5:return draw(h,w,-w,h,90);
+      case 6:return draw(0,w,w,h,-90);
+      case 7:return draw(0,0,w,-h,90);
+      case 8:return draw(h,0,w,h,90);
+      default:return draw(0,0,w,h);
+    }
+  }
   function imageHeaderSize(bytes,format){
     const malformed=()=>new Error('Invalid '+(format==='png'?'PNG':'JPEG')+' image header.');
     if(format==='png'){
@@ -57,7 +100,7 @@
     }
     if(format!=='jpg')throw new TypeError('Unsupported image format.');
     if(bytes.length<4||bytes[0]!==255||bytes[1]!==216)throw malformed();
-    let pos=2;
+    let pos=2,dimensions=null,orientation=1;
     while(pos<bytes.length){
       if(bytes[pos++]!==255)throw malformed();
       while(pos<bytes.length&&bytes[pos]===255)pos++;
@@ -68,15 +111,17 @@
       if(pos+2>bytes.length)break;
       const size=bytes[pos]*256+bytes[pos+1];
       if(size<2||pos+size>bytes.length)throw malformed();
+      if(marker===225)orientation=jpegExifOrientation(bytes,pos+2,pos+size)||orientation;
       if((marker>=192&&marker<=195)||(marker>=197&&marker<=199)||
          (marker>=201&&marker<=203)||(marker>=205&&marker<=207)){
         if(size<7)throw malformed();
-        return {height:bytes[pos+3]*256+bytes[pos+4],
+        dimensions={height:bytes[pos+3]*256+bytes[pos+4],
           width:bytes[pos+5]*256+bytes[pos+6]};
       }
       pos+=size;
     }
-    throw malformed();
+    if(!dimensions)throw malformed();
+    return {...dimensions,orientation};
   }
   function checkImageSize(info,name){
     if(!Number.isSafeInteger(info.width)||!Number.isSafeInteger(info.height)||
@@ -113,20 +158,24 @@
       const format=kind(file);
       const header=imageHeaderSize(raw,format);
       checkImageSize(header,file.name);
-      // Reject mismatched images before any expensive PNG inflation.
-      if(i>0&&(header.width!==width||header.height!==height))
-        throw new Error('Card '+file.name+' is '+header.width+'x'+header.height+
+      // EXIF orientations 5-8 swap displayed width and height. Compare the
+      // visible cards, not raw JPEG storage dimensions, before decoding.
+      const rotated=header.orientation>=5&&header.orientation<=8;
+      const displayWidth=rotated?header.height:header.width;
+      const displayHeight=rotated?header.width:header.height;
+      if(i>0&&(displayWidth!==width||displayHeight!==height))
+        throw new Error('Card '+file.name+' displays as '+displayWidth+'x'+displayHeight+
           ' pixels, but the first image is '+width+'x'+height+'. All images must match.');
       const graphic=format==='png'?await pdf.embedPng(raw):await pdf.embedJpg(raw);
       checkImageSize(graphic,file.name);
       if(graphic.width!==header.width||graphic.height!==header.height)
         throw new Error('Decoded image dimensions differ from the file header: '+file.name);
-      if(i===0){width=header.width;height=header.height;}
-      // Manufacturers such as The Game Crafter specify 300 pixels per inch.
-      // This maps source pixel coordinates to real card measurements without
-      // downsampling the image. Files from other sources may need manual trim.
+      if(i===0){width=displayWidth;height=displayHeight;}
+      // The display transform changes placement only; JPEGs remain embedded
+      // at original quality and 300 pixels per inch without recompression.
       const w=graphic.width*72/300,h=graphic.height*72/300;
-      pdf.addPage([w,h]).drawImage(graphic,{x:0,y:0,width:w,height:h});
+      pdf.addPage([displayWidth*72/300,displayHeight*72/300])
+        .drawImage(graphic,imagePlacement(header.orientation||1,w,h,PDFLib));
     }
     abortIfNeeded(isCancelled);
     const bytes=await pdf.save({useObjectStreams:true});
