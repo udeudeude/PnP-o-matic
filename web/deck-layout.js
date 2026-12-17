@@ -120,5 +120,59 @@
       top: Math.max(0,top), bottom: Math.max(0,bottom) };
   }
 
-  return Object.freeze({ MAX_TEXTURE, MAX_PER_SHEET, planSheet, partitionDeck, planSpriteSheet, partitionSprites, visibleBox, trimFromBoxes });
+  // /Rotate is clockwise in the PDF viewer, whereas pdf-lib drawPage
+  // rotates counterclockwise in Cartesian coordinates. All trim controls
+  // remain in DISPLAY orientation, matching the PDF.js canvas preview.
+  function normalizeRotation(angle) {
+    if (!Number.isFinite(angle) || angle % 90 !== 0)
+      throw new RangeError('PDF page rotation must be a multiple of 90 degrees.');
+    return ((angle % 360) + 360) % 360;
+  }
+
+  function displaySize(width, height, angle) {
+    const turn = normalizeRotation(angle);
+    return turn === 90 || turn === 270
+      ? {width: height, height: width} : {width, height};
+  }
+
+  function sourceInsetsToDisplay(raw, angle) {
+    switch(normalizeRotation(angle)) {
+      case 0: return {...raw};
+      case 90: return {left:raw.bottom,right:raw.top,top:raw.left,bottom:raw.right};
+      case 180: return {left:raw.right,right:raw.left,top:raw.bottom,bottom:raw.top};
+      case 270: return {left:raw.top,right:raw.bottom,top:raw.right,bottom:raw.left};
+    }
+  }
+
+  function displayInsetsToSource(display, angle) {
+    switch(normalizeRotation(angle)) {
+      case 0: return {...display};
+      case 90: return {left:display.top,right:display.bottom,top:display.right,bottom:display.left};
+      case 180: return {left:display.right,right:display.left,top:display.bottom,bottom:display.top};
+      case 270: return {left:display.bottom,right:display.top,top:display.left,bottom:display.right};
+    }
+  }
+
+  function trimSourceBox(visible, displayInsets, angle) {
+    const v=displayInsetsToSource(displayInsets,angle);
+    if(![v.left,v.right,v.top,v.bottom].every(x=>Number.isFinite(x)&&x>=0) ||
+       visible.width-v.left-v.right<=0 || visible.height-v.top-v.bottom<=0)
+      throw new RangeError('Display-space trim exceeds source PDF page.');
+    return {left:visible.x+v.left,bottom:visible.y+v.bottom,
+      right:visible.x+visible.width-v.right,top:visible.y+visible.height-v.top};
+  }
+
+  // Placement of an UNROTATED embedded PDF form into a finished output page,
+  // respecting the source page's /Rotate metadata. PDF page embedding does
+  // not apply /Rotate automatically; using an explicit rotation keeps vectors.
+  function rotatedFormPlacement(width,height,angle) {
+    switch(normalizeRotation(angle)) {
+      case 0: return {x:0,y:0,angle:0};
+      case 90: return {x:0,y:width,angle:-90};
+      case 180: return {x:width,y:height,angle:180};
+      case 270: return {x:height,y:0,angle:90};
+    }
+  }
+
+  return Object.freeze({ MAX_TEXTURE, MAX_PER_SHEET, planSheet, partitionDeck, planSpriteSheet, partitionSprites, visibleBox, trimFromBoxes, normalizeRotation, displaySize, sourceInsetsToDisplay, displayInsetsToSource, trimSourceBox, rotatedFormPlacement });
 });
