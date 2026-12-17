@@ -170,6 +170,29 @@ test('repeated cards cross the 69-card sheet boundary without duplicating PNG fa
     assert.ok(zip.file('screentop/cards-01.png'));
     assert.ok(zip.file('screentop/back.png'));
     assert.ok(zip.file('board-game-arena/back.png'));
+    // Tabletop Playground uses a conventional sprite grid (unlike TTS's
+    // reserved-hidden-cell grid). Its grid must match the same pixel data.
+    assert.ok(zip.file('tabletop-playground/cards-01.png'));
+    assert.ok(zip.file('tabletop-playground/back.png'));
+    assert.equal(manifest.tabletop_playground.length,1);
+    assert.deepEqual(manifest.tabletop_playground[0],manifest.screentop[0]);
+    const ttpSheet=await zip.file('tabletop-playground/cards-01.png').async('nodebuffer');
+    const stSheet=await zip.file('screentop/cards-01.png').async('nodebuffer');
+    assert.ok(ttpSheet.equals(stSheet),'TTP and Screentop grids should be pixel-identical.');
+    assert.ok(zip.file('tabletopia/back.png'));
+    assert.ok(zip.file('virtualtabletop-io/back.png'));
+    assert.ok(zip.file('tabletopia/README.txt'));
+    assert.ok(zip.file('virtualtabletop-io/README.txt'));
+    const expectedMap='face,front_png,copies,first_instance,last_instance\\r\\n'+
+      '1,card-001.png,36,1,36\\r\\n2,card-002.png,36,37,72\\r\\n';
+    for(const folder of ['playingcards-io','tabletop-playground','tabletopia','virtualtabletop-io']) {
+      const file=zip.file(folder+'/card-map.csv');
+      assert.ok(file,'Missing quantity map for '+folder);
+      assert.equal(await file.async('string'),expectedMap,'Incorrect deck mapping for '+folder);
+    }
+    assert.equal(manifest.tabletopia.faces_folder,'individual-cards/');
+    assert.equal(manifest.virtualtabletop_io.faces_folder,'individual-cards/');
+    assert.equal(manifest.version,4);
     assert.equal(manifest.screentop.length,1);
     assert.equal(manifest.screentop[0].count,2);
     const spriteManifest=manifest.screentop[0];
@@ -314,7 +337,7 @@ test('non-uniform per-face quantities expand in PDF face order, with validation'
     await page.locator('#export').click();
     const zip=await JSZip.loadAsync(fs.readFileSync(await (await download).path()));
     const manifest=JSON.parse(await zip.file('manifest.json').async('string'));
-    assert.equal(manifest.version,3);
+    assert.equal(manifest.version,4);
     assert.equal(manifest.deck_cards,4);
     assert.deepEqual(manifest.face_quantities,[3,1]);
     assert.equal(manifest.tabletop_simulator[0].count,4);
