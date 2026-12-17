@@ -26,9 +26,11 @@ jobs:
         with:
           node-version: '22'
       - name: Validate deck planning and trim box calculations
-        run: node --test tests/deck-layout.test.cjs tests/template-detect.test.cjs
+        run: node --test tests/deck-layout.test.cjs tests/card-quantities.test.cjs tests/template-detect.test.cjs
       - name: Parse browser module
         run: node --check web/deck-layout.js
+      - name: Parse quantity planner
+        run: node --check web/card-quantities.js
       - name: Parse template cutline detector
         run: node --check web/template-detect.js
       - name: Parse bounded-canvas export module
