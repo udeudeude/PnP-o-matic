@@ -279,3 +279,24 @@ Outstanding work remains genuine manufacturer templates, actual platform imports
 2. Validate actual imports into Tabletop Simulator, Tabletop Playground, Tabletopia, PlayingCards.io, Screentop.gg, Board Game Arena and VirtualTabletop.io. None is yet claimed as imported.
 3. Exercise high-resolution multi-hundred-card ZIP generation on physical iPhone/iPad/macOS Safari and reduce archive buffering.
 4. Complete GitHub Pages activation and live deployment only once repository settings allow it. Do not mistake passing tests for a deployed website.
+
+## Cycle 14 — December 17, 2026
+
+### Highest-impact defects repaired
+- Inspected current source, previous regression results and the latest full browser workflow. Identified that camera JPEGs carrying EXIF rotation were imported sideways because pdf-lib embeds their original pixel buffers without automatically reorienting them. Added bounded little- and big-endian EXIF APP1 parsing and affine PDF placement for **all eight** standard orientations, including mirrored images, without recompressing JPEG artwork.
+- Source images now compare their **displayed** dimensions after EXIF orientation, so a landscape-encoded, rotated front can match a genuinely portrait common back. Malformed or irrelevant EXIF metadata is ignored, and a later non-EXIF APP1 segment cannot erase an earlier orientation. Every image still undergoes the existing size/header checks before embedding.
+- A first browser run of the new JPEG tests exposed a separate **real intermittent failure** in an existing cutline workflow: selecting artwork and a template in quick succession could leave both PDFs loaded yet skip auto-calibration. Root cause: template selection invalidated the artwork load's detection revision before the artwork became ready, while the template loader found no artwork and skipped its own calibration.
+- Repaired this ordering race. Once the source becomes ready, it resumes template calibration if the template finished loading first, but suppresses automatic changes when the user has edited trim fields or selected a preset in the meantime. Added a deterministic delayed-artwork regression to cover both correct calibration and manual override.
+- Updated the UI upload guidance and the web README to explain automatic camera-JPEG orientation and display-size matching.
+
+### Verification
+- [Digital Card Finisher Tests run 50122330915](https://github.com/udeudeude/PnP-o-matic/actions/runs/50122330915) **passed on implementation and documentation commit `db37952022141a1016bf5571bd60be7692f83206`**: **37/37 unit tests**, **18/18 Chromium browser tests**, and **17/17 executed Linux WebKit browser tests**, with the established Chromium-only 210-card stress test skipped in WebKit. Zero failures. The new end-to-end browser test generated a real JPEG with EXIF orientation 6 and verified all four quadrant colors, matching portrait back dimensions, transparent PNG output and the resulting PDF dimensions.
+- The preceding [failed browser run 50121763064](https://github.com/udeudeude/PnP-o-matic/actions/runs/50121763064) caught the timing-dependent missing cutline calibration while **the JPEG orientation browser test itself passed**. The race was fixed and the full test matrix subsequently passed. A failed intermediate run is not counted as verification.
+- The independent general CI workflow was still running at the time this entry was prepared. Its eventual result must be checked separately, and documentation-only commits should not be described as tested until their workflows complete.
+- We verified neither true Apple Safari on physical devices nor manufacturer-specific real production files. Linux WebKit is a proxy, not the same as physical Apple browser testing.
+
+### Highest-impact remaining work
+1. Acquire and evaluate genuine Panda and The Game Crafter dieline files, including dashed multicolor templates and incompatible sizes, without silently accepting ambiguous artwork.
+2. Conduct actual imports into Tabletop Simulator, Tabletop Playground, Tabletopia, PlayingCards.io, Screentop.gg, Board Game Arena and VirtualTabletop.io. All seven remain *format-prepared*, not proven in-service.
+3. Exercise high-resolution hundreds-of-cards exports on physical iOS/macOS Safari and reduce memory held by final ZIP creation.
+4. Activate GitHub Pages in repository Settings → Pages and verify a real public URL. No deployment is claimed.
