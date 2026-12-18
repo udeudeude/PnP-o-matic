@@ -1543,3 +1543,61 @@ test('Board Game Arena export falls back to PNG when Safari-style WebP encoding 
     await new Promise(resolve=>server.close(resolve));
   }
 });
+
+test('600-dpi shared back is bounded for platform-only decks without a redundant full-size PNG',
+  {timeout:180000},async()=>{
+  const server=await serve();
+  const browser=await browserType.launch({headless:true,
+    ...(browserType===chromium?{args:['--no-sandbox']}:{})});
+  try {
+    const page=await browser.newPage({acceptDownloads:true});
+    const libraries={
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js':'node_modules/pdfjs-dist/build/pdf.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js':'node_modules/pdfjs-dist/build/pdf.worker.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js':'node_modules/pdf-lib/dist/pdf-lib.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js':'node_modules/jszip/dist/jszip.min.js'
+    };
+    for(const [url,file] of Object.entries(libraries))
+      await page.route(url,route=>route.fulfill({path:path.join(root,file)}));
+    await page.goto('http://127.0.0.1:'+server.address().port+'/');
+    await page.locator('#art').setInputFiles({
+      name:'high-resolution-backs.pdf',mimeType:'application/pdf',buffer:await fixture(true)
+    });
+    await page.waitForFunction(()=>!document.querySelector('#export').disabled,null,{timeout:15000});
+    await page.locator('#back').selectOption('last');
+    await page.locator('#dpi').fill('600');
+    for(const name of ['core','tabletop_playground','tabletopia','playingcards_io',
+      'screentop','virtualtabletop_io'])
+      await page.locator('#target_'+name).uncheck();
+    await page.evaluate(()=>{
+      const original=HTMLCanvasElement.prototype.toBlob;
+      window.__backEncodingSizes=[];
+      HTMLCanvasElement.prototype.toBlob=function(callback,type,...args){
+        window.__backEncodingSizes.push([this.width,this.height,type||'image/png']);
+        return original.call(this,callback,type,...args);
+      };
+    });
+    await page.locator('#export').click();
+    await page.waitForFunction(()=>!document.querySelector('#download').hidden,null,{timeout:120000});
+    const bytes=Buffer.from(await page.evaluate(async()=>{
+      const response=await fetch(document.querySelector('#download').href);
+      return Array.from(new Uint8Array(await response.arrayBuffer()));
+    }));
+    const zip=await JSZip.loadAsync(bytes,{checkCRC32:true});
+    const manifest=JSON.parse(await zip.file('manifest.json').async('string'));
+    assert.deepEqual(manifest.selected_targets,['tabletop_simulator','board_game_arena']);
+    assert.equal(zip.file('individual-cards/shared-back.png'),null);
+    const back=PNG.sync.read(await zip.file('tabletop-simulator/back.png').async('nodebuffer'));
+    assert.ok(back.width<=2048&&back.height<=2048);
+    assert.equal(Math.max(back.width,back.height),2048);
+    assert.equal(pixel(back,0,0)[3],255,'Platform back must remain opaque');
+    const bga=PNG.sync.read(await zip.file('board-game-arena/back.png').async('nodebuffer'));
+    assert.equal(bga.width,back.width);assert.equal(bga.height,back.height);
+    const encodes=await page.evaluate(()=>window.__backEncodingSizes);
+    assert.ok(!encodes.some(([w,h,type])=>w===1800&&h===2633&&type==='image/png'),
+      'Platform-only back must not be encoded at 600-dpi full print resolution');
+  } finally {
+    await browser.close();
+    await new Promise(resolve=>server.close(resolve));
+  }
+});
