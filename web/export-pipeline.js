@@ -102,8 +102,21 @@
   function cardName(n) {
     return 'card-'+String(n).padStart(3,'0')+'.png';
   }
+  // Platform back images are visual assets, not print-resolution masters.
+  // A 600-dpi 50-million-pixel back used to remain decoded throughout export,
+  // and the second full-size opaque copy could push mobile Safari out of memory.
+  // The full-resolution shared-back PNG remains available when Core is selected.
+  const MAX_PLATFORM_BACK_SIDE=2048;
+  function platformBackDimensions(width,height) {
+    if(!Number.isSafeInteger(width)||!Number.isSafeInteger(height)||width<1||height<1)
+      throw new RangeError('Invalid platform back dimensions.');
+    const scale=Math.min(1,MAX_PLATFORM_BACK_SIDE/Math.max(width,height));
+    return {width:Math.max(1,Math.floor(width*scale)),
+      height:Math.max(1,Math.floor(height*scale))};
+  }
   function placeholderBack(width,height) {
-    const canvas=makeCanvas(width,height),ctx=canvas.getContext('2d');
+    const dimensions=platformBackDimensions(width,height);
+    const canvas=makeCanvas(dimensions.width,dimensions.height),ctx=canvas.getContext('2d');
     ctx.fillStyle='#29394a';ctx.fillRect(0,0,width,height);
     ctx.strokeStyle='#c4d4dc';ctx.lineWidth=Math.max(3,width/100);
     ctx.strokeRect(width*.07,height*.07,width*.86,height*.86);
@@ -113,7 +126,8 @@
     return canvas;
   }
   function opaqueBack(source) {
-    const canvas=makeCanvas(source.width,source.height),ctx=canvas.getContext('2d');
+    const dimensions=platformBackDimensions(source.width,source.height);
+    const canvas=makeCanvas(dimensions.width,dimensions.height),ctx=canvas.getContext('2d');
     ctx.fillStyle='#ffffff';ctx.fillRect(0,0,canvas.width,canvas.height);
     ctx.drawImage(source,0,0);
     return canvas;
@@ -340,21 +354,29 @@
         const backSize=verifyCardSize(page,dimensions,dpi,art.numPages);
         if(!matchesSize(backSize))
           throw Error('Shared back has different finished dimensions from the card faces.');
-        back=await renderCard(page,dpi/72);
-        checkCancelled();
-        const backPng=await toBlob(back);
-        if(facesFolder)addStored(facesFolder,'shared-back.png',backPng);
-        if(assets)addStored(assets,'shared-back.png',backPng);
+        // Do not render or encode a full-resolution back merely for a small
+        // tabletop texture. Core still retains a separate full-resolution,
+        // alpha-preserving shared-back.png when it is requested.
+        const platformOnly=wantsBack&&!targets.core;
+        const backScale=platformOnly?
+          Math.min(1,MAX_PLATFORM_BACK_SIDE/Math.max(size.width,size.height)):1;
+        const renderedBack=await renderCard(page,(dpi/72)*backScale);
+        try {
+          checkCancelled();
+          if(facesFolder||assets){
+            const backPng=await toBlob(renderedBack);
+            if(facesFolder)addStored(facesFolder,'shared-back.png',backPng);
+            if(assets)addStored(assets,'shared-back.png',backPng);
+          }
+          if(wantsBack)back=opaqueBack(renderedBack);
+        } finally {release(renderedBack);}
       } else if(wantsBack) {
         back=placeholderBack(size.width,size.height);
       }
       if(wantsBack){
-        const opaque=opaqueBack(back);
-        try {
-          const platformBack=await toBlob(opaque);
-          for(const folder of [tts,screentop,bga,playing,playground,tabletopia,virtual])
-            if(folder)addStored(folder,'back.png',platformBack);
-        } finally {release(opaque);}
+        const platformBack=await toBlob(back);
+        for(const folder of [tts,screentop,bga,playing,playground,tabletopia,virtual])
+          if(folder)addStored(folder,'back.png',platformBack);
       }
       for(let i=0;i<faceCount;i++) {
         checkCancelled();
@@ -485,5 +507,6 @@
       if(!finished)report('Export interrupted.');
     }
   }
-  return Object.freeze({exportDeck,cardName,normalizeTargets,targetNames,encodeBgaSprite,boardGameArenaCss});
+  return Object.freeze({exportDeck,cardName,normalizeTargets,targetNames,encodeBgaSprite,
+    boardGameArenaCss,platformBackDimensions});
 });
