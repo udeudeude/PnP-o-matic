@@ -363,7 +363,7 @@
         const renderedBack=await renderCard(page,(dpi/72)*backScale);
         try {
           checkCancelled();
-          if(facesFolder||assets){
+          if(targets.core){
             const backPng=await toBlob(renderedBack);
             if(facesFolder)addStored(facesFolder,'shared-back.png',backPng);
             if(assets)addStored(assets,'shared-back.png',backPng);
