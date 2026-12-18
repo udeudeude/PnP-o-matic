@@ -303,12 +303,12 @@ async function loadArtwork(e){
   try{
     // ZIP archives are unpacked locally. Never extract paths or non-image files.
     // Cap entry counts and expanded bytes before creating File objects.
-    if(selected.length===1&&/\\.zip$/i.test(selected[0].name)){
+    if(selected.length===1&&/\.zip$/i.test(selected[0].name)){
       $('status').textContent='Opening card ZIP…';
       const archive=await JSZip.loadAsync(selected[0],{checkCRC32:true});
-      const entries=Object.values(archive.files).filter(x=>!x.dir&&!x.name.startsWith('__MACOSX/')&&!/(^|\\/)\\./.test(x.name));
+      const entries=Object.values(archive.files).filter(x=>!x.dir&&!x.name.startsWith('__MACOSX/')&&!/(^|\/)\./.test(x.name));
       if(entries.length>1000)throw Error('ZIP contains too many files (maximum 1000).');
-      const imageEntries=entries.filter(x=>/\\.(png|jpe?g)$/i.test(x.name));
+      const imageEntries=entries.filter(x=>/\.(png|jpe?g)$/i.test(x.name));
       if(!imageEntries.length)throw Error('ZIP has no PNG or JPEG cards.');
       if(imageEntries.length!==entries.length)throw Error('ZIP contains unsupported files. Include only card images.');
       let total=0;
@@ -319,7 +319,7 @@ async function loadArtwork(e){
         total+=data.byteLength;
         if(total>250*1024*1024)throw Error('ZIP expands beyond the 250 MB import limit.');
         const filename=entry.name.split('/').pop();
-        extracted.push(new File([data],filename,{type:/\\.png$/i.test(filename)?'image/png':'image/jpeg'}));
+        extracted.push(new File([data],filename,{type:/\.png$/i.test(filename)?'image/png':'image/jpeg'}));
       }
       selected.splice(0,selected.length,...extracted);
       $('status').textContent='Found '+selected.length+' cards in ZIP.';
