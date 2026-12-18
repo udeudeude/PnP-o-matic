@@ -244,7 +244,7 @@ async function refresh(){
     let pdf,unscaled,n;
     if(showTemplate&&templateImage){
       cv=document.createElement('canvas');
-      const scale=Math.min(2.5,850/templateImage.naturalWidth,1200/templateImage.naturalHeight);
+      const scale=CardLayout.previewScale(templateImage.naturalWidth,templateImage.naturalHeight);
       cv.width=Math.max(1,Math.ceil(templateImage.naturalWidth*scale));
       cv.height=Math.max(1,Math.ceil(templateImage.naturalHeight*scale));
       cv.getContext('2d').drawImage(templateImage,0,0,cv.width,cv.height);
@@ -253,7 +253,7 @@ async function refresh(){
       n=Math.min(idx,pdf.numPages-1);
       const p=await pdf.getPage(n+1);
       unscaled=p.getViewport({scale:1});
-      const scale=Math.min(2.5,850/unscaled.width);
+      const scale=CardLayout.previewScale(unscaled.width,unscaled.height);
       if(previewMode===0){cv=await renderCard(p,scale);}
       else{
         const vp=p.getViewport({scale}),ctxCanvas=document.createElement('canvas');

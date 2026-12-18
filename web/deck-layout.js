@@ -174,5 +174,14 @@
     }
   }
 
-  return Object.freeze({ MAX_TEXTURE, MAX_PER_SHEET, planSheet, partitionDeck, planSpriteSheet, partitionSprites, visibleBox, trimFromBoxes, normalizeRotation, displaySize, sourceInsetsToDisplay, displayInsetsToSource, trimSourceBox, rotatedFormPlacement });
+  // Bound temporary AND visible PDF preview canvases. Previously the width
+  // limit alone permitted a narrow, very tall PDF to create a 35,000-pixel
+  // canvas on Safari. Reserve one pixel against floating-point ceil rounding.
+  function previewScale(width,height) {
+    if (![width,height].every(n=>Number.isFinite(n)&&n>0))
+      throw new RangeError('Invalid PDF preview page dimensions.');
+    return Math.min(2.5,849/width,1199/height);
+  }
+
+  return Object.freeze({ MAX_TEXTURE, MAX_PER_SHEET, previewScale, planSheet, partitionDeck, planSpriteSheet, partitionSprites, visibleBox, trimFromBoxes, normalizeRotation, displaySize, sourceInsetsToDisplay, displayInsetsToSource, trimSourceBox, rotatedFormPlacement });
 });

@@ -1446,3 +1446,40 @@ test('blank trim fields must not become zero or leave a stale finished export',
     await new Promise(resolve=>server.close(resolve));
   }
 });
+
+test('tall PDF never allocates an unbounded Safari preview in either view mode',
+  {timeout:90000},async()=>{
+  const server=await serve(),browser=await browserType.launch({
+    headless:true,...(browserType===chromium?{args:['--no-sandbox']}:{})
+  });
+  try{
+    const page=await browser.newPage();
+    const libs={
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js':'node_modules/pdfjs-dist/build/pdf.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js':'node_modules/pdfjs-dist/build/pdf.worker.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js':'node_modules/pdf-lib/dist/pdf-lib.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js':'node_modules/jszip/dist/jszip.min.js'
+    };
+    for(const [url,file] of Object.entries(libs))
+      await page.route(url,route=>route.fulfill({path:path.join(root,file)}));
+    await page.goto('http://127.0.0.1:'+server.address().port+'/',{waitUntil:'load'});
+    const doc=await PDFLib.PDFDocument.create(),tall=doc.addPage([180,14000]);
+    tall.drawRectangle({x:0,y:0,width:180,height:14000,color:PDFLib.rgb(.1,.4,.7)});
+    const failures=[];
+    page.on('pageerror',error=>failures.push(error.message));
+    await page.locator('#art').setInputFiles({
+      name:'tall-print-sheet.pdf',mimeType:'application/pdf',buffer:Buffer.from(await doc.save())
+    });
+    for(const [view,label] of [[0,'Finished card 1 / 1'],[1,'Source 1 / 1']]){
+      if(view)await page.locator('#mode').click();
+      await page.waitForFunction(expected=>{
+        const c=document.querySelector('#canvas');
+        return document.querySelector('#page').textContent===expected&&c.width>0&&c.height>0;
+      },label,{timeout:20000});
+      const dims=await page.locator('#canvas').evaluate(c=>[c.width,c.height]);
+      assert.ok(dims[0]<=850&&dims[1]<=1200,
+        'A '+label+' preview exceeded 850 × 1200: '+dims.join(' × '));
+    }
+    assert.deepEqual(failures,[]);
+  }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
+});

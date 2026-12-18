@@ -1,7 +1,7 @@
 'use strict';
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { MAX_TEXTURE, planSheet, partitionDeck, planSpriteSheet, partitionSprites, visibleBox, trimFromBoxes, normalizeRotation, displaySize, sourceInsetsToDisplay, displayInsetsToSource, trimSourceBox, rotatedFormPlacement } = require('../web/deck-layout.js');
+const { MAX_TEXTURE, previewScale, planSheet, partitionDeck, planSpriteSheet, partitionSprites, visibleBox, trimFromBoxes, normalizeRotation, displaySize, sourceInsetsToDisplay, displayInsetsToSource, trimSourceBox, rotatedFormPlacement } = require('../web/deck-layout.js');
 
 test('every supported face count has a reserved hidden cell and fits texture limits', () => {
   for (let n = 1; n <= 69; n++) {
@@ -104,4 +104,23 @@ test('rotated vector form placement exactly fills its displayed page',()=>{
     assert.ok(Math.abs(Math.max(...xs)-dim.width)<1e-8);
     assert.ok(Math.abs(Math.max(...ys)-dim.height)<1e-8);
   }
+});
+
+test('PDF and image-template previews never create giant narrow canvases',()=>{
+  // A 14,000-point-tall page used to render at scale 2.5, allocating a
+  // 35,000-pixel-high preview on browsers with smaller canvas limits.
+  for(const [width,height] of [
+    [180,14000],[14000,180],[612,792],[240,340],[1,10000000],
+    [10000000,1],[10000000,10000000]
+  ]){
+    const scale=previewScale(width,height);
+    assert.ok(scale>0&&scale<=2.5);
+    assert.ok(Math.ceil(width*scale)<=850,
+      'Preview width should be bounded for '+width+' × '+height);
+    assert.ok(Math.ceil(height*scale)<=1200,
+      'Preview height should be bounded for '+width+' × '+height);
+  }
+  assert.equal(previewScale(100,100),2.5,'Small previews retain normal enlargement');
+  for(const dimensions of [[0,100],[-10,200],[NaN,100],[Infinity,100],[100,0]])
+    assert.throws(()=>previewScale(...dimensions),/Invalid PDF preview/);
 });
