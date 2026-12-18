@@ -417,9 +417,11 @@ Outstanding work remains genuine manufacturer templates, actual platform imports
 - Added six unit tests covering normal WebP, automatic PNG, null WebP, throwing WebP, existing PNG reuse, and total encoder failure.
 - Added a complete browser PDF-to-ZIP regression that deliberately makes WebP encoding return null, then inspects the resulting Board Game Arena sprite name, PNG signature and archive manifest in Chromium and Linux WebKit.
 
-### Verification status
-- These changes are committed with executable regressions; verify the new revision's GitHub Actions results before claiming a pass. No actual Board Game Arena Studio import has been conducted.
-- Previous cycle-20 general CI [run 50189952096](https://github.com/udeudeude/PnP-o-matic/actions/runs/50189952096) is now confirmed successful, including the macOS build and packaging.
+### Verification
+- [Digital Card Finisher Tests run 50198544982](https://github.com/udeudeude/PnP-o-matic/actions/runs/50198544982) **passed all three jobs on commit bcc47ede**: 53/53 unit tests, 23/23 Chromium browser tests, and 22/22 executed Linux WebKit tests, with one intentional WebKit-only stress-test skip. Zero failures. The new full browser regression deliberately forced WebP encoding to return null and verified the Board Game Arena PNG sprite's actual bytes, filename and archive manifest in both engines.
+- [General CI run 50198545020](https://github.com/udeudeude/PnP-o-matic/actions/runs/50198545020) **passed** on the same commit, including Swift tests, the universal macOS build and package verification.
+- The [implementation and browser regression commit](https://github.com/udeudeude/PnP-o-matic/commit/6753df066dc5c5fee1db2282b25f06faca1cf005) and [test-matrix registration commit](https://github.com/udeudeude/PnP-o-matic/commit/bcc47ede831ebab301c1ab1854cc7cbc10713312) are on main. No actual Board Game Arena Studio import or physical Apple Safari device test has been conducted.
+- Previous cycle-20 general CI [run 50189952096](https://github.com/udeudeude/PnP-o-matic/actions/runs/50189952096) also completed successfully, including the macOS build and packaging.
 
 ### Remaining release blockers
 - Genuine manufacturer templates and measured cutline accuracy; imports in each of the seven tabletop services; physical Apple Safari and high-resolution multi-hundred-card memory testing; and administrator activation of GitHub Pages with a verified live site.
