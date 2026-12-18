@@ -249,6 +249,10 @@ test('repeated cards cross the 69-card sheet boundary without duplicating PNG fa
     const bgaSprite=manifest.board_game_arena[0];
     assert.ok(zip.file('board-game-arena/'+bgaSprite.file));
     assert.ok(bgaSprite.file.endsWith('.webp')||bgaSprite.file.endsWith('.png'));
+    assert.equal(manifest.board_game_arena_css,'board-game-arena/sprites.css');
+    const bgaCss=await zip.file(manifest.board_game_arena_css).async('string');
+    assert.match(bgaCss,/pnp-bga-face-1 \{[^\n]*background-position: 0% 0%/);
+    assert.match(bgaCss,/pnp-bga-face-2 \{[^\n]*img\/cards-01\.(webp|png)/);
 
     for(const sheet of manifest.tabletop_simulator) {
       assert.equal(sheet.hidden_slot_index,sheet.columns*sheet.rows-1);
@@ -1530,6 +1534,10 @@ test('Board Game Arena export falls back to PNG when Safari-style WebP encoding 
     assert.equal(front.subarray(1,4).toString('ascii'),'PNG');
     assert.equal(zip.file('board-game-arena/cards-01.webp'),null);
     assert.ok(zip.file('board-game-arena/back.png'));
+    const css=await zip.file('board-game-arena/sprites.css').async('string');
+    assert.match(css,/pnp-bga-face-1 \{[^\n]*img\/cards-01\.png/);
+    assert.ok(!css.includes('cards-01.webp'));
+    assert.equal(manifest.board_game_arena_css,'board-game-arena/sprites.css');
   } finally {
     await browser.close();
     await new Promise(resolve=>server.close(resolve));

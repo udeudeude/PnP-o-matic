@@ -37,7 +37,8 @@ Reference workflows: [Screentop.gg](https://screentop.gg/create) and [Dextrous e
 
 - ZIP folder: `board-game-arena/`.
 - Each `cards-NN.webp` (or `.png` if the browser cannot encode WebP) is a sprite sheet without a reserved hidden cell. Copy images into your game's `img/` directory.
-- The `board_game_arena` entries in `manifest.json` specify the grid dimensions and first card index. Use them when defining CSS backgrounds. The game must also implement its own state and actions.
+- `sprites.css` generates a named selector for **every unique card face**, including multiple sheets and PNG fallback. Copy the card images and `back.png` into the game's `img/` directory, and append these CSS rules to the game's `YourGameName.css` **at the project root**. Apply `pnp-bga-card pnp-bga-face-N` to face elements; use `pnp-bga-card pnp-bga-back` for backs. The default card width is at most 180 pixels and may be changed in your game CSS.
+- `manifest.json` records the stylesheet filename (`board_game_arena_css`), atlas dimensions and source face order. See the [official stylesheet documentation](https://doc.studio.boardgamearena.com/framework-documentation/front-end/game-interface-stylesheet/) for use with a game card manager. The game must separately implement its own state and actions.
 - The exporter prepares graphical assets, **not a playable Board Game Arena implementation**. The service does not provide general unrestricted game uploads.
 
 Official reference: [Board Game Arena Studio: Images](https://doc.studio.boardgamearena.com/framework-documentation/front-end/game-art/).

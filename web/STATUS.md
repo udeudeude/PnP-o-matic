@@ -425,3 +425,15 @@ Outstanding work remains genuine manufacturer templates, actual platform imports
 
 ### Remaining release blockers
 - Genuine manufacturer templates and measured cutline accuracy; imports in each of the seven tabletop services; physical Apple Safari and high-resolution multi-hundred-card memory testing; and administrator activation of GitHub Pages with a verified live site.
+
+## Cycle 22 — December 17, 2026
+
+### Board Game Arena integration defect repaired
+- Inspected the passing cycle-21 WebP/PNG fallback and official Board Game Arena Studio guidance. Previous exports lacked usable CSS sprite declarations: users had to manually compute exact offsets for every face across possibly many grids, risking displaying incorrect cards.
+- Export now generates `board-game-arena/sprites.css`, with face-specific classes, correct percentage positioning for single-row/column and multi-sheet grids, and references to the actual PNG/WebP extension. The manifest records the stylesheet location.
+- Added four Node mapping and rejection tests plus actual PDF-to-ZIP browser assertions for normal encoding and forced PNG fallback. Updated the integration instructions. The stylesheet is prepared source, not an actual Board Game Arena import or playable game.
+
+### Verification and remaining blockers
+- A standalone Node syntax/geometry smoke test passed before integration. The full GitHub Actions unit, Chromium, Linux WebKit and macOS workflows need checking against this commit before their results are claimed.
+- Official [BGA Studio CSS guidance](https://doc.studio.boardgamearena.com/framework-documentation/front-end/game-interface-stylesheet/) requires project-root CSS and artwork in `img/`.
+- Genuine manufacturer templates and measured calibration, actual third-party imports, physical Apple Safari and high-resolution large-deck memory tests, and public GitHub Pages activation remain unverified.
