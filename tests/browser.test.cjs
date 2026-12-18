@@ -841,6 +841,8 @@ test('selective exports omit unselected platform payloads and recover after chan
       'Tabletopia must retain the unique front images referred to by its quantity map.');
     assert.ok(zip.file('tabletopia/card-map.csv'));
     assert.ok(zip.file('tabletopia/back.png'));
+    assert.equal(zip.file('individual-cards/shared-back.png'),null,
+      'A platform-only deck must not encode an unrequested print-resolution back');
     assert.equal(zip.file('trimmed-cards.pdf'),null);
     assert.equal(zip.file('platform-assets/card-001.png'),null);
     assert.equal(zip.file('playingcards-io/card-00001.png'),null);
