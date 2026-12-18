@@ -1,0 +1,27 @@
+name: Real Manufacturer Template Acceptance
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'web/template-detect.js'
+      - 'tests/manufacturer-live.test.cjs'
+      - '.github/workflows/manufacturer-template.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  game-crafter:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save --no-package-lock pngjs
+      - name: Download official Game Crafter poker template
+        run: |
+          curl --fail --location --retry 3 --output /tmp/poker-card.png https://s3.amazonaws.com/www.thegamecrafter.com/templates/poker-card.png
+          file /tmp/poker-card.png
+      - name: Check real trim geometry
+        run: node tests/manufacturer-live.test.cjs /tmp/poker-card.png
