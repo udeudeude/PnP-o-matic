@@ -4,7 +4,7 @@
 :root{font:16px system-ui,sans-serif;color:#e9edf4;background:#111722}*{box-sizing:border-box}body{margin:0}header{padding:24px max(20px,calc((100vw - 1100px)/2));background:#1b2636;border-bottom:1px solid #3a485b}h1{margin:0;font-size:1.7rem}p{line-height:1.5;color:#bac6d7}main{max-width:1100px;margin:auto;padding:22px;display:grid;grid-template-columns:330px 1fr;gap:22px}.panel{background:#1b2636;border:1px solid #35455b;border-radius:14px;padding:18px;margin-bottom:16px}h2{font-size:1.05rem;margin:0 0 15px}label{display:block;margin:12px 0 4px;font-size:.9rem}input,select,button{font:inherit}input[type=file]{width:100%;font-size:.8rem}input[type=number],input[type=text],select{width:100%;padding:9px;background:#0e1723;color:white;border:1px solid #53647a;border-radius:7px}button{background:#81d4b0;color:#09251c;border:0;border-radius:8px;padding:12px 16px;font-weight:700;cursor:pointer}button:disabled{opacity:.4;cursor:not-allowed}#download:not([hidden]){display:inline-block;margin-top:12px;padding:10px 14px;border-radius:8px;background:#d6e4ff;color:#162840;font-weight:700;text-decoration:none}#download[hidden],#cancel[hidden]{display:none}.secondary{background:#35465b;color:white}button+button{margin-left:6px}#preview-controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}#preview-controls button{margin-left:0}#page{min-width:74px;text-align:center}.grid{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}.preview{min-height:450px;display:grid;place-items:center;background-color:#fff;background-image:linear-gradient(45deg,#ddd 25%,transparent 25%),linear-gradient(-45deg,#ddd 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#ddd 75%),linear-gradient(-45deg,transparent 75%,#ddd 75%);background-size:24px 24px;background-position:0 0,0 12px,12px -12px,-12px 0;border-radius:10px;overflow:hidden;padding:18px}.preview canvas{max-width:100%;max-height:62vh;object-fit:contain;box-shadow:0 5px 25px #0005}#status{white-space:pre-wrap;font-size:.87rem;color:#a7d9c6}small{color:#aebbd0}footer{max-width:1100px;margin:20px auto;padding:15px;color:#9aa9bc}@media(max-width:750px){main{grid-template-columns:1fr}.preview{min-height:300px}}  .targets{margin:14px 0;border:1px solid #53647a;border-radius:9px;padding:8px 12px 12px}.targets legend{font-weight:650;font-size:.91rem;padding:0 6px}.target-grid label{display:flex;align-items:center;gap:10px;min-height:42px;margin:0;font-size:.88rem;cursor:pointer}.target-grid input{width:19px;height:19px;flex-shrink:0;accent-color:#81d4b0} </style></head>
 <body><header><h1>PnP-o-matic <span style="font-weight:400;color:#81d4b0">/ Digital Card Finisher</span></h1><p>Convert print-ready card PDFs or image decks into trimmed cards, transparent images, and virtual tabletop assets. Processing stays on this device.</p></header>
 <main><section>
-<div class="panel"><h2>1. Source files</h2><label for="art">Artwork PDF or individual PNG/JPEG cards</label><input id="art" type="file" accept="application/pdf,image/png,image/jpeg,.pdf,.png,.jpg,.jpeg" multiple><p><small>Choose one PDF, or select all card images together. Images use natural filename order (card-2 before card-10); back.png or shared-back.png goes last. Image files are interpreted at 300 pixels per inch. JPEG camera rotation and mirroring are handled automatically.</small></p><label for="template">Manufacturer template (PDF or PNG/JPEG)</label><input id="template" type="file" accept="application/pdf,image/png,image/jpeg,.pdf,.png,.jpg,.jpeg"><p><small>A matching template PDF, PNG or JPEG can provide the colored cut line. Inspect suggested cuts before exporting.</small></p><p><small><strong>Official manufacturer templates:</strong> <a href="https://s3.amazonaws.com/www.thegamecrafter.com/templates/poker-card.png" target="_blank" rel="noopener noreferrer" style="color:#81d4b0">The Game Crafter poker PNG</a> · <a href="https://pandagm.com/tools/" target="_blank" rel="noopener noreferrer" style="color:#81d4b0">Panda templates and PDF generator</a> · <a href="MANUFACTURER-TEMPLATES.md" style="color:#81d4b0">Sizes and instructions</a>. Download a template, then select it above. Presets are starting measurements, not verified die lines.</small></p></div>
+<div class="panel"><h2>1. Source files</h2><label for="art">Artwork PDF or individual PNG/JPEG cards</label><input id="art" type="file" accept="application/pdf,image/png,image/jpeg,application/zip,.pdf,.png,.jpg,.jpeg,.zip" multiple><p><small>Choose one PDF, or select all card images together. Images use natural filename order (card-2 before card-10); back.png or shared-back.png goes last. Image files are interpreted at 300 pixels per inch. JPEG camera rotation and mirroring are handled automatically.</small></p><label for="folder">Or choose a folder of card images</label><input id="folder" type="file" webkitdirectory multiple><label for="template">Manufacturer template (PDF or PNG/JPEG)</label><input id="template" type="file" accept="application/pdf,image/png,image/jpeg,.pdf,.png,.jpg,.jpeg"><p><small>A matching template PDF, PNG or JPEG can provide the colored cut line. Inspect suggested cuts before exporting.</small></p><p><small><strong>Official manufacturer templates:</strong> <a href="https://s3.amazonaws.com/www.thegamecrafter.com/templates/poker-card.png" target="_blank" rel="noopener noreferrer" style="color:#81d4b0">The Game Crafter poker PNG</a> · <a href="https://pandagm.com/tools/" target="_blank" rel="noopener noreferrer" style="color:#81d4b0">Panda templates and PDF generator</a> · <a href="MANUFACTURER-TEMPLATES.md" style="color:#81d4b0">Sizes and instructions</a>. Download a template, then select it above. Presets are starting measurements, not verified die lines.</small></p></div>
 <div class="panel"><h2>2. Trim geometry</h2><label for="profile">Manufacturer preset</label><select id="profile"><option value="manual">Custom / manual measurements</option><option value="panda">Panda standard cards (3 mm bleed, 2.5 mm radius)</option><option value="tgc">The Game Crafter cards (1/8 inch bleed; verify radius)</option></select><div class="grid"><div><label>Left bleed (mm)</label><input id="left" type="number" step=".1" value="3"></div><div><label>Right bleed (mm)</label><input id="right" type="number" step=".1" value="3"></div><div><label>Top bleed (mm)</label><input id="top" type="number" step=".1" value="3"></div><div><label>Bottom bleed (mm)</label><input id="bottom" type="number" step=".1" value="3"></div><div><label>Corner radius (mm)</label><input id="radius" type="number" min="0" step=".1" value="3"></div><div><label>PNG resolution (pixels/in)</label><input id="dpi" type="number" min="72" max="600" step="1" value="300"></div></div><button id="detect" class="secondary" type="button">Read PDF TrimBox</button><button id="detectOutline" class="secondary" type="button">Find colored cut line</button><p><small>Uses an explicit TrimBox from artwork, or a same-sized template. Otherwise enter measurements manually. Rounded corners are clipped with antialiasing.</small></p></div>
 <div class="panel"><h2>3. Deck export</h2><label>Card back</label><select id="back"><option value="none">No back</option><option value="last">Last PDF page or image is the common back</option></select><label for="copies">Default copies per face</label><input id="copies" type="number" min="1" max="99" value="1"><label for="overrides">Per-face quantity overrides (optional)</label><input id="overrides" type="text" spellcheck="false" placeholder="e.g. 1:3, 5:2" aria-describedby="quantitySummary"><p><small>Use face number:copies, separated by commas. For example 1:3, 5:2 makes three copies of face 1 and two of face 5; other faces use the default.</small></p><p id="quantitySummary" aria-live="polite"><small>Load artwork to calculate deck size.</small></p><fieldset class="targets"><legend>Include in ZIP</legend><div class="target-grid"><label><input type="checkbox" id="target_core" checked> Finished cards (PNGs and PDFs)</label><label><input type="checkbox" id="target_tabletop_simulator" checked> Tabletop Simulator</label><label><input type="checkbox" id="target_tabletop_playground" checked> Tabletop Playground</label><label><input type="checkbox" id="target_tabletopia" checked> Tabletopia</label><label><input type="checkbox" id="target_playingcards_io" checked> PlayingCards.io</label><label><input type="checkbox" id="target_screentop" checked> Screentop.gg</label><label><input type="checkbox" id="target_board_game_arena" checked> Board Game Arena</label><label><input type="checkbox" id="target_virtualtabletop_io" checked> VirtualTabletop.io</label></div><small>All outputs are selected by default. Uncheck unused services to reduce download size and processing.</small></fieldset><p id="budgetSummary" aria-live="polite"><small>Export resource estimate appears after loading artwork.</small></p><p><small>Every ZIP includes a manifest and card quantity map. Finished cards adds transparent PNGs, vector PDF and contact sheet; each tabletop option adds only its selected platform assets.</small></p><button id="export" disabled>Export ZIP</button><button id="cancel" class="secondary" type="button" hidden>Cancel export</button><a id="download" hidden download="pnp-o-matic-digital-cards.zip">Download finished ZIP</a><p id="status" role="status">Choose a PDF or card images to begin.</p></div>
 </section><section><div class="panel"><h2>Live preview</h2><div id="preview-controls"><button id="prev" class="secondary" disabled>Previous</button><span id="page">No file</span><button id="next" class="secondary" disabled>Next</button><button id="mode" class="secondary">View source + cut line</button></div><div class="preview"><canvas id="canvas"></canvas></div><p><small>The preview shows the finished shape. Transparent corners appear over the checkerboard. The PDF export uses a vector clipping path where supported.</small></p></div></section></main><footer>Runs in your browser. No artwork is sent to a server. Libraries load from a public content delivery network on first visit.</footer>
@@ -43,7 +43,7 @@ function invalidateDownload(){
   if(downloadUrl){URL.revokeObjectURL(downloadUrl);downloadUrl=null;}
   link.hidden=true;link.removeAttribute('href');
 }
-const lockIds=['art','template','profile','left','right','top','bottom','radius',
+const lockIds=['art','folder','template','profile','left','right','top','bottom','radius',
   'dpi','back','copies','overrides','detect','detectOutline','mode','prev','next',
   ...CardExporter.targetNames.map(name=>'target_'+name)];
 function lockInputs(locked){
@@ -284,7 +284,7 @@ async function refresh(){
     if(cv){cv.width=0;cv.height=0;}
   }
 }
-$('art').addEventListener('change',async e=>{
+async function loadArtwork(e){
   const token=++sourceLoadSeq;
   const geometryVersion=++detectSeq,manualVersion=manualGeometrySeq;
   // A replacement must immediately invalidate the prior export and artwork,
@@ -301,6 +301,29 @@ $('art').addEventListener('change',async e=>{
   updateModeButton();updateQuantityPreview();updateBudgetPreview();
   if(!selected.length){$('status').textContent='Choose a PDF or card images to begin.';return;}
   try{
+    // ZIP archives are unpacked locally. Never extract paths or non-image files.
+    // Cap entry counts and expanded bytes before creating File objects.
+    if(selected.length===1&&/\\.zip$/i.test(selected[0].name)){
+      $('status').textContent='Opening card ZIP…';
+      const archive=await JSZip.loadAsync(selected[0],{checkCRC32:true});
+      const entries=Object.values(archive.files).filter(x=>!x.dir&&!x.name.startsWith('__MACOSX/')&&!/(^|\\/)\\./.test(x.name));
+      if(entries.length>1000)throw Error('ZIP contains too many files (maximum 1000).');
+      const imageEntries=entries.filter(x=>/\\.(png|jpe?g)$/i.test(x.name));
+      if(!imageEntries.length)throw Error('ZIP has no PNG or JPEG cards.');
+      if(imageEntries.length!==entries.length)throw Error('ZIP contains unsupported files. Include only card images.');
+      let total=0;
+      const extracted=[];
+      for(const entry of imageEntries){
+        if(token!==sourceLoadSeq)return;
+        const data=await entry.async('uint8array');
+        total+=data.byteLength;
+        if(total>250*1024*1024)throw Error('ZIP expands beyond the 250 MB import limit.');
+        const filename=entry.name.split('/').pop();
+        extracted.push(new File([data],filename,{type:/\\.png$/i.test(filename)?'image/png':'image/jpeg'}));
+      }
+      selected.splice(0,selected.length,...extracted);
+      $('status').textContent='Found '+selected.length+' cards in ZIP.';
+    }
     const images=selected.every(CardImageSource.isImageFile);
     let bytes,converted=null;
     if(images){
@@ -371,7 +394,9 @@ $('art').addEventListener('change',async e=>{
     updateQuantityPreview();updateBudgetPreview();
     $('status').textContent='Cannot load artwork: '+e.message;
   }
-});
+}
+$('art').addEventListener('change',loadArtwork);
+$('folder').addEventListener('change',loadArtwork);
 $('template').addEventListener('change',async e=>{
   const token=++templateLoadSeq,geometryVersion=++detectSeq;
   templatePending=true;
@@ -643,7 +668,7 @@ header p,footer{display:none}
  const banner=document.createElement('div');banner.id='guided-status';
  banner.setAttribute('role','status');banner.setAttribute('aria-live','polite');
  main.prepend(banner);
- const art=$('art'),status=$('status'),exportButton=$('export'),download=$('download');
+ const art=$('art'),folder=$('folder'),status=$('status'),exportButton=$('export'),download=$('download');
  const originalHeader=sourcePanel.querySelector('h2');if(originalHeader)originalHeader.textContent='1. Add your cards';
  const previewHeader=preview.querySelector('h2');if(previewHeader)previewHeader.textContent='2. Check the cut';
  const exportHeader=exportPanel.querySelector('h2');if(exportHeader)exportHeader.textContent='3. Download';
@@ -666,10 +691,10 @@ header p,footer{display:none}
  const exportInfo=exportPanel.querySelectorAll('p');
  exportInfo.forEach(p=>{if(p.id!=='status')p.hidden=true;});
  const previewInfo=preview.querySelector('p');if(previewInfo)previewInfo.hidden=true;
- const help=document.createElement('p');help.textContent='Upload a PDF or select your card images.';sourcePanel.append(help);
+ const help=document.createElement('p');help.textContent='Choose a PDF, ZIP, folder, or card images.';sourcePanel.append(help);
  const render=()=>{
    const message=status.textContent.trim();
-   const hasArt=art.files&&art.files.length>0;
+   const hasArt=(art.files&&art.files.length>0)||(folder.files&&folder.files.length>0);
    const error=/failed|invalid|error|cannot|mismatch|no unambiguous|unusable/i.test(message);
    const complete=!download.hidden&&!!download.getAttribute('href');
    const working=!exportButton.disabled&&/rendering|compressing|exporting/i.test(message);
@@ -680,7 +705,7 @@ header p,footer{display:none}
  const observer=new MutationObserver(render);
  observer.observe(status,{childList:true,characterData:true,subtree:true});
  observer.observe(download,{attributes:true,attributeFilter:['hidden','href']});
- art.addEventListener('change',render);
+ art.addEventListener('change',render);folder.addEventListener('change',render);
  render();
 })();
 </script></body></html>
