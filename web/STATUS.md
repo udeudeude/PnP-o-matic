@@ -408,3 +408,18 @@ Outstanding work remains genuine manufacturer templates, actual platform imports
 2. Execute actual imports into all seven named tabletop services; preparation of assets and manifests is not a compatibility certification.
 3. Measure high-resolution, multi-hundred-card exports on physical iPhone, iPad and Mac Safari, including final ZIP memory pressure.
 4. Activate GitHub Pages using repository settings and independently verify the live URL before public release.
+
+## Cycle 21 — December 17, 2026
+
+### Board Game Arena encoder reliability
+- Inspected current main, cycle-20 verification and the asset exporter. Found that when a browser's optional WebP canvas encoder calls back with null (or throws), the entire ZIP export fails, despite the documented PNG fallback. This can affect Safari/WebKit and memory-constrained devices.
+- Added `encodeBgaSprite` to accept real WebP, reuse the already encoded PNG from Screentop or Tabletop Playground, accept a browser's automatic PNG fallback, or explicitly retry PNG after a null/throwing WebP encoder. A failing PNG encoder still aborts honestly rather than writing invalid artwork.
+- Added six unit tests covering normal WebP, automatic PNG, null WebP, throwing WebP, existing PNG reuse, and total encoder failure.
+- Added a complete browser PDF-to-ZIP regression that deliberately makes WebP encoding return null, then inspects the resulting Board Game Arena sprite name, PNG signature and archive manifest in Chromium and Linux WebKit.
+
+### Verification status
+- These changes are committed with executable regressions; verify the new revision's GitHub Actions results before claiming a pass. No actual Board Game Arena Studio import has been conducted.
+- Previous cycle-20 general CI [run 50189952096](https://github.com/udeudeude/PnP-o-matic/actions/runs/50189952096) is now confirmed successful, including the macOS build and packaging.
+
+### Remaining release blockers
+- Genuine manufacturer templates and measured cutline accuracy; imports in each of the seven tabletop services; physical Apple Safari and high-resolution multi-hundred-card memory testing; and administrator activation of GitHub Pages with a verified live site.

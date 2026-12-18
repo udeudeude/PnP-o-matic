@@ -35,6 +35,19 @@
     return new Promise((resolve,reject) =>
       canvas.toBlob(value => value ? resolve(value) : reject(Error('PNG encoding failed')), 'image/png'));
   }
+  // Safari and some other browsers may return PNG for a WebP request, or
+  // produce no blob at all. A failed optional encoder must not abort an
+  // otherwise valid Board Game Arena image export.
+  async function encodeBgaSprite(canvas, existingPng=null) {
+    let candidate=null;
+    try {
+      candidate=await new Promise(resolve=>canvas.toBlob(resolve,'image/webp',.88));
+    } catch (_) { /* WebP is an optional encoder; try PNG below. */ }
+    if(candidate?.type==='image/webp')return {blob:candidate,ext:'webp'};
+    if(existingPng)return {blob:existingPng,ext:'png'};
+    if(candidate?.type==='image/png')return {blob:candidate,ext:'png'};
+    return {blob:await toBlob(canvas),ext:'png'};
+  }
 
   function makeCanvas(width,height) {
     if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width<1 || height<1)
@@ -258,11 +271,9 @@
       if(playground)addStored(playground,pngName,spritePng);
       let webName=null;
       if(bga){
-        const image=await new Promise((resolve,reject)=>
-          sprite.toBlob(b=>b?resolve(b):reject(Error('Sprite encoding failed')),'image/webp',.88));
-        const ext=image.type==='image/webp'?'webp':'png';
-        webName=base+'.'+ext;
-        addStored(bga,webName,image);
+        const encoded=await encodeBgaSprite(sprite,spritePng);
+        webName=base+'.'+encoded.ext;
+        addStored(bga,webName,encoded.blob);
       }
       const g=spriteGroups[spriteGroupIndex];
       const mapping={file:pngName,asset_name:'pnp_cards_'+n,columns:spritePlan.columns,
@@ -425,5 +436,5 @@
       if(!finished)report('Export interrupted.');
     }
   }
-  return Object.freeze({exportDeck,cardName,normalizeTargets,targetNames});
+  return Object.freeze({exportDeck,cardName,normalizeTargets,targetNames,encodeBgaSprite});
 });

@@ -1483,3 +1483,55 @@ test('tall PDF never allocates an unbounded Safari preview in either view mode',
     assert.deepEqual(failures,[]);
   }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
 });
+
+test('Board Game Arena export falls back to PNG when Safari-style WebP encoding returns null',
+  {timeout:180000},async()=>{
+  const server=await serve();
+  const browser=await browserType.launch({headless:true,
+    ...(browserType===chromium?{args:['--no-sandbox']}:{})});
+  try {
+    const page=await browser.newPage({acceptDownloads:true});
+    const libraries={
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js':'node_modules/pdfjs-dist/build/pdf.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js':'node_modules/pdfjs-dist/build/pdf.worker.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js':'node_modules/pdf-lib/dist/pdf-lib.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js':'node_modules/jszip/dist/jszip.min.js'
+    };
+    for(const [url,file] of Object.entries(libraries))
+      await page.route(url,route=>route.fulfill({path:path.join(root,file)}));
+    await page.goto('http://127.0.0.1:'+server.address().port+'/');
+    await page.evaluate(()=>{
+      const original=HTMLCanvasElement.prototype.toBlob;
+      HTMLCanvasElement.prototype.toBlob=function(done,type,...args){
+        if(type==='image/webp'){done(null);return;}
+        return original.call(this,done,type,...args);
+      };
+    });
+    await page.locator('#art').setInputFiles({
+      name:'bga-encoder.pdf',mimeType:'application/pdf',buffer:await fixture(true)
+    });
+    await page.waitForFunction(()=>!document.querySelector('#export').disabled,
+      null,{timeout:15000});
+    for(const name of ['core','tabletop_simulator','tabletop_playground','tabletopia',
+      'playingcards_io','screentop','virtualtabletop_io'])
+      await page.locator('#target_'+name).uncheck();
+    await page.locator('#export').click();
+    await page.waitForFunction(()=>!document.querySelector('#download').hidden,
+      null,{timeout:120000});
+    const bytes=Buffer.from(await page.evaluate(async()=>{
+      const response=await fetch(document.querySelector('#download').href);
+      return Array.from(new Uint8Array(await response.arrayBuffer()));
+    }));
+    const zip=await JSZip.loadAsync(bytes);
+    const manifest=JSON.parse(await zip.file('manifest.json').async('string'));
+    assert.deepEqual(manifest.selected_targets,['board_game_arena']);
+    assert.equal(manifest.board_game_arena[0].file,'cards-01.png');
+    const front=await zip.file('board-game-arena/cards-01.png').async('nodebuffer');
+    assert.equal(front.subarray(1,4).toString('ascii'),'PNG');
+    assert.equal(zip.file('board-game-arena/cards-01.webp'),null);
+    assert.ok(zip.file('board-game-arena/back.png'));
+  } finally {
+    await browser.close();
+    await new Promise(resolve=>server.close(resolve));
+  }
+});
