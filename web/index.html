@@ -593,4 +593,94 @@ $('export').onclick=async()=>{
   }
 };
 })();
+</script><style>
+/* Guided workflow: essential actions first, expert controls on demand. */
+main{display:flex;flex-direction:column;max-width:850px;gap:0;padding:18px}
+main>section{display:contents}
+.panel{margin-bottom:16px;padding:clamp(16px,3vw,26px)}
+h2{font-size:1.22rem;margin-bottom:12px}
+header{padding:22px max(18px,calc((100vw - 850px)/2))}
+header p,footer{display:none}
+#guided-source{order:1}
+#guided-preview{order:2}
+#guided-export{order:3}
+#guided-advanced{order:4}
+#guided-source input[type=file]{border:2px dashed #739b99;background:#142c32;padding:22px 12px;border-radius:12px;cursor:pointer}
+#guided-source label[for=art]{font-size:1.04rem;font-weight:700}
+#guided-preview .preview{min-height:250px}
+#guided-export #export{width:100%;min-height:54px;font-size:1.12rem}
+#guided-export #download:not([hidden]){width:100%;text-align:center;min-height:50px}
+#guided-advanced{border:1px solid #53647a;border-radius:12px;margin-bottom:25px;background:#1b2636}
+#guided-advanced summary{padding:16px 20px;font-weight:700;cursor:pointer}
+#guided-advanced .panel{border:0;margin:0;padding-top:8px}
+#guided-advanced .targets{margin-top:12px}
+#guided-status{order:0;margin:0 0 15px;padding:12px 16px;border-radius:9px;background:#213c3a;color:#c4f4e0;font-weight:650;min-height:46px}
+#guided-status[data-state=empty]{background:#273342;color:#d7e3f3}
+#guided-status[data-state=error]{background:#4b3031;color:#ffe0e0}
+#guided-status[data-state=ready]{background:#204639;color:#d0ffe8}
+#status{margin:12px 0 0}
+#guided-export .targets{display:none}
+@media(max-width:750px){main{padding:12px}.preview{min-height:220px}}
+</style>
+<script>
+/* Presentation-only progressive disclosure. All original controls, identifiers,
+ * and event handlers remain intact for backward compatibility. */
+(()=>{
+ const $=id=>document.getElementById(id);
+ const main=document.querySelector('main');
+ const sections=main.querySelectorAll(':scope > section');
+ const source=sections[0].querySelectorAll(':scope > .panel');
+ const preview=sections[1].querySelector('.panel');
+ const sourcePanel=source[0],trimPanel=source[1],exportPanel=source[2];
+ sourcePanel.id='guided-source';preview.id='guided-preview';exportPanel.id='guided-export';
+ const advanced=document.createElement('details');advanced.id='guided-advanced';
+ const summary=document.createElement('summary');summary.textContent='Adjust settings and outputs';
+ advanced.append(summary,trimPanel);
+ // Preserve export selections in the advanced settings section.
+ const targets=exportPanel.querySelector('.targets');
+ if(targets)trimPanel.append(targets);
+ main.append(sourcePanel,preview,exportPanel,advanced);
+ const banner=document.createElement('div');banner.id='guided-status';
+ banner.setAttribute('role','status');banner.setAttribute('aria-live','polite');
+ main.prepend(banner);
+ const art=$('art'),status=$('status'),exportButton=$('export'),download=$('download');
+ const originalHeader=sourcePanel.querySelector('h2');if(originalHeader)originalHeader.textContent='1. Add your cards';
+ const previewHeader=preview.querySelector('h2');if(previewHeader)previewHeader.textContent='2. Check the cut';
+ const exportHeader=exportPanel.querySelector('h2');if(exportHeader)exportHeader.textContent='3. Download';
+ const trimHeader=trimPanel.querySelector('h2');if(trimHeader)trimHeader.textContent='Trim settings';
+ const templateLabel=sourcePanel.querySelector('label[for=template]');
+ const templateInput=$('template');
+ if(templateLabel&&templateInput){trimPanel.prepend(templateLabel,templateInput);}
+ // Move advanced quantity settings out of the primary export path.
+ for(const id of ['back','copies','overrides']){
+   const el=$(id);if(!el)continue;
+   const label=exportPanel.querySelector('label[for='+id+']')||
+      (id==='back'?Array.from(exportPanel.querySelectorAll('label')).find(x=>x.textContent.trim()==='Card back'):null);
+   if(label)trimPanel.append(label);
+   trimPanel.append(el);
+ }
+ const q=$('quantitySummary');if(q)trimPanel.append(q);
+ const budget=$('budgetSummary');if(budget)trimPanel.append(budget);
+ const intro=sourcePanel.querySelector('p');if(intro)intro.hidden=true;
+ const extra=sourcePanel.querySelectorAll('p');extra.forEach(p=>{if(p!==intro)p.hidden=true;});
+ const exportInfo=exportPanel.querySelectorAll('p');
+ exportInfo.forEach(p=>{if(p.id!=='status')p.hidden=true;});
+ const previewInfo=preview.querySelector('p');if(previewInfo)previewInfo.hidden=true;
+ const help=document.createElement('p');help.textContent='Upload a PDF or select your card images.';sourcePanel.append(help);
+ const render=()=>{
+   const message=status.textContent.trim();
+   const hasArt=art.files&&art.files.length>0;
+   const error=/failed|invalid|error|cannot|mismatch|no unambiguous|unusable/i.test(message);
+   const complete=!download.hidden&&!!download.getAttribute('href');
+   const working=!exportButton.disabled&&/rendering|compressing|exporting/i.test(message);
+   const state=error?'error':complete?'ready':hasArt?'loaded':'empty';
+   banner.dataset.state=state;
+   banner.textContent=error?'Check settings: '+message:complete?'✓ Cards ready to download':working?'Preparing cards…':hasArt?'✓ Cards selected. Check the preview, then download.':'Choose your card PDF or images to begin.';
+ };
+ const observer=new MutationObserver(render);
+ observer.observe(status,{childList:true,characterData:true,subtree:true});
+ observer.observe(download,{attributes:true,attributeFilter:['hidden','href']});
+ art.addEventListener('change',render);
+ render();
+})();
 </script></body></html>
