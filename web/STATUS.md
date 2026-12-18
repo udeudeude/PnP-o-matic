@@ -438,3 +438,22 @@ Outstanding work remains genuine manufacturer templates, actual platform imports
 - [General CI run 50206306208](https://github.com/udeudeude/PnP-o-matic/actions/runs/50206306208) passed on that commit, including tests, the universal macOS application build and package verification. Linux WebKit does not replace a physical Apple Safari device test.
 - Official [BGA Studio CSS guidance](https://doc.studio.boardgamearena.com/framework-documentation/front-end/game-interface-stylesheet/) requires project-root CSS and artwork in `img/`.
 - Genuine manufacturer templates and measured calibration, actual third-party imports, physical Apple Safari and high-resolution large-deck memory tests, and public GitHub Pages activation remain unverified.
+
+## Cycle 23 — December 17, 2026
+
+### High-resolution shared-back memory defect repaired
+- Inspected current main, the completed cycle-22 CI record and the output paths. Found that a high-resolution shared back remained decoded for the duration of a tabletop export, then received a second *full-resolution* opaque canvas and an unused print-resolution PNG encode even when Finished cards was deselected. Placeholder backs were also allocated at the complete print resolution. On mobile devices the extra canvases could be hundreds of megabytes.
+- Platform-specific backs are now opaque PNGs bounded to **2048 pixels on the longest side**, with proportional scaling. For platform-only exports, an actual shared back is rendered at the bounded scale to begin with; no unnecessary high-resolution transparent PNG is encoded. When Finished cards is selected, the full-resolution, alpha-preserving `individual-cards/shared-back.png` is still produced separately, and tabletop copies are downsampled. Tabletopia-only and VirtualTabletop-only packs no longer include an unused transparent shared-back copy.
+- Added pure dimension tests, including landscape/portrait, tall/thin and invalid dimensions; added a complete 600-pixel-per-inch browser PDF-to-ZIP test asserting a properly opaque, bounded Tabletop Simulator and Board Game Arena back and absence of unnecessary print-resolution encoding. Extended the selective Tabletopia pack test to assert no unused shared-back PNG. Updated the user guide and platform guide.
+- This reduces avoidable decoded canvas and encoding work. The reduction has **not** been benchmarked on physical Apple devices, and card faces, atlases and final in-memory ZIP assembly remain potential memory bottlenecks.
+
+### Verification
+- [Digital Card Finisher Tests run 50214326465](https://github.com/udeudeude/PnP-o-matic/actions/runs/50214326465) passed at [commit 679ee2c](https://github.com/udeudeude/PnP-o-matic/commit/679ee2c6b48ebd2845f77d748d0eac403f767ab2): **58/58 Node unit tests, 24/24 Chromium browser tests, 23/23 executed Linux WebKit tests**, one intentional WebKit stress-test skip, zero failures. Both browser engines passed the new 600-pixel-per-inch shared-back PDF-to-ZIP regression.
+- The independent general [CI run 50214326522](https://github.com/udeudeude/PnP-o-matic/actions/runs/50214326522) was still building the macOS application at the time of this entry. Its result is not claimed until independently checked. Documentation commits may supersede that run.
+- This is not physical macOS/iPhone/iPad Safari testing or evidence that any of the seven tabletop services successfully imported a deck.
+
+### Remaining release blockers
+1. Calibrate with genuine downloaded production files from [Panda's official PDF template generator](https://pandagm.com/generator/) and [The Game Crafter](https://help.thegamecrafter.com/article/39-templates), checking measured cut geometry.
+2. Perform direct imports into Tabletop Simulator, Tabletop Playground, Tabletopia, PlayingCards.io, Screentop.gg, Board Game Arena and VirtualTabletop.io.
+3. Test high-resolution, multi-hundred-card decks on actual Apple Safari devices, including final ZIP buffering limits.
+4. Activate GitHub Pages in repository settings and verify the public application. The existing denied deployment workflow must not be retried without changing its Pages settings.
