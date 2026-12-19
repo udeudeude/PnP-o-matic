@@ -1935,3 +1935,57 @@ test('separate front and back PDFs print correctly and preserve blank unmatched 
     assert.deepEqual(errors,[]);
   }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
 });
+
+test('one rearranged deck has the same order in digital cards and nine-up PDF', {timeout:120000},async()=>{
+  const server=await serve(),browser=await browserType.launch({headless:true,...(browserType===chromium?{args:['--no-sandbox']}:{})});
+  try{
+    const page=await browser.newPage({acceptDownloads:true}),errors=[];
+    page.on('pageerror',error=>errors.push(String(error)));
+    await openImportPage(page,server);
+    await page.locator('#art').setInputFiles([
+      {name:'card-1.png',mimeType:'image/png',buffer:generatedCard([200,20,40])},
+      {name:'card-2.png',mimeType:'image/png',buffer:generatedCard([40,210,60])},
+      {name:'card-3.png',mimeType:'image/png',buffer:generatedCard([70,80,220])}
+    ]);
+    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('image cards loaded'),null,{timeout:30000});
+    await page.locator('#deck-edit').evaluate(el=>el.open=true);
+    assert.equal(await page.locator('#deck-count').textContent(),'3');
+    await page.getByRole('button',{name:'Move card 1 down'}).click();
+    assert.match(await page.locator('#deck-list li').first().textContent(),/Front 2/);
+    await page.locator('#deck-undo').click();
+    assert.match(await page.locator('#deck-list li').first().textContent(),/Front 1/);
+    await page.locator('#deck-redo').click();
+    assert.match(await page.locator('#deck-list li').first().textContent(),/Front 2/);
+    await page.locator('#make_print').check();
+    await page.locator('#guided-advanced').evaluate(el=>el.open=true);
+    for(const target of ['tabletop_simulator','tabletop_playground','tabletopia','playingcards_io','screentop','board_game_arena','virtualtabletop_io'])
+      await page.locator('#target_'+target).uncheck();
+    assert.equal(await page.locator('#export').isDisabled(),false);
+    const download=page.waitForEvent('download',{timeout:70000});
+    await page.locator('#export').click();
+    const result=await download;
+    assert.match(result.suggestedFilename(),/outputs\.zip$/);
+    const archive=await JSZip.loadAsync(fs.readFileSync(await result.path()));
+    const manifest=JSON.parse(await archive.file('manifest.json').async('string'));
+    assert.deepEqual(manifest.source_page_by_face,[2,1,3]);
+    assert.equal(manifest.faces,3);
+    const first=PNG.sync.read(await archive.file('individual-cards/card-001.png').async('nodebuffer'));
+    const second=PNG.sync.read(await archive.file('individual-cards/card-002.png').async('nodebuffer'));
+    assert.deepEqual(pixel(first,Math.floor(first.width/2),Math.floor(first.height/2)).slice(0,3),[40,210,60]);
+    assert.deepEqual(pixel(second,Math.floor(second.width/2),Math.floor(second.height/2)).slice(0,3),[200,20,40]);
+    const print=Buffer.from(await archive.file('print/duplex-nine-up.pdf').async('uint8array'));
+    assert.equal((await PDFLib.PDFDocument.load(print)).getPageCount(),1);
+    const pixels=await page.evaluate(async bytes=>{
+      const doc=await pdfjsLib.getDocument({data:new Uint8Array(bytes)}).promise;
+      const sheet=await doc.getPage(1),vp=sheet.getViewport({scale:1});
+      const cv=document.createElement('canvas');cv.width=Math.ceil(vp.width);cv.height=Math.ceil(vp.height);
+      const ctx=cv.getContext('2d');await sheet.render({canvasContext:ctx,viewport:vp}).promise;
+      const sample=x=>Array.from(ctx.getImageData(x,144,1,1).data);
+      const result=[sample(126),sample(306)];cv.width=0;cv.height=0;await doc.destroy();
+      return result;
+    },Array.from(print));
+    assert.ok(Math.abs(pixels[0][1]-210)<15,'First printed card did not follow edited order: '+pixels[0]);
+    assert.ok(Math.abs(pixels[1][0]-200)<15,'Second printed card did not follow edited order: '+pixels[1]);
+    assert.deepEqual(errors,[]);
+  }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
+});
