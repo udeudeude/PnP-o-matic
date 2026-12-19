@@ -197,3 +197,22 @@ test('portable projects remember bleed and print fitting, migrating old archives
   await assert.rejects(()=>Project.open(archiveFile(invalidFit),
     {JSZip,CardPairs:Pair}),/Invalid project setting: print_fit/);
 });
+
+test('portable projects preserve PDF print page box and old archives default safely',async()=>{
+  const source={pageCount:2,frontCount:0,backCount:0};
+  const cards=Pair.createEditor(Pair.fromPages(2)).cards();
+  const raw=await save(source,cards,{settings:{print_box:'trim'}});
+  const opened=await Project.open(archiveFile(raw),{JSZip,CardPairs:Pair});
+  assert.equal(opened.settings.print_box,'trim');
+  const zip=await JSZip.loadAsync(raw),meta=JSON.parse(await zip.file('project.json').async('string'));
+  delete meta.settings.print_box;
+  zip.file('project.json',JSON.stringify(meta));
+  const previous=await Project.open(archiveFile(await zip.generateAsync({type:'uint8array'})),
+    {JSZip,CardPairs:Pair});
+  assert.equal(previous.settings.print_box,'automatic');
+  meta.settings.print_box='not-a-PDF-box';
+  zip.file('project.json',JSON.stringify(meta));
+  await assert.rejects(()=>Project.open(
+    archiveFile(await zip.generateAsync({type:'uint8array'})),{JSZip,CardPairs:Pair}),
+    /Invalid project setting: print_box/);
+});
