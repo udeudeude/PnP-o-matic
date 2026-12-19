@@ -204,5 +204,5 @@ test('native-style range fill copies only into blank backs and is one Undo step'
   assert.throws(()=>editor.copyFill(0,5,'back'),/outside this deck/);
   assert.throws(()=>editor.copyFill(0,2,'pair'),/Choose fronts or backs/);
   assert.equal(editor.copyFill(0,4,'front'),false,'Occupied fronts are protected');
-  assert.equal(editor.canRedo(),false,'Fresh edits clear history only if they changed something');
+  assert.equal(editor.canRedo(),true,'No-op must preserve redo history');
 });
