@@ -2625,6 +2625,20 @@ test('drag artwork between front/back slots, including empty positions, while ro
     const row=i=>page.locator('#deck-list li').nth(i);
     const side=(i,which)=>row(i).locator('[data-deck-side="'+which+'"]');
     const meta=i=>row(i).locator('.deck-card-meta').textContent();
+    // Move the pointer through the HTML drag threshold and across the target.
+    // Locator.dragTo can collapse the gesture while resolving scrollable rows.
+    const drag=async(source,target)=>{
+      await source.scrollIntoViewIfNeeded();
+      await target.scrollIntoViewIfNeeded();
+      const a=await source.boundingBox(),b=await target.boundingBox();
+      assert.ok(a&&b,'Source and target must both be visible');
+      const sx=a.x+a.width/2,sy=a.y+a.height/2;
+      await page.mouse.move(sx,sy);
+      await page.mouse.down();
+      await page.mouse.move(sx+8,sy+8,{steps:5});
+      await page.mouse.move(b.x+b.width/2,b.y+b.height/2,{steps:18});
+      await page.mouse.up();
+    };
     await page.evaluate(()=>{
       window.pnpDragTrace=[];
       for(const name of ['mousedown','mousemove','mouseup','pointerdown','pointermove',
@@ -2647,7 +2661,7 @@ test('drag artwork between front/back slots, including empty positions, while ro
         atSource:document.elementFromPoint(a.x+a.width/2,a.y+a.height/2)?.outerHTML.slice(0,170),
         atTarget:document.elementFromPoint(b.x+b.width/2,b.y+b.height/2)?.outerHTML.slice(0,170)};
     });
-    await side(0,'front').locator('img').dragTo(side(2,'front'));
+    await drag(side(0,'front').locator('img'),side(2,'front'));
     assert.match(await meta(2),/Front page 1/,
       'Geometry: '+JSON.stringify(geometry)+
       ' Drag trace: '+JSON.stringify(await page.evaluate(()=>window.pnpDragTrace))+
@@ -2661,7 +2675,8 @@ test('drag artwork between front/back slots, including empty positions, while ro
     await row(1).getByRole('button',{name:'Clear front'}).click();
     assert.match(await meta(1),/No front/);
     assert.equal(await side(1,'front').getAttribute('draggable'),'false');
-    await side(3,'front').locator('img').dragTo(side(1,'front'));
+    await row(1).locator('.deck-slot-edit').evaluate(el=>{el.open=false;});
+    await drag(side(3,'front').locator('img'),side(1,'front'));
     assert.match(await meta(1),/Front page 4/,'A blank front must accept artwork directly');
     await row(0).locator('.deck-slot-edit > summary').click();
     await row(0).getByLabel('Source page for card 1').fill('4');
@@ -2669,8 +2684,10 @@ test('drag artwork between front/back slots, including empty positions, while ro
     await row(1).locator('.deck-slot-edit > summary').click();
     await row(1).getByLabel('Source page for card 2').fill('2');
     await row(1).getByRole('button',{name:'Set back'}).click();
+    await row(0).locator('.deck-slot-edit').evaluate(el=>{el.open=false;});
+    await row(1).locator('.deck-slot-edit').evaluate(el=>{el.open=false;});
     await page.keyboard.down('Alt');
-    try{await side(0,'back').locator('img').dragTo(side(3,'back'));}
+    try{await drag(side(0,'back').locator('img'),side(3,'back'));}
     finally{await page.keyboard.up('Alt');}
     assert.match(await meta(1),/Back page 2/,'Range fill must preserve an assigned back');
     assert.match(await meta(2),/Back page 4/);
@@ -2681,7 +2698,7 @@ test('drag artwork between front/back slots, including empty positions, while ro
     await page.locator('#deck-redo').click();
     assert.match(await meta(3),/Back page 4/);
     // Row dragging must still rearrange cards, rather than copying artwork.
-    await row(3).dragTo(row(0));
+    await drag(row(3).locator('.deck-card-jump'),row(0).locator('.deck-card-jump'));
     assert.match(await meta(0),/Original face 4/);
     await page.locator('#deck-undo').click();
     assert.match(await meta(0),/Original face 1/);
