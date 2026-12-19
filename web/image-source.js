@@ -256,7 +256,7 @@
   }
   async function prepareRaster(bytes,file,{isCancelled,decodeRaster}={}){
     const format=kind(file);
-    if(!Object.hasOwn(RASTER_TYPES,format))
+    if(!Object.prototype.hasOwnProperty.call(RASTER_TYPES,format))
       throw new TypeError('Unsupported raster format.');
     if(bytes.byteLength>CONVERSION_INPUT_LIMIT)
       throw new RangeError(file.name+' exceeds the 32 MiB conversion limit.');
