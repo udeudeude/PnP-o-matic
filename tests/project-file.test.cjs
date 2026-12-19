@@ -85,7 +85,8 @@ test('project rejects bogus format, malformed archives and out-of-range referenc
   const manifest=JSON.parse(await broken.file('project.json').async('string'));
   manifest.cards[0].frontPage=999;
   broken.file('project.json',JSON.stringify(manifest));
-  await assert.rejects(()=>Project.open(archiveFile(await broken.generateAsync({type:'uint8array'})),
+  const tampered=await broken.generateAsync({type:'uint8array'});
+  await assert.rejects(()=>Project.open(archiveFile(tampered),
     {JSZip,CardPairs:Pair}),/outside the original deck/);
   assert.throws(()=>Pair.createEditor(Pair.fromPages(3)).restore([...cards,cards[0]]),
     /original cards/);
