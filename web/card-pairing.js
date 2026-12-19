@@ -65,11 +65,11 @@
   function createEditor(initialCards,sourcePageCount){
     if(!Array.isArray(initialCards)||initialCards.length<1||initialCards.length>10000||
       initialCards.some(card=>!card||typeof card!=='object'||
-        !Number.isSafeInteger(card.frontPage)||card.frontPage<0||
+        !(card.frontPage===null||(Number.isSafeInteger(card.frontPage)&&card.frontPage>=0))||
         !(card.backPage===null||(Number.isSafeInteger(card.backPage)&&card.backPage>=0))))
       throw new TypeError('Expected an ordered deck of valid card pairs.');
-    const highestPage=Math.max(...initialCards.flatMap(card=>
-      card.backPage===null?[card.frontPage]:[card.frontPage,card.backPage]));
+    const highestPage=Math.max(-1,...initialCards.flatMap(card=>
+      [card.frontPage,card.backPage].filter(page=>page!==null)));
     const pageCount=sourcePageCount===undefined?highestPage+1:sourcePageCount;
     if(!Number.isSafeInteger(pageCount)||pageCount<1||pageCount>10000||
       highestPage>=pageCount)
@@ -123,7 +123,7 @@
       indexOfCard(index);
       if(side!=='front'&&side!=='back')
         throw new RangeError('Choose a front or back to replace.');
-      if(!(side==='back'&&page===null)&&
+      if(page!==null&&
         (!Number.isSafeInteger(page)||page<0||page>=pageCount))
         throw new RangeError('Source page is outside the imported artwork.');
       const next=snapshot();
@@ -170,8 +170,8 @@
           throw new RangeError('Invalid or duplicate saved card identity.');
         seen.add(card.sourceFace);
         const base=original[card.sourceFace-1];
-        if(!Number.isSafeInteger(card.frontPage)||card.frontPage<0||
-          card.frontPage>=pageCount||
+        if(!(card.frontPage===null||(Number.isSafeInteger(card.frontPage)&&
+          card.frontPage>=0&&card.frontPage<pageCount))||
           !(card.backPage===null||(Number.isSafeInteger(card.backPage)&&
             card.backPage>=0&&card.backPage<pageCount)))
           throw new RangeError('Saved card refers to artwork outside the imported source.');

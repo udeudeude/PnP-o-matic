@@ -60,7 +60,7 @@
 <div class="panel"><h2>3. Deck export</h2>
 <div id="outputKinds" class="outputs"><strong>What do you want to make?</strong>
 <label><input id="make_print" type="checkbox"> Printable 9-up sheets (PDF)</label>
-<label><input id="make_digital" type="checkbox" checked> Finished cards and online play (ZIP)</label></div>
+<label><input id="make_digital" type="checkbox" checked> Finished cards and online play (ZIP)</label><p id="blank-front-warning" role="status" style="color:#ffc7bd" hidden>Digital cards need front artwork in every slot. In Arrange cards, use Set front, or turn off digital output to print the blank slots.</p></div>
 <label>Card back</label><select id="back"><option value="none">No back</option><option value="last">Last PDF page or image is the common back</option></select><label for="copies">Default copies per face</label><input id="copies" type="number" min="1" max="99" value="1"><label for="overrides">Per-face quantity overrides (optional)</label><input id="overrides" type="text" spellcheck="false" placeholder="e.g. 1:3, 5:2" aria-describedby="quantitySummary"><p><small>Use face number:copies, separated by commas. For example 1:3, 5:2 makes three copies of face 1 and two of face 5; other faces use the default.</small></p><p id="quantitySummary" aria-live="polite"><small>Load artwork to calculate deck size.</small></p><fieldset class="targets"><legend>Include in ZIP</legend><div class="target-grid"><label><input type="checkbox" id="target_core" checked> Finished cards (PNGs and PDFs)</label><label><input type="checkbox" id="target_tabletop_simulator" checked> Tabletop Simulator</label><label><input type="checkbox" id="target_tabletop_playground" checked> Tabletop Playground</label><label><input type="checkbox" id="target_tabletopia" checked> Tabletopia</label><label><input type="checkbox" id="target_playingcards_io" checked> PlayingCards.io</label><label><input type="checkbox" id="target_screentop" checked> Screentop.gg</label><label><input type="checkbox" id="target_board_game_arena" checked> Board Game Arena</label><label><input type="checkbox" id="target_virtualtabletop_io" checked> VirtualTabletop.io</label></div><small>All outputs are selected by default. Uncheck unused services to reduce download size and processing.</small></fieldset><p id="budgetSummary" aria-live="polite"><small>Export resource estimate appears after loading artwork.</small></p><p><small>Every ZIP includes a manifest and card quantity map. Finished cards adds transparent PNGs, vector PDF and contact sheet; each tabletop option adds only its selected platform assets.</small></p><button id="export" disabled>Make cards</button><div class="project-save"><button id="saveProject" class="secondary" type="button" disabled>Save editable project</button><a id="projectDownload" hidden download="pnp-o-matic-project.zip">Download saved project</a><small>Stores the artwork, card order, and settings in one ZIP. Reopens here and in the unified Mac preview. The original Mac .pnpomatic projects can be opened above with their source artwork; saving creates a portable ZIP.</small></div><button id="cancel" class="secondary" type="button" hidden>Cancel export</button><a id="download" hidden download="pnp-o-matic-outputs.zip">Download files</a><a id="preview-print" hidden target="_blank" rel="noopener">Preview printable PDF</a><p id="status" role="status">Choose a PDF or card images to begin.</p></div>
 </section><section><div class="panel"><h2>Live preview</h2><div id="preview-controls"><button id="prev" class="secondary" disabled>Previous</button><span id="page">No file</span><button id="next" class="secondary" disabled>Next</button><button id="mode" class="secondary">View source + cut line</button></div><div class="preview"><canvas id="canvas"></canvas></div><p><small>The preview shows the finished shape. Transparent corners appear over the checkerboard. The PDF export uses a vector clipping path where supported.</small></p>
 <details id="deck-edit" hidden><summary>Arrange cards (<span id="deck-count">0</span>)</summary>
@@ -167,6 +167,10 @@ function configuredPrintPairs(){
   return deckEditor.cards();
 }
 function configuredFaceCount(){return configuredPrintPairs().length;}
+function firstAvailableCardPage(cards){
+  const first=cards.find(card=>card.frontPage!==null||card.backPage!==null);
+  return first?.frontPage??first?.backPage??0;
+}
 function configuredQuantities(){
   const selected=configuredPrintPairs();
   // Overrides always follow the original card, not its current slot.
@@ -253,6 +257,9 @@ function renderDeckEditor(){
       const label=document.createElement('span');label.textContent=side==='front'?'Front':'Back';
       wrapper.append(image,label);pictures.append(wrapper);
     }
+    if(!pictures.childElementCount){
+      const blank=document.createElement('span');blank.textContent='Empty slot';pictures.append(blank);
+    }
     const details=document.createElement('div');details.className='deck-card-details';
     const heading=document.createElement('strong');heading.textContent='Card '+(i+1);
     const info=document.createElement('span');info.className='deck-card-meta';
@@ -260,6 +267,7 @@ function renderDeckEditor(){
       (card.frontPage===null?'No front':'Front page '+(card.frontPage+1))+
       (card.backPage===null?' · no back':' · Back page '+(card.backPage+1));
     details.append(heading,info);view.append(details);
+    view.disabled=card.frontPage===null&&card.backPage===null;
     view.onclick=()=>{idx=card.frontPage??card.backPage;previewMode=0;updateModeButton();refresh();};
     row.append(pictures,view);
     const control=(text,label,disabled,action)=>{
@@ -283,7 +291,7 @@ function renderDeckEditor(){
       input.setAttribute('aria-label',label+' for card '+(i+1));
       labelElement.append(input);slotControls.append(labelElement);return input;
     };
-    const pageInput=slotInput('Use source page',card.frontPage+1,art.numPages,'Source page');
+    const pageInput=slotInput('Use source page',card.frontPage===null?'':card.frontPage+1,art.numPages,'Source page');
     pageInput.dataset.slotInput='page';
     const copyInput=slotInput('Copy from card',i===0?Math.min(2,cards.length):i,cards.length,'Copy from card');
     copyInput.dataset.slotInput='from';
@@ -310,6 +318,7 @@ function renderDeckEditor(){
       checkedPosition(pageInput,art.numPages,'Source page')));
     slotAction('Set back',false,()=>deckEditor.replace(i,'back',
       checkedPosition(pageInput,art.numPages,'Source page')));
+    slotAction('Clear front',card.frontPage===null,()=>deckEditor.replace(i,'front',null));
     slotAction('Clear back',card.backPage===null,()=>deckEditor.replace(i,'back',null));
     slotAction('Copy front',false,()=>deckEditor.copy(
       checkedPosition(copyInput,cards.length,'Card'),i,'front'));
@@ -317,10 +326,12 @@ function renderDeckEditor(){
       checkedPosition(copyInput,cards.length,'Card'),i,'back'));
     slotAction('Copy both',false,()=>deckEditor.copy(
       checkedPosition(copyInput,cards.length,'Card'),i,'pair'));
+    slotAction('Copy front to blanks',card.frontPage===null,()=>deckEditor.copyFill(
+      i,checkedPosition(throughInput,cards.length,'Card'),'front'));
     slotAction('Copy back to blanks',card.backPage===null,()=>deckEditor.copyFill(
       i,checkedPosition(throughInput,cards.length,'Card'),'back'));
     const fillHint=document.createElement('small');
-    fillHint.textContent='Copies this card’s back forward or backward. Existing backs stay unchanged. One Undo.';
+    fillHint.textContent='Fill front or back artwork in empty slots through the selected card. Existing artwork stays unchanged. One Undo.';
     slotControls.append(fillHint);
     slot.append(slotTitle,slotControls);row.append(slot);
     row.addEventListener('dragstart',event=>{deckDragIndex=i;event.dataTransfer.effectAllowed='move';});
@@ -370,12 +381,16 @@ function updateQuantityPreview(){
 }
 function updateBudgetPreview(){
   const el=$('budgetSummary');
-  if(!art||!firstPageSize){el.textContent='Load artwork to estimate export resources.';return null;}
+  if(!art||!firstPageSize){$('blank-front-warning').hidden=true;el.textContent='Load artwork to estimate export resources.';return null;}
   try{
     const digital=$('make_digital').checked,printing=$('make_print').checked;
     if(!digital&&!printing)throw Error('Choose at least one output.');
     const targets=digital?CardExporter.normalizeTargets(selectedTargets()):null;
     const faces=configuredFaceCount();
+    const missingFronts=digital&&configuredPrintPairs().some(card=>card.frontPage===null);
+    $('blank-front-warning').hidden=!missingFronts;
+    if(missingFronts)
+      throw Error('Digital cards need front artwork in every slot. Set the missing fronts in Arrange cards, or choose printable PDF only.');
     const quantities=configuredQuantities();
     const g=dimensions(firstPageSize.width,firstPageSize.height);
     if(printing){
@@ -979,7 +994,7 @@ $('projectOpen').addEventListener('change',async event=>{
     deckEditor=PnPCardPairs.createEditor(initial,art.numPages);
     deckEditor.restore(saved.cards);
     deckEditor.markClean();
-    deckListStart=0;idx=deckEditor.cards()[0].frontPage;
+    deckListStart=0;idx=firstAvailableCardPage(deckEditor.cards());
     sourcePicker={files:[normalized]};
     restoredSeparateProject=!!separateBackCount;
     $('project-name').textContent='Opened project: '+file.name;
@@ -1040,7 +1055,7 @@ $('legacyLoad').onclick=async()=>{
     $('back').disabled=false;
     $('make_digital').disabled=false;
     deckEditor=PnPCardPairs.createEditor(imported.cards,art.numPages);
-    deckListStart=0;idx=imported.cards[0].frontPage;
+    deckListStart=0;idx=firstAvailableCardPage(imported.cards);
     sourcePicker={files:[normalized]};
     $('project-name').textContent='Opened original Mac project: '+file.name;
     $('project-name').hidden=false;

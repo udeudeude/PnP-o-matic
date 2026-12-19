@@ -123,6 +123,28 @@ test('portable project preserves independent front moves and arbitrary front/bac
     {JSZip,CardPairs:Pair}),/outside the imported source/);
 });
 
+test('portable project round-trips native blank fronts, back-only and empty positions',async()=>{
+  const initial=[
+    {frontPage:null,backPage:1,copies:1},
+    {frontPage:null,backPage:null,copies:1},
+    {frontPage:0,backPage:null,copies:1}
+  ];
+  const editor=Pair.createEditor(initial,2);
+  assert.equal(editor.replace(1,'front',0),true);
+  assert.equal(editor.undo(),true);
+  const cards=editor.cards();
+  const source={pageCount:2,frontCount:0,backCount:0,originalCardCount:3};
+  const data=await save(source,cards,{settings:{make_print:true,make_digital:false}});
+  const reopened=await Project.open(archiveFile(data),{JSZip,CardPairs:Pair});
+  assert.deepEqual(reopened.cards,cards);
+  const restored=Pair.createEditor(Array.from({length:3},()=>({
+    frontPage:0,backPage:null,copies:1
+  })),2);
+  restored.restore(reopened.cards);
+  assert.deepEqual(restored.cards().map(c=>[c.frontPage,c.backPage]),
+    [[null,1],[null,null],[0,null]]);
+});
+
 test('portable project preserves more editable native slots than unique artwork pages',async()=>{
   const cards=Pair.createEditor([
     {frontPage:0,backPage:1,copies:1},
