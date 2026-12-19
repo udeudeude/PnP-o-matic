@@ -495,6 +495,13 @@
           faceCount,size.width,size.height));
         manifest.board_game_arena_css='board-game-arena/sprites.css';
       }
+      if(tts)tts.file('README.txt',
+        'Tabletop Simulator deck grid artwork (manual import)\\n\\n'+
+        'Each deck-NN.png reserves its last cell for the back. Turn on Back is Hidden.\\n'+
+        'See manifest.json for exact grid dimensions and face counts.\\n'+
+        distinctBackNotice+
+        'In decks with a single common back, use back.png as that image.\\n'+
+        'When backs vary by card, split the deck by back or assign assets manually.\\n');
       if(screentop)screentop.file('README.txt',
         'Screentop.gg asset sheets (setup required)\n\n'+
         manifest.screentop.map(p=>p.asset_name+': '+p.file+'; '+p.rows+' Rows, '+p.columns+
