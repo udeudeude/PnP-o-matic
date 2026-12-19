@@ -66,7 +66,7 @@
     // insufficient bleed instead of exporting a deceptively white seam.
     const reach={left:insets.left*scale-dx,right:insets.right*scale-dx,
       bottom:insets.bottom*scale-dy,top:insets.top*scale-dy};
-    if(Object.values(reach).some(value=>value+0.001<bleed))
+    if(bleed>0&&Object.values(reach).some(value=>value+0.001<bleed))
       throw new RangeError('Source artwork does not extend far enough for the requested print bleed. Increase the source trim margin, use smaller bleed, or print without bleed.');
     const placement=CardLayout.rotatedFormPlacement(visible.width,visible.height,angle);
     return {
