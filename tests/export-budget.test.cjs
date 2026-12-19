@@ -46,3 +46,12 @@ test('reject invalid dimensions and unsupported resolution early',()=>{
   assert.equal(formatBytes(1024*1024),'1.0 MiB');
   assert.equal(formatBytes(1024*1024*1024),'1.0 GiB');
 });
+
+
+test('distinct card backs count toward the export preflight without changing legacy estimates',()=>{
+  const frontOnly=estimate({widthPoints:180,heightPoints:252,dpi:300,faceCount:3,totalCards:3});
+  const paired=estimate({widthPoints:180,heightPoints:252,dpi:300,faceCount:3,totalCards:3,backFaceCount:2});
+  assert.equal(paired.uniqueRaw,frontOnly.uniqueRaw+2*frontOnly.cardRGBA);
+  assert.equal(paired.expandedRaw,frontOnly.expandedRaw);
+  assert.throws(()=>estimate({widthPoints:180,heightPoints:252,dpi:300,faceCount:3,totalCards:3,backFaceCount:-1}),/Invalid export preflight/);
+});

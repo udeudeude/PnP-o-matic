@@ -188,7 +188,7 @@
   async function exportDeck(options) {
     const {
       art,trimmedPdf,renderCard,dimensions,PDFLib,JSZip,CardLayout,
-      dpi,copies,quantityOverrides,CardQuantities,useLastPageAsBack,faceOrder,faceQuantities,trimMm,onProgress,signal,targets:requestedTargets
+      dpi,copies,quantityOverrides,CardQuantities,useLastPageAsBack,faceOrder,faceQuantities,backPages,trimMm,onProgress,signal,targets:requestedTargets
     }=options;
     function checkCancelled() {
       if(signal?.aborted) {
@@ -218,6 +218,18 @@
       new Set(selectedPages).size!==selectedPages.length)
       throw Error('Invalid ordered face pages. Each front may appear once, and the shared back is not a front.');
     const faceCount=selectedPages.length;
+    // A paired deck can contain alternating, split, or separately imported backs.
+    // A source-page reference is never silently interpreted as a new front.
+    if(backPages!==undefined&&(useLastPageAsBack||!Array.isArray(backPages)||
+      backPages.length!==faceCount||backPages.some(page=>page!==null&&
+        (!Number.isSafeInteger(page)||page<0||page>=art.numPages))))
+      throw Error('Invalid ordered back pages. Each card must reference an existing back page or no back.');
+    const uniqueBackPages=backPages===undefined?[]:
+      [...new Set(backPages.filter(page=>page!==null))];
+    const distinctBacks=uniqueBackPages.length>1||
+      (uniqueBackPages.length===1&&backPages.includes(null));
+    const sharedBackPage=useLastPageAsBack?art.numPages-1:
+      (uniqueBackPages.length===1&&!distinctBacks?uniqueBackPages[0]:null);
     const parsed=faceQuantities===undefined?
       CardQuantities.parse(faceCount,copies,quantityOverrides||''):null;
     if(faceQuantities!==undefined&&(!Array.isArray(faceQuantities)||
@@ -243,7 +255,7 @@
     // rendering images, or building a ZIP. A mismatched last page should not
     // waste minutes of work and memory on an otherwise unusable large deck.
     // Include the optional shared back in this check.
-    const pagesToCheck=[...selectedPages.slice(1),...(useLastPageAsBack?[art.numPages-1]:[])];
+    const pagesToCheck=[...selectedPages.slice(1),...(sharedBackPage===null?uniqueBackPages:[sharedBackPage])];
     for(let n=0;n<pagesToCheck.length;n++){
       checkCancelled();
       const i=pagesToCheck[n]+1;
@@ -252,8 +264,8 @@
       checkCancelled();
       const measured=verifyCardSize(page,dimensions,dpi,i);
       if(!matchesSize(measured)){
-        if(useLastPageAsBack&&i===art.numPages)
-          throw Error('Shared back has different finished dimensions from the card faces.');
+        if(uniqueBackPages.includes(i-1)||i-1===sharedBackPage)
+          throw Error('Back page '+i+' has different finished dimensions from the card faces.');
         throw Error('Card '+i+' has different finished dimensions. Split or normalize the deck; stretching is not permitted.');
       }
     }
@@ -261,18 +273,24 @@
     const manifest={
       version:5,trim_mm:trimMm,dpi,copies,faces:faceCount,
       face_quantities:copiesByFace,deck_cards:totalCards,quantity_overrides:overrideCount,
-      has_shared_back:!!useLastPageAsBack,generated_placeholder_back:!useLastPageAsBack,
+      has_shared_back:sharedBackPage!==null,has_individual_backs:distinctBacks,
+      generated_placeholder_back:sharedBackPage===null,
       selected_targets:targetNames.filter(name=>targets[name]),
       platforms:targetNames.filter(name=>name!=='core'&&targets[name]).map(name=>targetLabels[name]),
       tabletop_simulator:[]
     };
     if(faceOrder!==undefined)manifest.source_page_by_face=selectedPages.map(i=>i+1);
+    if(backPages!==undefined)manifest.source_page_by_back=backPages.map(i=>i===null?null:i+1);
+    manifest.trimmed_pdf_source_pages=[...selectedPages,...(sharedBackPage===null?
+      uniqueBackPages:[sharedBackPage])].map(i=>i+1);
+    if(distinctBacks)manifest.individual_back_folder='individual-backs/';
     const zip=new JSZip();
     // PNG, WebP and PDF content is internally compressed already. Skipping
     // a second DEFLATE pass avoids redundant work on high-resolution decks.
     // Metadata and instructions still benefit from regular ZIP compression.
     const addStored=(folder,name,data)=>folder.file(name,data,{compression:'STORE'});
     const facesFolder=wantsFaces?zip.folder('individual-cards'):null;
+    const backsFolder=distinctBacks?zip.folder('individual-backs'):null;
     // Retain the historical shared-asset folder only for full finished-card packs.
     const assets=targets.core?zip.folder('platform-assets'):null;
     const tts=targets.tabletop_simulator?zip.folder('tabletop-simulator'):null;
@@ -288,21 +306,34 @@
     const cardRows=copiesByFace.map((count,i)=>{
       const first=instance;
       instance+=count;
-      return {face:i+1,front_png:cardName(i+1),copies:count,
-        first_instance:first,last_instance:instance-1};
+      return {face:i+1,front_png:cardName(i+1),
+        back_png:distinctBacks&&backPages[i]!==null?'back-'+String(i+1).padStart(3,'0')+'.png':'',
+        copies:count,first_instance:first,last_instance:instance-1};
     });
-    const cardCsv='face,front_png,copies,first_instance,last_instance\r\n'+
-      cardRows.map(x=>[x.face,x.front_png,x.copies,x.first_instance,x.last_instance]
-        .join(',')).join('\r\n')+'\r\n';
+    const cardCsv=(distinctBacks?
+      'face,front_png,back_png,copies,first_instance,last_instance\r\n':
+      'face,front_png,copies,first_instance,last_instance\r\n')+
+      cardRows.map(x=>[x.face,x.front_png,...(distinctBacks?[x.back_png]:[]),
+        x.copies,x.first_instance,x.last_instance].join(',')).join('\r\n')+'\r\n';
     for(const folder of [playing,playground,tabletopia,virtual])
       if(folder)folder.file('card-map.csv',cardCsv);
     zip.file('card-map.csv',cardCsv);
     manifest.card_map='card-map.csv';
     manifest.tabletop_playground=[];
     manifest.tabletopia={card_map:'tabletopia/card-map.csv',
-      faces_folder:'individual-cards/',back_file:'tabletopia/back.png'};
+      faces_folder:'individual-cards/',back_file:distinctBacks?null:'tabletopia/back.png',
+      individual_back_folder:distinctBacks?'individual-backs/':null};
     manifest.virtualtabletop_io={card_map:'virtualtabletop-io/card-map.csv',
-      faces_folder:'individual-cards/',back_file:'virtualtabletop-io/back.png'};
+      faces_folder:'individual-cards/',back_file:distinctBacks?null:'virtualtabletop-io/back.png',
+      individual_back_folder:distinctBacks?'individual-backs/':null};
+    // Platforms with a single common-back slot cannot represent distinct backs
+    // directly. Their back.png remains an explicitly documented placeholder;
+    // each actual back stays available as an independent asset and in the map.
+    const distinctBackNotice=distinctBacks?
+      'IMPORTANT: This deck has different backs for different cards. '+
+      'Platform back.png is a PLACEHOLDER, not your card artwork. '+
+      'Use individual-backs/back-NNN.png and card-map.csv to assign each back. '+
+      'Platforms that require a single back per deck need manual deck grouping or separate decks.\n':'';
     let back=null,currentSheet=null,currentPlan=null,groupIndex=0,slot=0;
     let sprite=null,spritePlan=null,spriteGroupIndex=0,spriteSlot=0;
     const groups=tts?CardLayout.partitionDeck(totalCards):[];
@@ -371,10 +402,10 @@
     }
     try {
       checkCancelled();
-      if(useLastPageAsBack) {
+      if(sharedBackPage!==null) {
         report('Rendering shared back');
-        const page=await art.getPage(art.numPages);
-        const backSize=verifyCardSize(page,dimensions,dpi,art.numPages);
+        const page=await art.getPage(sharedBackPage+1);
+        const backSize=verifyCardSize(page,dimensions,dpi,sharedBackPage+1);
         if(!matchesSize(backSize))
           throw Error('Shared back has different finished dimensions from the card faces.');
         // Do not render or encode a full-resolution back merely for a small
@@ -403,6 +434,23 @@
       }
       for(let i=0;i<faceCount;i++) {
         checkCancelled();
+        // The same ordered pairs drive print and digital. Encode only one back
+        // at a time, preserving alpha and rounded corners for finished artwork.
+        if(distinctBacks&&backPages[i]!==null){
+          report('Rendering back '+(i+1)+' of '+faceCount);
+          const backIndex=backPages[i],backPage=await art.getPage(backIndex+1);
+          checkCancelled();
+          const backSize=verifyCardSize(backPage,dimensions,dpi,backIndex+1);
+          if(!matchesSize(backSize))
+            throw Error('Back page '+(backIndex+1)+' has different finished dimensions from card fronts.');
+          const scale=dpi/72*(targets.core?1:
+            Math.min(1,MAX_PLATFORM_BACK_SIDE/Math.max(size.width,size.height)));
+          const rendered=await renderCard(backPage,scale);
+          try{
+            checkCancelled();
+            addStored(backsFolder,'back-'+String(i+1).padStart(3,'0')+'.png',await toBlob(rendered));
+          }finally{release(rendered);}
+        }
         report('Rendering card '+(i+1)+' of '+faceCount);
         checkCancelled();
         // Avoid retaining a full-deck array of decoded canvases.
@@ -449,7 +497,7 @@
         'Screentop.gg asset sheets (setup required)\n\n'+
         manifest.screentop.map(p=>p.asset_name+': '+p.file+'; '+p.rows+' Rows, '+p.columns+
           ' Columns; '+p.count+' card faces, beginning with face '+p.first_face).join('\n')+
-        '\nback.png: Rows 1, Columns 1.\n\n'+
+        '\nback.png: Rows 1, Columns 1.\n'+distinctBackNotice+'\n'+
         'In the Screentop game editor, upload these images as Assets, using exactly the asset names above.\n'+
         'Create a Blank Tile component with the card proportions, then create variants.\n'+
         'The first face on each sheet occupies the top-left cell; subsequent faces progress left to right, then downward.\n'+
@@ -461,7 +509,7 @@
         'sprites.css includes working background-position rules for every card face.\n'+
         'Append its rules to your game CSS at the project root, NOT the img/ folder.\n'+
         'Assign pnp-bga-card and pnp-bga-face-N to each appropriate face element.\n'+
-        'Assign pnp-bga-card and pnp-bga-back for the common back.\n'+
+        (distinctBacks?distinctBackNotice:'Assign pnp-bga-card and pnp-bga-back for the common back.\n')+
         'Card positions, rows, columns, and pixel cell sizes are in manifest.json at archive root.\n'+
         'Your game still needs its own card logic, state and actions.\n'+
         'Browser art must stay at or below 4096 pixels on either axis.\n');
@@ -470,7 +518,7 @@
         'Open a Card object in the editor and select the cards-NN.png grid.\n'+
         'Each sheet grid is listed in manifest.json > tabletop_playground.\n'+
         'Enter the specified columns and rows; there is NO hidden-card slot.\n'+
-        'Use back.png as the separate shared card back.\n'+
+        (distinctBacks?distinctBackNotice:'Use back.png as the separate shared card back.\n')+
         'To match repeated-card quantities, use card-map.csv. The legacy editor lets\n'+
         'you reuse the same sheet index without duplicating image pixels.\n'+
         'Some beta editor builds can instead create a sheet from the images in\n'+
@@ -478,21 +526,21 @@
       if(tabletopia)tabletopia.file('README.txt',
         'Tabletopia Workshop import materials (manual setup)\n\n'+
         'Upload the unique front images from ../individual-cards/card-NNN.png.\n'+
-        'Use back.png as the common back, and use card-map.csv for quantities.\n'+
+        (distinctBacks?distinctBackNotice:'Use back.png as the common back, and use card-map.csv for quantities.\n')+
         'This directory avoids duplicating all large artwork files in the ZIP.\n'+
         'Tabletopia accepts PNG transparency for nonrectangular card graphics.\n'+
         'Create a deck in its Workshop; this is NOT a Tabletopia project file.\n');
       if(virtual)virtual.file('README.txt',
         'VirtualTabletop.io Deck Editor import materials (manual setup)\n\n'+
-        'Choose Create custom deck > one image per card and one shared back.\n'+
-        'Upload the unique images from ../individual-cards/card-NNN.png, and back.png.\n'+
+        (distinctBacks?distinctBackNotice:'Choose Create custom deck > one image per card and one shared back.\n')+
+        (distinctBacks?'Upload fronts from ../individual-cards/. Use the individual backs in the card map.\n':'Upload the unique images from ../individual-cards/card-NNN.png, and back.png.\n')+
         'card-map.csv identifies each face and number of copies. Set those\n'+
         'quantities in the Deck Editor; this is NOT a native room/widget export.\n');
       if(playing)playing.file('README.txt',
         'PlayingCards.io individual upload pack\n'+
         'Faces are repeated according to default copies and per-face overrides. Files are in deck order.\n'+
         'Upload all card-*.png images using the custom deck image upload interface.\n'+
-        'Set back.png as the common card back if wanted.\n');
+        (distinctBacks?distinctBackNotice:'Set back.png as the common card back if wanted.\n'));
       if(instance-1!==totalCards)throw Error('Card-map quantities do not match deck size.');
       checkCancelled();
       report('Generating PDF files');
@@ -506,12 +554,13 @@
         'PnP-o-matic Digital Card Finisher\n\n'+
         'Selected outputs: '+targetNames.filter(name=>targets[name]).map(name=>targetLabels[name]).join(', ')+'.\n'+
         'card-map.csv and manifest.json record source faces and quantities.\n'+
+        distinctBackNotice+
         (targets.core?'Finished artwork: individual-cards/, trimmed-cards.pdf and contact-sheet.pdf.\n':'')+
         (tts?'tabletop-simulator/: grids reserve final hidden slot; turn on Back is Hidden.\n':'')+
         (screentop?'screentop/: image grids and shared back for manual import.\n':'')+
         (playground?'tabletop-playground/: grids and back for manual import.\n':'')+
         (bga?'board-game-arena/: artwork sprites, not a playable game.\n':'')+
-        (playing?'playingcards-io/: one image per card instance and a shared back.\n':'')+
+        (playing?(distinctBacks?'playingcards-io/: one image per card instance; distinct backs are in individual-backs/.\n':'playingcards-io/: one image per card instance and a shared back.\n'):'')+
         (tabletopia?'tabletopia/: back and quantities; fronts are in individual-cards/.\n':'')+
         (virtual?'virtualtabletop-io/: back and quantities; fronts are in individual-cards/.\n':'')+
         'No third-party platform import has been verified.\n');

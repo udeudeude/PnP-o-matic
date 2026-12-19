@@ -31,9 +31,9 @@
 <div class="grid" id="print_custom" hidden><div><label for="print_width">Card width (mm)</label><input type="number" id="print_width" min="1" step=".1" value="63.5"></div>
 <div><label for="print_height">Card height (mm)</label><input type="number" id="print_height" min="1" step=".1" value="88.9"></div></div>
 <label for="backArt">Separate backs PDF or images (optional)</label><input id="backArt" type="file" accept="application/pdf,image/png,image/jpeg,.pdf,.png,.jpg,.jpeg" multiple>
-<small>One back repeats on every card. Multiple backs pair with fronts in order; missing backs stay blank. For now, separate back files create printable PDFs only.</small>
+<small>One back repeats on every card. Multiple backs pair with fronts in order; missing backs stay blank. Separate backs work for printing and digital card files. Platforms with only one back per deck need manual setup.</small>
 <label for="print_pairing">Front and back page order</label><select id="print_pairing"><option value="shared">Fronts only, or last page as a common back</option><option value="alternating">Alternating pages: front, back, front, back</option><option value="halves">First half fronts, second half backs</option><option value="separate" disabled>Separate fronts and backs (files above)</option></select>
-<small>Alternating, split and separate back files currently produce printable PDFs only. Selecting either switches outputs to print.</small>
+<small>Alternating, split and separate backs start in print mode. Turn on digital cards to include the corresponding individual backs.</small>
 <small>For exact size, print at 100%. This initial printable exporter uses finished cards, without extending original artwork into bleed gutters.</small></fieldset>
 <button id="detect" class="secondary" type="button">Read PDF TrimBox</button><button id="detectOutline" class="secondary" type="button">Find colored cut line</button><p><small>Uses an explicit TrimBox from artwork, or a same-sized template. Otherwise enter measurements manually. Rounded corners are clipped with antialiasing.</small></p></div>
 <div class="panel"><h2>3. Deck export</h2>
@@ -226,8 +226,6 @@ function updateBudgetPreview(){
   if(!art||!firstPageSize){el.textContent='Load artwork to estimate export resources.';return null;}
   try{
     const digital=$('make_digital').checked,printing=$('make_print').checked;
-    if(digital&&$('print_pairing').value!=='shared')
-      throw Error('Digital export with distinct per-card backs is not available yet. Select printable PDF.');
     if(!digital&&!printing)throw Error('Choose at least one output.');
     const targets=digital?CardExporter.normalizeTargets(selectedTargets()):null;
     const faces=configuredFaceCount();
@@ -246,8 +244,9 @@ function updateBudgetPreview(){
         return {risk:'normal',uniqueRaw:0};
       }
     }
+    const backFaceCount=new Set(configuredPrintPairs().map(card=>card.backPage).filter(page=>page!==null)).size;
     const b=CardExportBudget.estimate({widthPoints:g.cw,heightPoints:g.ch,
-      dpi:num('dpi'),faceCount:faces,
+      dpi:num('dpi'),faceCount:faces,backFaceCount,
       totalCards:(targets.tabletop_simulator||targets.playingcards_io)?quantities.total:faces,
       sourceBytes:artBytes?.byteLength||0});
     el.textContent='Preflight: '+b.cardWidth+' × '+b.cardHeight+' pixels per face; '+
@@ -547,13 +546,12 @@ async function loadArtwork(e){
       $('print_pairing').value='separate';
       $('back').value='none';$('back').disabled=true;
       $('make_print').checked=true;
-      $('make_digital').checked=false;
-      $('make_digital').disabled=true;
+      $('make_digital').checked=false; // Start with print, but allow selecting both outputs.
       $('make_print').dispatchEvent(new Event('change'));
       $('make_digital').dispatchEvent(new Event('change'));
     }else{
       if($('print_pairing').value==='separate')$('print_pairing').value='shared';
-      $('back').disabled=$('make_print').checked&&$('print_pairing').value!=='shared';
+      $('back').disabled=$('print_pairing').value!=='shared';
     }
     if(!bytes.byteLength)throw Error('The source document is empty.');
     const loaded=await pdfjsLib.getDocument({data:new Uint8Array(bytes.slice(0))}).promise;
@@ -824,7 +822,7 @@ $('projectOpen').addEventListener('change',async event=>{
     $('print_pairing').querySelector('option[value="separate"]').disabled=!separateBackCount;
     $('print_custom').hidden=$('print_size').value!=='custom';
     $('back').disabled=$('print_pairing').value!=='shared'&&$('make_print').checked;
-    $('make_digital').disabled=!!separateBackCount;
+    $('make_digital').disabled=false;
     deckEditor=PnPCardPairs.createEditor(originalPrintPairs());
     deckEditor.restore(saved.cards);
     deckListStart=0;idx=deckEditor.cards()[0].frontPage;
@@ -887,7 +885,7 @@ for(const id of ['make_print','make_digital','print_paper','print_orientation','
   $(id).addEventListener('change',()=>{
     if(id==='print_size')$('print_custom').hidden=$('print_size').value!=='custom';
     if(id==='make_print')
-      $('back').disabled=$('make_print').checked&&$('print_pairing').value!=='shared';
+      $('back').disabled=$('print_pairing').value!=='shared';
     if(id==='print_pairing'){
       deckEditor=null;deckListStart=0;
       if(separateBackCount&&$('print_pairing').value!=='separate'){
@@ -895,12 +893,12 @@ for(const id of ['make_print','make_digital','print_paper','print_orientation','
         $('status').textContent='Remove the separate backs file before choosing another page order.';
       }
       const paired=$('print_pairing').value!=='shared';
-      $('back').disabled=paired&&$('make_print').checked;
+      $('back').disabled=paired;
       if(paired){
         $('make_print').checked=true;$('make_digital').checked=false;
         $('make_print').dispatchEvent(new Event('change'));
         $('make_digital').dispatchEvent(new Event('change'));
-        $('status').textContent='Per-card fronts and backs selected. Printable PDF is ready to configure.';
+        $('status').textContent='Card pairs selected. Print is on; turn on digital to export individual backs too.';
       }
     }
     invalidateDownload();updateQuantityPreview();
@@ -974,9 +972,13 @@ $('export').onclick=async()=>{
     const wantsDigital=$('make_digital').checked,wantsPrint=$('make_print').checked;
     const arranged=configuredPrintPairs(),faceOrder=arranged.map(card=>card.frontPage);
     const quantityPlan=configuredQuantities();
-    const digitalPages=[...faceOrder,...($('back').value==='last'?[art.numPages-1]:[])];
+    const backPages=$('print_pairing').value==='shared'?undefined:
+      arranged.map(card=>card.backPage);
+    const digitalPages=[...faceOrder,...($('print_pairing').value==='shared'&&
+      $('back').value==='last'?[art.numPages-1]:
+      [...new Set((backPages||[]).filter(page=>page!==null))])];
     const digitalResult=wantsDigital?await CardExporter.exportDeck({
-      art,trimmedPdf:()=>trimmedPdf(digitalPages),faceOrder,
+      art,trimmedPdf:()=>trimmedPdf(digitalPages),faceOrder,backPages,
       faceQuantities:quantityPlan.quantities,renderCard,dimensions,PDFLib,JSZip,CardLayout,
        dpi:num('dpi'),copies:num('copies'),quantityOverrides:$('overrides').value,
       CardQuantities,signal:exportController.signal,targets:selectedTargets(),
