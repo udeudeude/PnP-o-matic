@@ -204,6 +204,8 @@ test('portable projects preserve PDF print page box and old archives default saf
   const raw=await save(source,cards,{settings:{print_box:'trim'}});
   const opened=await Project.open(archiveFile(raw),{JSZip,CardPairs:Pair});
   assert.equal(opened.settings.print_box,'trim');
+  const autoSettings=Project.validSettings({...settings(),print_box:'pdfAuto'});
+  assert.equal(autoSettings.print_box,'pdfAuto');
   const zip=await JSZip.loadAsync(raw),meta=JSON.parse(await zip.file('project.json').async('string'));
   delete meta.settings.print_box;
   zip.file('project.json',JSON.stringify(meta));
