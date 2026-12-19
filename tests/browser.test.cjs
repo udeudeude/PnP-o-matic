@@ -19,7 +19,7 @@ const root = path.resolve(__dirname,'..');
 function serve() {
   const server=http.createServer((req,res)=>{
     const name=(req.url==='/'?'index.html':req.url.slice(1));
-    if(!['index.html','deck-layout.js','print-layout.js','print-export.js','card-pairing.js','project-file.js','legacy-project.js','card-quantities.js','template-detect.js','export-pipeline.js','export-budget.js','image-source.js'].includes(name)){res.writeHead(404);res.end();return;}
+    if(!['index.html','deck-layout.js','print-layout.js','print-export.js','card-pairing.js','project-file.js','legacy-project.js','native-export.js','card-quantities.js','template-detect.js','export-pipeline.js','export-budget.js','image-source.js'].includes(name)){res.writeHead(404);res.end();return;}
     const data=fs.readFileSync(path.join(root,'web',name));
     res.writeHead(200,{'content-type':name.endsWith('.js')?'text/javascript':'text/html'});
     res.end(data);
@@ -2901,4 +2901,55 @@ test('PDF page-box print mode reveals source artwork hidden outside CropBox and 
     assert.equal(await page.locator('#print_box').inputValue(),'crop');
     assert.deepEqual(errors,[]);
   }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
+});
+
+test('original Mac project ZIP round-trips through native importer with independent backs and copies',
+  {timeout:120000},async()=>{
+  const server=await serve(),browser=await browserType.launch({headless:true,
+    ...(browserType===chromium?{args:['--no-sandbox']}:{})});
+  try{
+    const page=await browser.newPage({acceptDownloads:true}),errors=[];
+    page.on('pageerror',e=>errors.push(String(e)));
+    await openImportPage(page,server);
+    await page.locator('#guided-advanced').evaluate(el=>{el.open=true;});
+    await page.locator('#mac-project-save').evaluate(el=>{el.open=true;});
+    const source=await fixture(true);
+    await page.locator('#art').setInputFiles({name:'native-roundtrip.pdf',
+      mimeType:'application/pdf',buffer:source});
+    await page.waitForFunction(()=>!document.querySelector('#saveNative').disabled,
+      null,{timeout:30000});
+    await page.locator('#back').selectOption('last');
+    await page.locator('#overrides').fill('1:2, 2:3');
+    // Native print geometry cannot silently substitute for browser measured trim.
+    await page.locator('#saveNative').click();
+    await page.waitForFunction(()=>document.querySelector('#status').textContent
+      .includes('cannot reproduce measured trim'),null,{timeout:15000});
+    assert.equal(await page.locator('#nativeDownload').isHidden(),true);
+    await page.locator('#print_box').selectOption('pdfAuto');
+    const dl=page.waitForEvent('download',{timeout:60000});
+    await page.locator('#saveNative').click();
+    const zipData=fs.readFileSync(await (await dl).path());
+    const zip=await JSZip.loadAsync(zipData,{checkCRC32:true});
+    assert.deepEqual(Object.keys(zip.files).sort(),
+      ['OPEN ON MAC.txt','artwork.pdf','cards.pnpomatic']);
+    const nativeRaw=await zip.file('cards.pnpomatic').async('string');
+    const legacy=require('../web/legacy-project.js').parse(nativeRaw);
+    assert.deepEqual(legacy.cards.map(c=>c.front?.pageIndex??null),[0,0,1,1,1]);
+    assert.deepEqual(legacy.cards.map(c=>c.back?.pageIndex??null),[2,2,2,2,2]);
+    const art=Buffer.from(await zip.file('artwork.pdf').async('uint8array'));
+    assert.equal((await PDFLib.PDFDocument.load(art)).getPageCount(),3);
+    // Unzip is all that is required: both original Mac files are relative.
+    await page.locator('#legacy-import').evaluate(el=>{el.open=true;});
+    await page.locator('#legacyFile').setInputFiles({name:'cards.pnpomatic',
+      mimeType:'application/json',buffer:Buffer.from(nativeRaw)});
+    await page.locator('#legacyArtwork').setInputFiles({name:'artwork.pdf',
+      mimeType:'application/pdf',buffer:art});
+    await page.locator('#legacyLoad').click();
+    await page.waitForFunction(()=>document.querySelector('#status').textContent
+      .includes('Opened 5 cards from 1 source'),null,{timeout:60000});
+    assert.equal(await page.locator('#deck-count').textContent(),'5');
+    assert.deepEqual(errors,[]);
+  }finally{
+    await browser.close();await new Promise(resolve=>server.close(resolve));
+  }
 });
