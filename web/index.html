@@ -273,7 +273,9 @@ function renderDeckEditor(){
         image.dataset.page=String(pageIndex);
         image.alt=side+' artwork on source page '+(pageIndex+1);
         image.loading='eager';image.decoding='async';
-        image.draggable=false;
+        // Drag begins on the image itself in Chromium/WebKit; disabling native
+        // image dragging prevents the surrounding button from receiving dragstart.
+        image.draggable=true;
         wrapper.append(image);
         wrapper.addEventListener('dragstart',event=>{
           event.stopPropagation();
