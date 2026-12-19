@@ -2837,3 +2837,68 @@ test('print Fit/Fill selection changes actual PDF artwork and survives project r
     assert.deepEqual(errors,[]);
   }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
 });
+
+test('PDF page-box print mode reveals source artwork hidden outside CropBox and survives reopen',
+  {timeout:120000},async()=>{
+  const server=await serve(),browser=await browserType.launch({headless:true,
+    ...(browserType===chromium?{args:['--no-sandbox']}:{})});
+  try{
+    const page=await browser.newPage({acceptDownloads:true}),errors=[];
+    page.on('pageerror',e=>errors.push(String(e)));
+    await openImportPage(page,server);
+    await page.locator('#guided-advanced').evaluate(el=>{el.open=true;});
+    const doc=await PDFLib.PDFDocument.create(),p=doc.addPage([220,292]);
+    // The source has RED genuine bleed outside the GREEN face, but PDF.js
+    // hides it behind this page's restrictive CropBox.
+    p.drawRectangle({x:0,y:0,width:220,height:292,color:PDFLib.rgb(1,0,0)});
+    p.drawRectangle({x:30,y:30,width:160,height:232,color:PDFLib.rgb(0,1,0)});
+    p.setCropBox(30,30,160,232);
+    p.setTrimBox(40,40,140,212);
+    await page.locator('#art').setInputFiles({name:'cropped-but-not-empty.pdf',
+      mimeType:'application/pdf',buffer:Buffer.from(await doc.save())});
+    await page.waitForFunction(()=>!document.querySelector('#saveProject').disabled);
+    await page.locator('#make_digital').uncheck();
+    await page.locator('#make_print').check();
+    await page.locator('#print_box').selectOption('crop');
+    await page.locator('#print_bleed').selectOption('threeMillimeters');
+    const dl=page.waitForEvent('download',{timeout:60000});
+    await page.locator('#export').click();
+    const bytes=fs.readFileSync(await (await dl).path());
+    const printed=await PDFLib.PDFDocument.load(bytes);
+    assert.equal(printed.getPageCount(),1);
+    const layout=require('../web/print-layout.js').layout({
+      cardWidth:180,cardHeight:252,bleed:3*72/25.4});
+    const frame=layout.frames[0],gutter=layout.bleed;
+    const samples=[[frame.x+frame.width/2,frame.y+frame.height/2],
+      [frame.x-gutter/2,frame.y+frame.height/2],
+      [frame.x+frame.width+gutter/2,frame.y+frame.height/2]];
+    const rgb=await page.evaluate(async ({data,samples})=>{
+      const pdf=await pdfjsLib.getDocument({data:Uint8Array.from(data)}).promise;
+      const p=await pdf.getPage(1),vp=p.getViewport({scale:1});
+      const canvas=document.createElement('canvas');
+      canvas.width=Math.ceil(vp.width);canvas.height=Math.ceil(vp.height);
+      const ctx=canvas.getContext('2d');
+      await p.render({canvasContext:ctx,viewport:vp}).promise;
+      const result=samples.map(([x,y])=>Array.from(ctx.getImageData(
+        Math.round(x),Math.round(vp.height-y),1,1).data).slice(0,3));
+      await pdf.destroy();return result;
+    },{data:Array.from(bytes),samples});
+    assert.ok(rgb[0][1]>185&&rgb[0][0]<90,
+      'The finished face should retain the actual green artwork: '+JSON.stringify(rgb));
+    for(const sample of rgb.slice(1))
+      assert.ok(sample[0]>185&&sample[1]<90,
+        'Real red source artwork outside the CropBox must fill each gutter: '+JSON.stringify(rgb));
+    const projectDownload=page.waitForEvent('download',{timeout:60000});
+    await page.locator('#saveProject').click();
+    const archive=fs.readFileSync(await (await projectDownload).path());
+    const zip=await JSZip.loadAsync(archive);
+    const meta=JSON.parse(await zip.file('project.json').async('string'));
+    assert.equal(meta.settings.print_box,'crop');
+    await page.locator('#projectOpen').setInputFiles({
+      name:'crop-mode.zip',mimeType:'application/zip',buffer:archive});
+    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Project reopened'),
+      null,{timeout:60000});
+    assert.equal(await page.locator('#print_box').inputValue(),'crop');
+    assert.deepEqual(errors,[]);
+  }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
+});
