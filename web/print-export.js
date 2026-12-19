@@ -95,7 +95,16 @@
       const visible=CardLayout.visibleBox(media,page.getCropBox());
       selected=CardLayout.trimSourceBox(visible,trimInsets,angle);
     }else{
-      const box=page[BOX_GETTERS[choice]]();
+      let box;
+      if(choice==='pdfAuto'){
+        const trim=page.getTrimBox(),crop=page.getCropBox();
+        // Match the original Mac automatic choice: PDFKit may synthesize
+        // TrimBox, so use it only when smaller than the effective CropBox.
+        const distinct=trim.width>0&&trim.height>0&&
+          trim.width<=crop.width&&trim.height<=crop.height&&
+          (Math.abs(trim.width-crop.width)>0.5||Math.abs(trim.height-crop.height)>0.5);
+        box=distinct?trim:crop;
+      }else box=page[BOX_GETTERS[choice]]();
       // Explicit boxes follow PDF defaults (Trim/Bleed => Crop => Media).
       // The MediaBox is the ultimate boundary for physical source artwork.
       const rect=CardLayout.visibleBox(media,box);
@@ -123,7 +132,8 @@
     if(!['fit','fill'].includes(fit))throw new RangeError('Fit must be fit or fill.');
     if(!Number.isFinite(bleed)||bleed<0||bleed>36)
       throw new RangeError('Print bleed must be between 0 and 36 PDF points.');
-    if(pageBox!=='automatic'&&!Object.prototype.hasOwnProperty.call(BOX_GETTERS,pageBox))
+    if(pageBox!=='automatic'&&pageBox!=='pdfAuto'&&
+      !Object.prototype.hasOwnProperty.call(BOX_GETTERS,pageBox))
       throw new RangeError('Unknown PDF artwork page box.');
     if(bleed>0&&pageBox==='automatic'&&!trimInsets)
       throw new TypeError('Source bleed requires the original PDF and trim measurements.');
