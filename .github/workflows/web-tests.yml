@@ -31,6 +31,8 @@ jobs:
         run: node --check web/deck-layout.js
       - name: Parse shared print layout planner
         run: node --check web/print-layout.js
+      - name: Parse vector print exporter
+        run: node --check web/print-export.js
       - name: Parse image source importer
         run: node --check web/image-source.js
       - name: Parse quantity planner
@@ -61,6 +63,8 @@ jobs:
         run: npm install --no-save playwright pdf-lib@1.17.1 pdfjs-dist@3.11.174 jszip@3.10.1 pngjs
       - name: Install ${{ matrix.engine }}
         run: npx playwright install --with-deps ${{ matrix.engine }}
+      - name: Verify vector nine-up print output
+        run: node --test tests/print-export.test.cjs
       - name: Run PDF-to-ZIP browser acceptance test
         env:
           PNP_BROWSER: ${{ matrix.engine }}
