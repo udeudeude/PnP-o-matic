@@ -60,7 +60,7 @@ function disposeDocument(doc){
 function invalidateDownload(){
   const link=$('download');
   if(downloadUrl){URL.revokeObjectURL(downloadUrl);downloadUrl=null;}
-  link.hidden=true;link.removeAttribute('href');
+  link.hidden=true;link.removeAttribute('href');link.textContent='Download files';
   if(printPreviewUrl){URL.revokeObjectURL(printPreviewUrl);printPreviewUrl=null;}
   const preview=$('preview-print');preview.hidden=true;preview.removeAttribute('href');
 }
@@ -677,14 +677,21 @@ $('export').onclick=async()=>{
       // Offer the actual generated PDF for inspection, not a visual approximation.
       printPreviewUrl=URL.createObjectURL(new Blob([printResult.bytes],{type:'application/pdf'}));
       const preview=$('preview-print');preview.href=printPreviewUrl;preview.hidden=false;
-      const zip=wantsDigital?await JSZip.loadAsync(output):new JSZip();
-      zip.file('print/duplex-nine-up.pdf',printResult.bytes);
-      zip.file('print/PRINTING.txt','Print at Actual Size / 100%, without Fit to Page. Select '+
-        $('print_flip').value+' duplex flipping and '+$('print_orientation').value+' orientation.\\n');
-      output=await zip.generateAsync({type:'blob'});
+      if(wantsDigital){
+        const zip=await JSZip.loadAsync(output);
+        zip.file('print/duplex-nine-up.pdf',printResult.bytes);
+        zip.file('print/PRINTING.txt','Print at Actual Size / 100%, without Fit to Page. Select '+
+          $('print_flip').value+' duplex flipping and '+$('print_orientation').value+' orientation.\\n');
+        output=await zip.generateAsync({type:'blob'});
+      }else{
+        // A print-only job produces one PDF, so don't bury it inside a ZIP.
+        output=new Blob([printResult.bytes],{type:'application/pdf'});
+      }
     }
     downloadUrl=URL.createObjectURL(output);
     const link=$('download');
+    link.download=wantsPrint&&!wantsDigital?'pnp-o-matic-nine-up.pdf':'pnp-o-matic-outputs.zip';
+    link.textContent=wantsPrint&&!wantsDigital?'Download printable PDF':'Download files';
     link.href=downloadUrl;link.hidden=false;
     // Some iOS Safari versions block delayed programmatic downloads.
     // Keep the direct user-tappable link rather than revoking it after a timer.
@@ -698,7 +705,7 @@ $('export').onclick=async()=>{
         '. If it did not download, tap Download files.';
     }else{
       $('status').textContent='Ready: '+printResult.cardCount+' cards on '+
-        printResult.pageCount+' printable PDF pages. Tap Download files or Preview printable PDF.';
+        printResult.pageCount+' printable PDF pages. Tap Download printable PDF or Preview printable PDF.';
     }
   } catch(e) {
     invalidateDownload();
