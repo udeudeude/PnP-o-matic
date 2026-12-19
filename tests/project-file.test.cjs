@@ -87,7 +87,7 @@ test('project rejects bogus format, malformed archives and out-of-range referenc
   broken.file('project.json',JSON.stringify(manifest));
   const tampered=await broken.generateAsync({type:'uint8array'});
   await assert.rejects(()=>Project.open(archiveFile(tampered),
-    {JSZip,CardPairs:Pair}),/outside the original deck/);
+    {JSZip,CardPairs:Pair}),/outside the imported source/);
   assert.throws(()=>Pair.createEditor(Pair.fromPages(3)).restore([...cards,cards[0]]),
     /original cards/);
   assert.throws(()=>Pair.createEditor(Pair.fromPages(3)).restore([cards[0],cards[0]]),
@@ -98,4 +98,27 @@ test('project rejects bogus format, malformed archives and out-of-range referenc
     JSZip,CardPairs:Pair,outputType:'uint8array'
   }),/Invalid project setting/);
   assert.equal(Project.settingIds.length,Object.keys(settings()).length);
+});
+
+test('portable project preserves independent front moves and arbitrary front/back slot edits',async()=>{
+  const initial=Pair.fromPages(4,'alternating');
+  const editor=Pair.createEditor(initial,4);
+  editor.move(0,1,'front');
+  editor.replace(0,'back',2);
+  editor.copy(0,1,'back');
+  const source={pageCount:4,frontCount:0,backCount:0};
+  const raw=await save(source,editor.cards(),{settings:{print_pairing:'alternating'}});
+  const opened=await Project.open(archiveFile(raw),{JSZip,CardPairs:Pair});
+  const restored=Pair.createEditor(initial,4);
+  restored.restore(opened.cards);
+  assert.deepEqual(restored.cards(),editor.cards());
+  assert.deepEqual(restored.cards().map(c=>[c.sourceFace,c.frontPage,c.backPage]),
+    [[2,2,2],[1,0,2]]);
+  const zip=await JSZip.loadAsync(raw);
+  const meta=JSON.parse(await zip.file('project.json').async('string'));
+  meta.cards[0].backPage=meta.source.pageCount;
+  zip.file('project.json',JSON.stringify(meta));
+  const broken=await zip.generateAsync({type:'uint8array'});
+  await assert.rejects(()=>Project.open(archiveFile(broken),
+    {JSZip,CardPairs:Pair}),/outside the imported source/);
 });
