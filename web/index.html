@@ -463,9 +463,9 @@ async function loadArtwork(e){
       $('make_digital').disabled=true;
       $('make_print').dispatchEvent(new Event('change'));
       $('make_digital').dispatchEvent(new Event('change'));
-    }else if($('print_pairing').value==='separate'){
-      $('print_pairing').value='shared';
-      $('back').disabled=false;
+    }else{
+      if($('print_pairing').value==='separate')$('print_pairing').value='shared';
+      $('back').disabled=$('make_print').checked&&$('print_pairing').value!=='shared';
     }
     if(!bytes.byteLength)throw Error('The source document is empty.');
     const loaded=await pdfjsLib.getDocument({data:new Uint8Array(bytes.slice(0))}).promise;

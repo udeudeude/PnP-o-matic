@@ -1929,6 +1929,7 @@ test('separate front and back PDFs print correctly and preserve blank unmatched 
     await page.locator('#backArt').setInputFiles([]);
     await page.waitForFunction(()=>document.querySelector('#page').textContent.includes('/ 3')&&document.querySelector('#make_digital').disabled===false,null,{timeout:20000});
     assert.equal(await page.locator('#make_digital').isDisabled(),false);
+    assert.equal(await page.locator('#back').isDisabled(),false);
     assert.equal(await page.locator('#print_pairing').inputValue(),'shared');
     assert.deepEqual(errors,[]);
   }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
