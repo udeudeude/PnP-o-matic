@@ -272,7 +272,7 @@ function renderDeckEditor(){
       labelElement.append(input);slotControls.append(labelElement);return input;
     };
     const pageInput=slotInput('Use source page',card.frontPage+1,art.numPages,'Source page');
-    const copyInput=slotInput('Copy from card',Math.min(i+2,cards.length),cards.length,'Copy from card');
+    const copyInput=slotInput('Copy from card',i===0?Math.min(2,cards.length):i,cards.length,'Copy from card');
     const checkedPosition=(input,max,label)=>{
       const value=input.value.trim(),number=Number(value);
       if(!value||!Number.isSafeInteger(number)||number<1||number>max)
