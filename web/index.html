@@ -257,6 +257,9 @@ function renderDeckEditor(){
       const label=document.createElement('span');label.textContent=side==='front'?'Front':'Back';
       wrapper.append(image,label);pictures.append(wrapper);
     }
+    if(!pictures.childElementCount){
+      const blank=document.createElement('span');blank.textContent='Empty slot';pictures.append(blank);
+    }
     const details=document.createElement('div');details.className='deck-card-details';
     const heading=document.createElement('strong');heading.textContent='Card '+(i+1);
     const info=document.createElement('span');info.className='deck-card-meta';
@@ -323,10 +326,12 @@ function renderDeckEditor(){
       checkedPosition(copyInput,cards.length,'Card'),i,'back'));
     slotAction('Copy both',false,()=>deckEditor.copy(
       checkedPosition(copyInput,cards.length,'Card'),i,'pair'));
+    slotAction('Copy front to blanks',card.frontPage===null,()=>deckEditor.copyFill(
+      i,checkedPosition(throughInput,cards.length,'Card'),'front'));
     slotAction('Copy back to blanks',card.backPage===null,()=>deckEditor.copyFill(
       i,checkedPosition(throughInput,cards.length,'Card'),'back'));
     const fillHint=document.createElement('small');
-    fillHint.textContent='Copies this card’s back forward or backward. Existing backs stay unchanged. One Undo.';
+    fillHint.textContent='Fill front or back artwork in empty slots through the selected card. Existing artwork stays unchanged. One Undo.';
     slotControls.append(fillHint);
     slot.append(slotTitle,slotControls);row.append(slot);
     row.addEventListener('dragstart',event=>{deckDragIndex=i;event.dataTransfer.effectAllowed='move';});
