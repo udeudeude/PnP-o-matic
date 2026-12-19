@@ -19,7 +19,7 @@ const root = path.resolve(__dirname,'..');
 function serve() {
   const server=http.createServer((req,res)=>{
     const name=(req.url==='/'?'index.html':req.url.slice(1));
-    if(!['index.html','deck-layout.js','print-layout.js','print-export.js','card-pairing.js','card-quantities.js','template-detect.js','export-pipeline.js','export-budget.js','image-source.js'].includes(name)){res.writeHead(404);res.end();return;}
+    if(!['index.html','deck-layout.js','print-layout.js','print-export.js','card-pairing.js','project-file.js','card-quantities.js','template-detect.js','export-pipeline.js','export-budget.js','image-source.js'].includes(name)){res.writeHead(404);res.end();return;}
     const data=fs.readFileSync(path.join(root,'web',name));
     res.writeHead(200,{'content-type':name.endsWith('.js')?'text/javascript':'text/html'});
     res.end(data);
