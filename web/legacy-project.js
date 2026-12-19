@@ -127,12 +127,12 @@
     const factor=s.customUnit==='in'?25.4:1;
     if(s.bleed!=='none')warnings.push('The original Mac project requested 3 mm bleed. Confirm the source trim measurements, then select 3 mm source-art gutters in Print settings; this is not enabled automatically.');
     if(s.artworkBounds!=='automatic')warnings.push('The Mac '+s.artworkBounds+' PDF page-box override is not available in the shared exporter.');
-    if(s.artworkFit==='fill')warnings.push('The Mac Fill artwork mode is not currently restored: the shared print exporter uses Fit.');
     if(!s.lockPairs)warnings.push('Unlocked native front/back editing is available in Arrange cards, but the original lock preference is not saved.');
     return {settings:{
       print_size:size,print_width:String(w*factor),print_height:String(h*factor),
       print_paper:s.paper,print_orientation:s.orientation,print_cut:s.cutStyle,
-      print_flip:s.duplexFlip,print_pairing:'shared',print_bleed:'none',back:'none',
+      print_flip:s.duplexFlip,print_pairing:'shared',print_bleed:'none',
+      print_fit:s.artworkFit,back:'none',
       make_print:true,make_digital:false,
       left:'0',right:'0',top:'0',bottom:'0',radius:'0'
     },warnings};
