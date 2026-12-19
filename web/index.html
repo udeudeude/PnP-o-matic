@@ -598,10 +598,11 @@ async function loadArtwork(e){
     await refresh();
     // TrimBox probing reports a missing box as the final status. For separately
     // imported backs, keep the more useful front/back pairing confirmation.
-    if(token===sourceLoadSeq&&separateBackCount&&!found&&!(template||templateImage))
+    if(token===sourceLoadSeq&&separateBackCount&&!(template||templateImage))
       $('status').textContent=separateFrontCount+' fronts and '+separateBackCount+
         ' back page(s) loaded. '+(separateBackCount===1?'The back repeats on all cards.':
-          'Unmatched fronts print without backs.')+' Check the trim settings.';
+          'Unmatched fronts print without backs.')+
+        (found?' Artwork TrimBox applied.':' Check the trim settings.');
     if(token===sourceLoadSeq&&converted&&!separateBackCount&&!found&&!(template||templateImage)){
       $('status').textContent=converted.filenames.length+' image cards loaded in numeric filename order'+
         (converted.backLast?', with the shared back placed last':'')+'. '+
