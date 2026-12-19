@@ -41,14 +41,14 @@
 </style></head>
 <body><header><h1>PnP-o-matic</h1><p>Make printable sheets, finished cards, and online tabletop assets from one deck. Processing stays on this device.</p></header>
 <main><section>
-<div class="panel"><h2>1. Source files</h2><label for="art">Add a PDF, ZIP, or card images</label><input id="art" type="file" accept="application/pdf,image/png,image/jpeg,application/zip,.pdf,.png,.jpg,.jpeg,.zip" multiple><p><small>Choose one PDF, or select all card images together. Images use natural filename order (card-2 before card-10); back.png or shared-back.png goes last. Image files are interpreted at 300 pixels per inch. JPEG camera rotation and mirroring are handled automatically.</small></p><label for="folder">Or choose a folder of card images</label><input id="folder" type="file" webkitdirectory multiple><label for="projectOpen">Or reopen an editable project</label><input id="projectOpen" type="file" accept=".zip,application/zip">
+<div class="panel"><h2>1. Source files</h2><label for="art">Add a PDF, ZIP, or card images</label><input id="art" type="file" accept="application/pdf,image/png,image/jpeg,image/bmp,image/webp,image/tiff,image/heic,application/zip,.pdf,.png,.jpg,.jpeg,.bmp,.webp,.tif,.tiff,.heic,.heif,.zip" multiple><p><small>Choose one PDF, or select all card images together. PNG, JPEG, BMP and WebP work in modern browsers. TIFF and HEIC require a browser with native decoding (recent Safari). Unsupported TIFF/HEIC files produce an explicit error; convert them to PNG or JPEG instead. Images use natural filename order (card-2 before card-10); back.png or shared-back.png goes last. Image files are interpreted at 300 pixels per inch. JPEG camera rotation and mirroring are handled automatically.</small></p><label for="folder">Or choose a folder of card images</label><input id="folder" type="file" webkitdirectory multiple><label for="projectOpen">Or reopen an editable project</label><input id="projectOpen" type="file" accept=".zip,application/zip">
 <details id="legacy-import"><summary>Open a project from the original Mac app (.pnpomatic)</summary>
 <label for="legacyFile">1. Choose the Mac project</label><input id="legacyFile" type="file" accept=".pnpomatic">
-<label for="legacyArtwork">2. Choose its referenced PDFs and card images</label><input id="legacyArtwork" type="file" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" multiple>
+<label for="legacyArtwork">2. Choose its referenced PDFs and card images</label><input id="legacyArtwork" type="file" accept=".pdf,.png,.jpg,.jpeg,.bmp,.webp,.tif,.tiff,.heic,.heif,application/pdf,image/png,image/jpeg,image/bmp,image/webp,image/tiff,image/heic" multiple>
 <label for="legacyFolder">Or choose their folder</label><input id="legacyFolder" type="file" webkitdirectory multiple>
 <button id="legacyLoad" class="secondary" type="button" disabled>Open Mac project</button>
 <small>Original Mac project files refer to artwork stored elsewhere. Select those source files too. Duplicate filenames and missing sources are not guessed. Unsupported Mac-specific settings are identified before export.</small></details>
-<p id="project-name" hidden></p><label for="template">Manufacturer template (PDF or PNG/JPEG)</label><input id="template" type="file" accept="application/pdf,image/png,image/jpeg,.pdf,.png,.jpg,.jpeg"><p><small>A matching template PDF, PNG or JPEG can provide the colored cut line. Inspect suggested cuts before exporting.</small></p><p><small><strong>Official manufacturer templates:</strong> <a href="https://s3.amazonaws.com/www.thegamecrafter.com/templates/poker-card.png" target="_blank" rel="noopener noreferrer" style="color:#81d4b0">The Game Crafter poker PNG</a> · <a href="https://pandagm.com/tools/" target="_blank" rel="noopener noreferrer" style="color:#81d4b0">Panda templates and PDF generator</a> · <a href="MANUFACTURER-TEMPLATES.md" style="color:#81d4b0">Sizes and instructions</a>. Download a template, then select it above. Presets are starting measurements, not verified die lines.</small></p></div>
+<p id="project-name" hidden></p><label for="template">Manufacturer template (PDF or PNG/JPEG/BMP/WebP/TIFF/HEIC)</label><input id="template" type="file" accept="application/pdf,image/png,image/jpeg,image/bmp,image/webp,image/tiff,image/heic,.pdf,.png,.jpg,.jpeg,.bmp,.webp,.tif,.tiff,.heic,.heif"><p><small>A matching template PDF, PNG or JPEG can provide the colored cut line. Inspect suggested cuts before exporting.</small></p><p><small><strong>Official manufacturer templates:</strong> <a href="https://s3.amazonaws.com/www.thegamecrafter.com/templates/poker-card.png" target="_blank" rel="noopener noreferrer" style="color:#81d4b0">The Game Crafter poker PNG</a> · <a href="https://pandagm.com/tools/" target="_blank" rel="noopener noreferrer" style="color:#81d4b0">Panda templates and PDF generator</a> · <a href="MANUFACTURER-TEMPLATES.md" style="color:#81d4b0">Sizes and instructions</a>. Download a template, then select it above. Presets are starting measurements, not verified die lines.</small></p></div>
 <div class="panel"><h2>2. Trim geometry</h2><label for="profile">Manufacturer preset</label><select id="profile"><option value="manual">Custom / manual measurements</option><option value="panda">Panda standard cards (3 mm bleed, 2.5 mm radius)</option><option value="tgc">The Game Crafter cards (1/8 inch bleed; verify radius)</option></select><div class="grid"><div><label>Left bleed (mm)</label><input id="left" type="number" step=".1" value="3"></div><div><label>Right bleed (mm)</label><input id="right" type="number" step=".1" value="3"></div><div><label>Top bleed (mm)</label><input id="top" type="number" step=".1" value="3"></div><div><label>Bottom bleed (mm)</label><input id="bottom" type="number" step=".1" value="3"></div><div><label>Corner radius (mm)</label><input id="radius" type="number" min="0" step=".1" value="3"></div><div><label>PNG resolution (pixels/in)</label><input id="dpi" type="number" min="72" max="600" step="1" value="300"></div></div><fieldset class="targets" id="print-settings"><legend>Printable sheets</legend>
 <div class="grid"><div><label for="print_paper">Paper</label><select id="print_paper"><option value="letter">US Letter</option><option value="a4">A4</option></select></div>
 <div><label for="print_orientation">Orientation</label><select id="print_orientation"><option value="portrait">Portrait</option><option value="landscape">Landscape</option></select></div>
@@ -60,7 +60,7 @@
 <div><label for="print_size">Card size</label><select id="print_size"><option value="poker" selected>Poker (2.5 × 3.5 in)</option><option value="source">Finished artwork size</option><option value="bridge">Bridge</option><option value="euro">Euro</option><option value="tarot">Tarot</option><option value="square">Square</option><option value="custom">Custom</option></select></div></div>
 <div class="grid" id="print_custom" hidden><div><label for="print_width">Card width (mm)</label><input type="number" id="print_width" min="1" step=".1" value="63.5"></div>
 <div><label for="print_height">Card height (mm)</label><input type="number" id="print_height" min="1" step=".1" value="88.9"></div></div>
-<label for="backArt">Separate backs PDF or images (optional)</label><input id="backArt" type="file" accept="application/pdf,image/png,image/jpeg,.pdf,.png,.jpg,.jpeg" multiple>
+<label for="backArt">Separate backs PDF or images (optional)</label><input id="backArt" type="file" accept="application/pdf,image/png,image/jpeg,image/bmp,image/webp,image/tiff,image/heic,.pdf,.png,.jpg,.jpeg,.bmp,.webp,.tif,.tiff,.heic,.heif" multiple>
 <small>One back repeats on every card. Multiple backs pair with fronts in order; missing backs stay blank. Separate backs work for printing and digital card files. Platforms with only one back per deck need manual setup.</small>
 <label for="print_pairing">Front and back page order</label><select id="print_pairing"><option value="shared">Fronts only, or last page as a common back</option><option value="alternating">Alternating pages: front, back, front, back</option><option value="halves">First half fronts, second half backs</option><option value="separate" disabled>Separate fronts and backs (files above)</option></select>
 <small>Alternating, split and separate backs start in print mode. Turn on digital cards to include the corresponding individual backs.</small>
@@ -731,8 +731,8 @@ async function loadArtwork(e){
       const archive=await JSZip.loadAsync(selected[0],{checkCRC32:true});
       const entries=Object.values(archive.files).filter(x=>!x.dir&&!x.name.startsWith('__MACOSX/')&&!/(^|\/)\./.test(x.name));
       if(entries.length>1000)throw Error('ZIP contains too many files (maximum 1000).');
-      const imageEntries=entries.filter(x=>/\.(png|jpe?g)$/i.test(x.name));
-      if(!imageEntries.length)throw Error('ZIP has no PNG or JPEG cards.');
+      const imageEntries=entries.filter(x=>/\.(png|jpe?g|bmp|webp|tiff?|heic|heif)$/i.test(x.name));
+      if(!imageEntries.length)throw Error('ZIP has no supported card images.');
       if(imageEntries.length!==entries.length)throw Error('ZIP contains unsupported files. Include only card images.');
       let total=0;
       const extracted=[];
@@ -742,7 +742,10 @@ async function loadArtwork(e){
         total+=data.byteLength;
         if(total>250*1024*1024)throw Error('ZIP expands beyond the 250 MB import limit.');
         const filename=entry.name.split('/').pop();
-        extracted.push(new File([data],filename,{type:/\.png$/i.test(filename)?'image/png':'image/jpeg'}));
+        const format=CardImageSource.kind({name:filename});
+        const types={png:'image/png',jpg:'image/jpeg',bmp:'image/bmp',
+          webp:'image/webp',tiff:'image/tiff',heic:'image/heic'};
+        extracted.push(new File([data],filename,{type:types[format]}));
       }
       selected.splice(0,selected.length,...extracted);
       $('status').textContent='Found '+selected.length+' cards in ZIP.';
@@ -761,7 +764,7 @@ async function loadArtwork(e){
     }else if(selected.length===1&&CardImageSource.isPdfFile(selected[0])){
       bytes=await selected[0].arrayBuffer();
     }else{
-      throw Error('Select one PDF, or a collection containing only PNG/JPEG images.');
+      throw Error('Select one PDF, or a collection containing only supported images.');
     }
     if(token!==sourceLoadSeq)return;
     if(backs.length){
@@ -779,7 +782,7 @@ async function loadArtwork(e){
         });
         backBytes=convertedBacks.bytes;
       }else{
-        throw Error('Separate backs must be one PDF or a selection of PNG/JPEG images.');
+        throw Error('Separate backs must be one PDF or a selection of supported images.');
       }
       if(token!==sourceLoadSeq)return;
       const frontDoc=await PDFLib.PDFDocument.load(bytes);
@@ -927,7 +930,7 @@ async function loadTemplate(e){
       pendingDoc=await loadingTask.promise;
       if(token!==templateLoadSeq)return;
       if(!pendingDoc.numPages)throw Error('Template PDF has no pages.');
-    }else if(file.type==='image/png'||file.type==='image/jpeg'||/\.(png|jpe?g)$/i.test(file.name)){
+    }else if(file.type==='image/png'||file.type==='image/jpeg'||/\.(png|jpe?g|bmp|webp|tiff?|heic|heif)$/i.test(file.name)){
       if(file.size>50*1024*1024)throw Error('Template image exceeds 50 MB.');
       // Reject pixel bombs before allocating a browser Image or object URL.
       // The older onload-only check could run after Safari decoded the bitmap.
