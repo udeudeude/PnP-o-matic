@@ -1740,7 +1740,31 @@ test('a print-only ZIP contains real nine-up duplex PDF sheets without digital e
       assert.equal(sheet.getHeight(),792);
     }
     assert.equal(await page.locator('#preview-print').isVisible(),true);
-    assert.match(await page.locator('#status').textContent(),/20 printable PDF pages|4 printable PDF pages/);
+    assert.match(await page.locator('#status').textContent(),/4 printable PDF pages/);
+    // Inspect real rendered output, not just page dimensions or placement math.
+    const samples=await page.evaluate(async bytes=>{
+      const doc=await pdfjsLib.getDocument({data:new Uint8Array(bytes)}).promise;
+      const sample=async(pageNo,x,y)=>{
+        const sheet=await doc.getPage(pageNo),viewport=sheet.getViewport({scale:1});
+        const canvas=document.createElement('canvas');
+        canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);
+        const context=canvas.getContext('2d');
+        await sheet.render({canvasContext:context,viewport}).promise;
+        const data=Array.from(context.getImageData(x,y,1,1).data);
+        canvas.width=0;canvas.height=0;
+        return data;
+      };
+      return {
+        first:await sample(1,126,144),
+        back:await sample(2,486,144),
+        tenth:await sample(3,126,144)
+      };
+    },Array.from(pdfBytes));
+    const close=(actual,expected)=>expected.forEach((value,i)=>
+      assert.ok(Math.abs(actual[i]-value)<=10,'Unexpected printed color '+i+': '+actual));
+    close(samples.first,[23,80,140]);
+    close(samples.back,[190,40,25]);
+    close(samples.tenth,[140,80,140]);
     assert.deepEqual(errors,[]);
   }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
 });
