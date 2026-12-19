@@ -5,6 +5,19 @@
 .outputs>strong{display:block;margin-bottom:8px}.outputs label{display:flex;align-items:center;gap:11px;min-height:45px;font-size:1rem;cursor:pointer}
 .outputs input{width:21px;height:21px;flex-shrink:0;accent-color:#81d4b0}
 #print-settings .grid{margin:8px 0}#print_custom[hidden]{display:none}#preview-print:not([hidden]){display:block;margin:12px 0;color:#a6e9ff}
+
+#deck-edit{margin-top:18px;border:1px solid #53647a;border-radius:10px;padding:12px;background:#1b2636;color:#e9edf4}
+#deck-edit[hidden]{display:none}#deck-edit summary{font-weight:700;cursor:pointer}
+#deck-edit .deck-toolbar{display:flex;gap:7px;flex-wrap:wrap;align-items:end;margin:12px 0}
+#deck-edit .deck-toolbar label{margin:0;flex:1 1 130px}
+#deck-edit button{font-size:.85rem;padding:8px 11px;margin:0}
+#deck-list{list-style:none;padding:0;margin:10px 0;max-height:330px;overflow-y:auto}
+#deck-list li{display:flex;gap:5px;align-items:center;padding:6px;border-bottom:1px solid #35455b}
+#deck-list li[draggable=true]{cursor:grab}
+#deck-list .deck-card-jump{background:#283e52;color:white;text-align:left;flex:1;min-width:0;font-weight:500}
+#deck-list .deck-card-jump span{display:block;font-size:.73rem;color:#c1ccdf}
+#deck-edit .deck-nav{display:flex;align-items:center;justify-content:space-between;gap:10px}
+#deck-edit small{display:block;margin:8px 0}
 </style></head>
 <body><header><h1>PnP-o-matic</h1><p>Make printable sheets, finished cards, and online tabletop assets from one deck. Processing stays on this device.</p></header>
 <main><section>
@@ -28,7 +41,13 @@
 <label><input id="make_print" type="checkbox"> Printable 9-up sheets (PDF)</label>
 <label><input id="make_digital" type="checkbox" checked> Finished cards and online play (ZIP)</label></div>
 <label>Card back</label><select id="back"><option value="none">No back</option><option value="last">Last PDF page or image is the common back</option></select><label for="copies">Default copies per face</label><input id="copies" type="number" min="1" max="99" value="1"><label for="overrides">Per-face quantity overrides (optional)</label><input id="overrides" type="text" spellcheck="false" placeholder="e.g. 1:3, 5:2" aria-describedby="quantitySummary"><p><small>Use face number:copies, separated by commas. For example 1:3, 5:2 makes three copies of face 1 and two of face 5; other faces use the default.</small></p><p id="quantitySummary" aria-live="polite"><small>Load artwork to calculate deck size.</small></p><fieldset class="targets"><legend>Include in ZIP</legend><div class="target-grid"><label><input type="checkbox" id="target_core" checked> Finished cards (PNGs and PDFs)</label><label><input type="checkbox" id="target_tabletop_simulator" checked> Tabletop Simulator</label><label><input type="checkbox" id="target_tabletop_playground" checked> Tabletop Playground</label><label><input type="checkbox" id="target_tabletopia" checked> Tabletopia</label><label><input type="checkbox" id="target_playingcards_io" checked> PlayingCards.io</label><label><input type="checkbox" id="target_screentop" checked> Screentop.gg</label><label><input type="checkbox" id="target_board_game_arena" checked> Board Game Arena</label><label><input type="checkbox" id="target_virtualtabletop_io" checked> VirtualTabletop.io</label></div><small>All outputs are selected by default. Uncheck unused services to reduce download size and processing.</small></fieldset><p id="budgetSummary" aria-live="polite"><small>Export resource estimate appears after loading artwork.</small></p><p><small>Every ZIP includes a manifest and card quantity map. Finished cards adds transparent PNGs, vector PDF and contact sheet; each tabletop option adds only its selected platform assets.</small></p><button id="export" disabled>Make cards</button><button id="cancel" class="secondary" type="button" hidden>Cancel export</button><a id="download" hidden download="pnp-o-matic-outputs.zip">Download files</a><a id="preview-print" hidden target="_blank" rel="noopener">Preview printable PDF</a><p id="status" role="status">Choose a PDF or card images to begin.</p></div>
-</section><section><div class="panel"><h2>Live preview</h2><div id="preview-controls"><button id="prev" class="secondary" disabled>Previous</button><span id="page">No file</span><button id="next" class="secondary" disabled>Next</button><button id="mode" class="secondary">View source + cut line</button></div><div class="preview"><canvas id="canvas"></canvas></div><p><small>The preview shows the finished shape. Transparent corners appear over the checkerboard. The PDF export uses a vector clipping path where supported.</small></p></div></section></main><footer>Runs in your browser. No artwork is sent to a server. Libraries load from a public content delivery network on first visit.</footer>
+</section><section><div class="panel"><h2>Live preview</h2><div id="preview-controls"><button id="prev" class="secondary" disabled>Previous</button><span id="page">No file</span><button id="next" class="secondary" disabled>Next</button><button id="mode" class="secondary">View source + cut line</button></div><div class="preview"><canvas id="canvas"></canvas></div><p><small>The preview shows the finished shape. Transparent corners appear over the checkerboard. The PDF export uses a vector clipping path where supported.</small></p>
+<details id="deck-edit" hidden><summary>Arrange cards (<span id="deck-count">0</span>)</summary>
+<div class="deck-toolbar"><label for="deck-side">Move <select id="deck-side"><option value="pair">Front and back together</option><option value="front">Fronts only</option><option value="back">Backs only</option></select></label>
+<button id="deck-undo" class="secondary" type="button" disabled>Undo</button><button id="deck-redo" class="secondary" type="button" disabled>Redo</button></div>
+<small>Drag to rearrange, or use arrows on a touchscreen. Tap a card to inspect its source artwork. Changes apply to printable sheets and finished cards.</small>
+<ol id="deck-list"></ol><div class="deck-nav"><button id="deck-prev" type="button" class="secondary">Previous cards</button><span id="deck-range"></span><button id="deck-next" type="button" class="secondary">Next cards</button></div>
+</details></div></section></main><footer>Runs in your browser. No artwork is sent to a server. Libraries load from a public content delivery network on first visit.</footer>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script><script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script><script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="deck-layout.js"></script>
 <script src="print-layout.js"></script>
@@ -48,6 +67,7 @@ const fields=['left','right','top','bottom','radius','dpi','copies'];
 let templateImage=null,templateImageUrl=null,downloadUrl=null,printPreviewUrl=null,firstPageSize=null;
 let exportController=null,sourceLoadSeq=0,templateLoadSeq=0,detectSeq=0,templatePending=false;
 let separateFrontCount=0,separateBackCount=0,sourcePicker=$('art');
+let deckEditor=null,deckListStart=0,deckDragIndex=null;
 let manualGeometrySeq=0; // Only intentional trim edits suppress resumed calibration.
 // Each detection applies measurements only to the exact document selection
 // and geometry revision that started it. Slow PDF workers cannot win a race.
@@ -74,6 +94,7 @@ const lockIds=['art','folder','backArt','template','make_print','make_digital','
   'dpi','back','copies','overrides','detect','detectOutline','mode','prev','next',
   ...CardExporter.targetNames.map(name=>'target_'+name)];
 function lockInputs(locked){
+  $('deck-edit').style.pointerEvents=locked?'none':'';
   for(const id of lockIds){
     const el=$(id);
     if(locked){el.dataset.previouslyDisabled=el.disabled?'1':'0';el.disabled=true;}
@@ -103,7 +124,7 @@ function printSize(){
   if(!PnPPrintLayout.CARDS[preset])throw Error('Unknown card size.');
   return PnPPrintLayout.CARDS[preset];
 }
-function configuredPrintPairs(){
+function originalPrintPairs(){
   if($('print_pairing').value==='separate'){
     if(!separateFrontCount||!separateBackCount)
       throw Error('Choose a separate backs PDF or images first.');
@@ -114,10 +135,63 @@ function configuredPrintPairs(){
   return PnPCardPairs.fromPages(art.numPages,$('print_pairing').value,
     {sharedBack:$('back').value==='last'});
 }
-function configuredFaceCount(){
-  return $('make_print').checked?configuredPrintPairs().length:
-    art.numPages-($('back').value==='last'?1:0);
+function configuredPrintPairs(){
+  if(!deckEditor)deckEditor=PnPCardPairs.createEditor(originalPrintPairs());
+  return deckEditor.cards();
 }
+function configuredFaceCount(){return configuredPrintPairs().length;}
+function renderDeckEditor(){
+  const panel=$('deck-edit');panel.hidden=!art;
+  if(!art){$('deck-list').replaceChildren();return;}
+  const cards=configuredPrintPairs(),max=30;
+  deckListStart=Math.min(deckListStart,Math.floor((cards.length-1)/max)*max);
+  $('deck-count').textContent=String(cards.length);
+  $('deck-undo').disabled=!deckEditor.canUndo();
+  $('deck-redo').disabled=!deckEditor.canRedo();
+  $('deck-prev').disabled=deckListStart===0;
+  $('deck-next').disabled=deckListStart+max>=cards.length;
+  $('deck-range').textContent=(deckListStart+1)+'–'+Math.min(cards.length,deckListStart+max)+' of '+cards.length;
+  const list=$('deck-list');list.replaceChildren();
+  for(let i=deckListStart;i<Math.min(cards.length,deckListStart+max);i++){
+    const card=cards[i],row=document.createElement('li');row.draggable=true;
+    const view=document.createElement('button');view.type='button';view.className='deck-card-jump';
+    view.textContent='Card '+(i+1);
+    const info=document.createElement('span');
+    info.textContent='Front '+(card.frontPage+1)+(card.backPage===null?' · no back':' · Back '+(card.backPage+1));
+    view.append(info);
+    view.onclick=()=>{idx=card.frontPage;previewMode=0;updateModeButton();refresh();};
+    row.append(view);
+    const control=(text,label,disabled,action)=>{
+      const button=document.createElement('button');button.type='button';button.className='secondary';
+      button.textContent=text;button.setAttribute('aria-label',label);button.disabled=disabled;
+      button.onclick=action;row.append(button);
+    };
+    control('↑','Move card '+(i+1)+' up',i===0,()=>editDeck(()=>deckEditor.move(i,i-1,$('deck-side').value)));
+    control('↓','Move card '+(i+1)+' down',i===cards.length-1,()=>editDeck(()=>deckEditor.move(i,i+1,$('deck-side').value)));
+    control('×','Remove card '+(i+1),cards.length===1,()=>editDeck(()=>deckEditor.remove(i)));
+    row.addEventListener('dragstart',event=>{deckDragIndex=i;event.dataTransfer.effectAllowed='move';});
+    row.addEventListener('dragover',event=>event.preventDefault());
+    row.addEventListener('drop',event=>{event.preventDefault();
+      if(deckDragIndex!==null){const from=deckDragIndex;deckDragIndex=null;
+        editDeck(()=>deckEditor.move(from,i,$('deck-side').value));}
+    });
+    row.addEventListener('dragend',()=>{deckDragIndex=null;});
+    list.append(row);
+  }
+}
+function editDeck(action){
+  if(busy||!art)return;
+  try{
+    if(!action())return;
+    invalidateDownload();renderDeckEditor();updateQuantityPreview();
+    $('status').textContent='Deck arrangement updated. Review the order, then export.';
+  }catch(error){$('status').textContent='Cannot edit deck: '+error.message;}
+}
+$('deck-undo').onclick=()=>editDeck(()=>deckEditor?.undo());
+$('deck-redo').onclick=()=>editDeck(()=>deckEditor?.redo());
+$('deck-prev').onclick=()=>{deckListStart=Math.max(0,deckListStart-30);renderDeckEditor();};
+$('deck-next').onclick=()=>{deckListStart+=30;renderDeckEditor();};
+
 function updateQuantityPreview(){
   const message=$('quantitySummary');
   if(!art){message.textContent='Load artwork to calculate deck size.';return;}
@@ -140,10 +214,9 @@ function updateBudgetPreview(){
   if(!art||!firstPageSize){el.textContent='Load artwork to estimate export resources.';return null;}
   try{
     const digital=$('make_digital').checked,printing=$('make_print').checked;
-    if(separateBackCount&&digital)throw Error('Separate back files currently support printable PDFs only.');
+    if(digital&&$('print_pairing').value!=='shared')
+      throw Error('Digital export with distinct per-card backs is not available yet. Select printable PDF.');
     if(!digital&&!printing)throw Error('Choose at least one output.');
-    if(digital&&printing&&$('print_pairing').value!=='shared')
-      throw Error('Per-card backs require printable PDF only. Uncheck Finished cards and online play.');
     const targets=digital?CardExporter.normalizeTargets(selectedTargets()):null;
     const faces=configuredFaceCount();
     const quantities=CardQuantities.parse(faces,num('copies'),$('overrides').value);
@@ -373,7 +446,8 @@ async function loadArtwork(e){
   const backs=Array.from($('backArt').files||[]);
   const previousArt=art;
   art=null;artBytes=null;firstPageSize=null;
-  separateFrontCount=0;separateBackCount=0;
+  separateFrontCount=0;separateBackCount=0;deckEditor=null;deckListStart=0;
+  renderDeckEditor();
   $('make_digital').disabled=false;
   $('print_pairing').querySelector('option[value="separate"]').disabled=!backs.length;
   disposeDocument(previousArt);
@@ -482,7 +556,7 @@ async function loadArtwork(e){
     }
     artBytes=bytes;art=loaded;
     firstPageSize={width:vp.width,height:vp.height};
-    updateQuantityPreview();$('prev').disabled=false;$('next').disabled=false;
+    updateQuantityPreview();renderDeckEditor();$('prev').disabled=false;$('next').disabled=false;
     $('status').textContent=separateBackCount
       ?separateFrontCount+' fronts and '+separateBackCount+' back page(s) loaded. '+(separateBackCount===1?'The back repeats on all cards.':'Unmatched fronts print without backs.')
       :converted
@@ -522,7 +596,8 @@ async function loadArtwork(e){
   }catch(e){
     if(token!==sourceLoadSeq)return;
     art=null;artBytes=null;firstPageSize=null;
-    separateFrontCount=0;separateBackCount=0;
+    separateFrontCount=0;separateBackCount=0;deckEditor=null;deckListStart=0;
+    renderDeckEditor();
     $('make_digital').disabled=false;
     $('export').disabled=true;$('prev').disabled=true;$('next').disabled=true;
     $('page').textContent='No file';
@@ -679,6 +754,7 @@ for(const id of ['make_print','make_digital','print_paper','print_orientation','
     if(id==='make_print')
       $('back').disabled=$('make_print').checked&&$('print_pairing').value!=='shared';
     if(id==='print_pairing'){
+      deckEditor=null;deckListStart=0;
       if(separateBackCount&&$('print_pairing').value!=='separate'){
         $('print_pairing').value='separate';
         $('status').textContent='Remove the separate backs file before choosing another page order.';
@@ -693,9 +769,10 @@ for(const id of ['make_print','make_digital','print_paper','print_orientation','
       }
     }
     invalidateDownload();updateQuantityPreview();
+    if(id==='print_pairing'&&art)renderDeckEditor();
   });
 }
-$('back').addEventListener('change',()=>{++detectSeq;invalidateDownload();updateQuantityPreview();refresh();});
+$('back').addEventListener('change',()=>{++detectSeq;deckEditor=null;deckListStart=0;invalidateDownload();updateQuantityPreview();renderDeckEditor();refresh();});
 function blob(cv){return new Promise((resolve,reject)=>cv.toBlob(b=>b?resolve(b):reject(Error('PNG encoding failed')),'image/png'));}
 function safeName(n){return 'card-'+String(n).padStart(3,'0')+'.png';}
 function clipRoundPDF(page,w,h,r){
@@ -710,10 +787,11 @@ function clipRoundPDF(page,w,h,r){
     close(),clip(),endPath());
   return true;
 }
-async function trimmedPdf(){
+async function trimmedPdf(pageOrder=null){
   const src=await PDFLib.PDFDocument.load(artBytes),dst=await PDFLib.PDFDocument.create();
   const count=src.getPageCount(); // Preserve the original shared-back page in the trimmed PDF.
-  for(let i=0;i<count;i++){
+  const indices=pageOrder||Array.from({length:count},(_,i)=>i);
+  for(const i of indices){
     const p=src.getPage(i);
     const angle=p.getRotation().angle;
     const visible=CardLayout.visibleBox(p.getMediaBox(),p.getCropBox());
@@ -759,8 +837,10 @@ $('export').onclick=async()=>{
   lockInputs(true);invalidateDownload();
   try {
     const wantsDigital=$('make_digital').checked,wantsPrint=$('make_print').checked;
+    const arranged=configuredPrintPairs(),faceOrder=arranged.map(card=>card.frontPage);
+    const digitalPages=[...faceOrder,...($('back').value==='last'?[art.numPages-1]:[])];
     const digitalResult=wantsDigital?await CardExporter.exportDeck({
-      art,trimmedPdf,renderCard,dimensions,PDFLib,JSZip,CardLayout,
+      art,trimmedPdf:()=>trimmedPdf(digitalPages),faceOrder,renderCard,dimensions,PDFLib,JSZip,CardLayout,
        dpi:num('dpi'),copies:num('copies'),quantityOverrides:$('overrides').value,
       CardQuantities,signal:exportController.signal,targets:selectedTargets(),
       useLastPageAsBack:$('back').value==='last',
