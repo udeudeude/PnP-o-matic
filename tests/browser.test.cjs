@@ -1810,7 +1810,7 @@ test('folder import and unsupported ZIP error remain recoverable', {timeout:9000
     await openImportPage(page,server);
     const invalid=new JSZip();invalid.file('README.txt','not a card');
     await page.locator('#art').setInputFiles({name:'invalid.zip',mimeType:'application/zip',buffer:await invalid.generateAsync({type:'nodebuffer'})});
-    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('ZIP has no PNG or JPEG cards'));
+    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('ZIP has no supported card images'));
     assert.equal(await page.locator('#export').isDisabled(),true);
     assert.equal(await page.locator('#guided-status').getAttribute('data-state'),'error');
     // A webkitdirectory picker must receive a real directory path in Playwright.
@@ -2970,4 +2970,40 @@ test('original Mac project ZIP round-trips through native importer with independ
   }finally{
     await browser.close();await new Promise(resolve=>server.close(resolve));
   }
+});
+
+
+// Real browser decoding, not a stub: common BMP and WebP fixtures must become
+// card source PDFs on both Chromium and WebKit without changing other paths.
+test('BMP/WebP image import and WebP ZIP import work in both browser engines',
+  {timeout:120000},async()=>{
+  const server=await serve();
+  const browser=await browserType.launch({headless:true,...(browserType===chromium?{args:['--no-sandbox']}:{})});
+  try{
+    const page=await browser.newPage({acceptDownloads:true});
+    const errors=[];page.on('pageerror',error=>errors.push(String(error)));
+    await openImportPage(page,server);
+    const samples=[
+      ['standard.bmp','image/bmp'],
+      ['webp.webp','image/webp']
+    ];
+    for(const [filename,mimeType] of samples){
+      const buffer=fs.readFileSync(path.join(root,'test-fixtures/03-image-formats',filename));
+      await page.locator('#art').setInputFiles({name:filename,mimeType,buffer});
+      await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('image cards loaded'),
+        null,{timeout:30000});
+      assert.equal(await page.locator('#export').isDisabled(),false,filename+' must be exportable');
+      assert.ok(await page.locator('#canvas').evaluate(canvas=>canvas.width>0&&canvas.height>0),
+        filename+' must be previewable');
+    }
+    const archive=new JSZip();
+    archive.file('deck/front.webp',
+      fs.readFileSync(path.join(root,'test-fixtures/03-image-formats/webp.webp')));
+    const zipped=await archive.generateAsync({type:'nodebuffer'});
+    await page.locator('#art').setInputFiles({name:'webp-deck.zip',mimeType:'application/zip',buffer:zipped});
+    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('image cards loaded'),
+      null,{timeout:30000});
+    assert.equal(await page.locator('#export').isDisabled(),false);
+    assert.deepEqual(errors,[]);
+  }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
 });
