@@ -24,7 +24,7 @@
   function segments(path){
     return path.replace(/\\/g,'/').split('/').filter(part=>part&&part!=='.'&&part!=='..');
   }
-  function basename(path){return segments(path).at(-1)||'';}
+  function basename(path){const parts=segments(path);return parts[parts.length-1]||'';}
   function fileKind(file){
     const name=file.name||'';
     if(/\.pdf$/i.test(name))return 'pdfPage';
