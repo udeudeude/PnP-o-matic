@@ -2955,6 +2955,7 @@ test('original Mac project ZIP round-trips through native importer with independ
     await page.waitForFunction(()=>document.querySelector('#status').textContent
       .includes('Opened 5 cards from 1 source'),null,{timeout:60000});
     assert.equal(await page.locator('#deck-count').textContent(),'5');
+    await page.locator('#deck-edit').evaluate(el=>{el.open=true;});
     assert.equal(await page.locator('#deck-side').inputValue(),'pair');
     // Independent side-move selection is represented by unlocked native pairs.
     await page.locator('#deck-side').selectOption('back');
