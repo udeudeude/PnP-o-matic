@@ -15,7 +15,13 @@
 #deck-list li{display:flex;gap:5px;align-items:center;padding:6px;border-bottom:1px solid #35455b}
 #deck-list li[draggable=true]{cursor:grab}
 #deck-list .deck-card-jump{background:#283e52;color:white;text-align:left;flex:1;min-width:0;font-weight:500}
-#deck-list .deck-card-jump span{display:block;font-size:.73rem;color:#c1ccdf}
+#deck-list .deck-card-jump{display:flex;align-items:center;gap:9px}
+#deck-list .deck-card-details{display:flex;flex-direction:column;min-width:0}
+#deck-list .deck-card-meta{display:block;font-size:.73rem;color:#c1ccdf}
+#deck-list .deck-card-images{display:flex;align-items:center;gap:5px;flex-shrink:0}
+#deck-list .deck-thumb-wrap{display:flex;flex-direction:column;gap:2px;align-items:center;font-size:.6rem;color:#c1ccdf}
+#deck-list .deck-thumb{display:block;width:38px;height:54px;object-fit:contain;border:1px solid #66798d;border-radius:3px;background:#fff}
+@media(max-width:480px){#deck-list .deck-thumb{width:30px;height:43px}#deck-list li{gap:3px}#deck-edit button{padding:7px 8px}}
 #deck-edit .deck-nav{display:flex;align-items:center;justify-content:space-between;gap:10px}
 #deck-edit small{display:block;margin:8px 0}.project-save{margin-top:14px;display:grid;gap:8px}.project-save small{font-size:.78rem}.project-save a{color:#a6e9ff}.project-save [hidden]{display:none}#project-name:not([hidden]){color:#a7d9c6;font-weight:600}
 </style></head>
@@ -68,7 +74,8 @@ const fields=['left','right','top','bottom','radius','dpi','copies'];
 let templateImage=null,templateImageUrl=null,templateSourceFile=null,downloadUrl=null,printPreviewUrl=null,projectDownloadUrl=null,firstPageSize=null;
 let exportController=null,sourceLoadSeq=0,templateLoadSeq=0,detectSeq=0,templatePending=false;
 let separateFrontCount=0,separateBackCount=0,sourcePicker=$('art'),restoredSeparateProject=false,openingProject=false;
-let deckEditor=null,deckListStart=0,deckDragIndex=null;
+let deckEditor=null,deckListStart=0,deckDragIndex=null,thumbVersion=0;
+const thumbCache=new Map();
 let manualGeometrySeq=0; // Only intentional trim edits suppress resumed calibration.
 // Each detection applies measurements only to the exact document selection
 // and geometry revision that started it. Slow PDF workers cannot win a race.
@@ -150,7 +157,40 @@ function configuredQuantities(){
   const quantities=selected.map(card=>parsed.quantities[card.sourceFace-1]);
   return {quantities,total:quantities.reduce((sum,n)=>sum+n,0),overrides:parsed.overrides};
 }
+async function deckThumbnail(doc,pageIndex,version){
+  if(thumbCache.has(pageIndex))return thumbCache.get(pageIndex);
+  const page=await doc.getPage(pageIndex+1);
+  if(version!==thumbVersion||doc!==art)return null;
+  const original=page.getViewport({scale:1});
+  const scale=Math.min(40/original.width,56/original.height);
+  if(!(scale>0))throw new Error('Invalid thumbnail dimensions.');
+  const viewport=page.getViewport({scale});
+  const canvas=document.createElement('canvas');
+  canvas.width=Math.max(1,Math.ceil(viewport.width));
+  canvas.height=Math.max(1,Math.ceil(viewport.height));
+  try{
+    await page.render({canvasContext:canvas.getContext('2d'),viewport}).promise;
+    if(version!==thumbVersion||doc!==art)return null;
+    const url=canvas.toDataURL('image/png');
+    if(thumbCache.size>=80)thumbCache.delete(thumbCache.keys().next().value);
+    thumbCache.set(pageIndex,url);
+    return url;
+  }finally{canvas.width=0;canvas.height=0;}
+}
+async function fillDeckThumbnails(doc,version){
+  for(const image of $('deck-list').querySelectorAll('.deck-thumb')){
+    if(version!==thumbVersion||doc!==art||!$('deck-edit').open)return;
+    try{
+      const url=await deckThumbnail(doc,Number(image.dataset.page),version);
+      if(url&&version===thumbVersion&&image.isConnected)image.src=url;
+    }catch(error){
+      if(version!==thumbVersion)return;
+      image.alt='Thumbnail unavailable';
+    }
+  }
+}
 function renderDeckEditor(){
+  const version=++thumbVersion;
   const panel=$('deck-edit');panel.hidden=!art;
   $('saveProject').disabled=!art||busy||openingProject;
   if(!art){$('deck-list').replaceChildren();return;}
@@ -166,11 +206,25 @@ function renderDeckEditor(){
   for(let i=deckListStart;i<Math.min(cards.length,deckListStart+max);i++){
     const card=cards[i],row=document.createElement('li');row.draggable=true;
     const view=document.createElement('button');view.type='button';view.className='deck-card-jump';
-    view.textContent='Card '+(i+1);
-    const info=document.createElement('span');
-    info.textContent='Original face '+card.sourceFace+' · Front page '+(card.frontPage+1)+
+    const pictures=document.createElement('span');pictures.className='deck-card-images';
+    for(const side of ['front','back']){
+      const pageIndex=card[side+'Page'];
+      if(pageIndex===null)continue;
+      const wrapper=document.createElement('span');wrapper.className='deck-thumb-wrap';
+      const image=document.createElement('img');image.className='deck-thumb deck-thumb-'+side;
+      image.dataset.page=String(pageIndex);
+      image.alt=side+' artwork on source page '+(pageIndex+1);
+      image.loading='lazy';image.decoding='async';
+      const label=document.createElement('span');label.textContent=side==='front'?'Front':'Back';
+      wrapper.append(image,label);pictures.append(wrapper);
+    }
+    const details=document.createElement('span');details.className='deck-card-details';
+    const heading=document.createElement('strong');heading.textContent='Card '+(i+1);
+    const info=document.createElement('span');info.className='deck-card-meta';
+    info.textContent='Original face '+card.sourceFace+' · '+
+      (card.frontPage===null?'No front':'Front page '+(card.frontPage+1))+
       (card.backPage===null?' · no back':' · Back page '+(card.backPage+1));
-    view.append(info);
+    details.append(heading,info);view.append(pictures,details);
     view.onclick=()=>{idx=card.frontPage;previewMode=0;updateModeButton();refresh();};
     row.append(view);
     const control=(text,label,disabled,action)=>{
@@ -190,7 +244,11 @@ function renderDeckEditor(){
     row.addEventListener('dragend',()=>{deckDragIndex=null;});
     list.append(row);
   }
+  // Only decode artwork while the editor is open. Cancel stale renders after
+  // reordering, replacing artwork, or closing the panel.
+  if(panel.open)void fillDeckThumbnails(art,version);
 }
+$('deck-edit').addEventListener('toggle',renderDeckEditor);
 function editDeck(action){
   if(busy||!art)return;
   try{
@@ -458,6 +516,7 @@ async function loadArtwork(e){
   restoredSeparateProject=false;
   const backs=Array.from($('backArt').files||[]);
   const previousArt=art;
+  ++thumbVersion;thumbCache.clear();
   art=null;artBytes=null;firstPageSize=null;
   separateFrontCount=0;separateBackCount=0;deckEditor=null;deckListStart=0;
   renderDeckEditor();
