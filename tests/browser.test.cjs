@@ -2676,8 +2676,19 @@ test('drag artwork between front/back slots, including empty positions, while ro
     assert.match(await meta(1),/No front/);
     assert.equal(await side(1,'front').getAttribute('draggable'),'false');
     await row(1).locator('.deck-slot-edit').evaluate(el=>{el.open=false;});
+    await page.evaluate(()=>{window.pnpDragTrace=[];});
+    const blankGeometry=await page.evaluate(()=>{
+      const list=document.querySelector('#deck-list');
+      const source=list.querySelector('[data-card-index="3"][data-deck-side="front"] img');
+      const target=list.querySelector('[data-card-index="1"][data-deck-side="front"]');
+      const box=el=>{const a=el.getBoundingClientRect();return [a.x,a.y,a.width,a.height];};
+      return {source:box(source),target:box(target),viewport:box(list),scrollTop:list.scrollTop};
+    });
     await drag(side(3,'front').locator('img'),side(1,'front'));
-    assert.match(await meta(1),/Front page 4/,'A blank front must accept artwork directly');
+    assert.match(await meta(1),/Front page 4/,
+      'A blank front must accept artwork directly; geometry: '+JSON.stringify(blankGeometry)+
+      '; trace: '+JSON.stringify(await page.evaluate(()=>window.pnpDragTrace))+
+      '; status: '+await page.locator('#status').textContent());
     await row(0).locator('.deck-slot-edit > summary').click();
     await row(0).getByLabel('Source page for card 1').fill('4');
     await row(0).getByRole('button',{name:'Set back'}).click();
