@@ -81,6 +81,14 @@ test('fails closed for missing and ambiguous artwork, accepts unambiguous folder
   assert.throws(()=>Native.matchSources(native,[
     file('front.pdf',1),file('front.pdf',1)
   ]),/Ambiguous/);
+  const distinct=Native.parse(project([
+    {front:pdf('setA/front.pdf',0),back:pdf('setB/front.pdf',0)}
+  ]));
+  assert.throws(()=>Native.matchSources(distinct,[file('front.pdf',1)]),/Ambiguous/);
+  const a=file('front.pdf',1,'project/setA/front.pdf');
+  const b=file('front.pdf',1,'project/setB/front.pdf');
+  assert.equal(Native.matchSources(distinct,[a,b]).get('setA/front.pdf'),a);
+  assert.equal(Native.matchSources(distinct,[a,b]).get('setB/front.pdf'),b);
 });
 test('refuses missing PDF page and unsupported image without inventing artwork',async()=>{
   await assert.rejects(()=>Native.convert(
