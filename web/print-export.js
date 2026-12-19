@@ -3,10 +3,10 @@
  * than a platform-specific file picker. Both browser and Mac wrapper can call
  * this module with the same cards, layout and PDF.js/pdf-lib integration.
  *
- * Source pages are FINISHED card faces (for example from trimmedPdf()). Original
- * source bleed cannot be inferred from a trimmed PDF; geometry may reserve
- * space for bleed, but a production release must add a separate source-bleed
- * adapter before offering true extended-artwork printing.
+ * Ordinary sheets embed finished card faces. With source bleed enabled, this
+ * module instead embeds the ORIGINAL source PDF, aligning a user-confirmed trim
+ * rectangle with the cut frame and exposing existing source art in gutters.
+ * Never invent bleed by scaling or stretching a finished card.
  */
 (function(root,factory){
   const api=factory();
@@ -43,15 +43,56 @@
     if(!fronts&&!backs)throw new RangeError('At least one card side needs artwork.');
     return {total,fronts,backs};
   }
+  // Pure geometry: map the visible, unrotated PDF source around its actual
+  // trim rectangle into a cut frame. Only real source art can fill the gutter.
+  function originalPlacement({visible,angle=0,insets,frame,bleed,fit='fit',CardLayout}){
+    if(!CardLayout?.displaySize||!CardLayout?.rotatedFormPlacement||
+      !CardLayout?.trimSourceBox)throw new TypeError('PDF source geometry requires CardLayout.');
+    if(!visible||![visible.x,visible.y,visible.width,visible.height,
+      frame?.x,frame?.y,frame?.width,frame?.height,bleed].every(Number.isFinite)||
+      visible.width<=0||visible.height<=0||frame.width<=0||frame.height<=0||bleed<0)
+      throw new RangeError('Invalid source or print-frame geometry.');
+    if(!insets||!['left','right','top','bottom'].every(key=>
+      Number.isFinite(insets[key])&&insets[key]>=0))
+      throw new RangeError('Source bleed needs valid trim measurements on all four sides.');
+    if(!['fit','fill'].includes(fit))throw new RangeError('Fit must be fit or fill.');
+    const trim=CardLayout.trimSourceBox(visible,insets,angle);
+    const dim=CardLayout.displaySize(trim.right-trim.left,trim.top-trim.bottom,angle);
+    const scale=fit==='fill'?
+      Math.max(frame.width/dim.width,frame.height/dim.height):
+      Math.min(frame.width/dim.width,frame.height/dim.height);
+    const dx=(frame.width-dim.width*scale)/2,dy=(frame.height-dim.height*scale)/2;
+    // The full source must reach every gutter edge. Reject absent or
+    // insufficient bleed instead of exporting a deceptively white seam.
+    const reach={left:insets.left*scale-dx,right:insets.right*scale-dx,
+      bottom:insets.bottom*scale-dy,top:insets.top*scale-dy};
+    if(Object.values(reach).some(value=>value+0.001<bleed))
+      throw new RangeError('Source artwork does not extend far enough for the requested print bleed. Increase the source trim margin, use smaller bleed, or print without bleed.');
+    const placement=CardLayout.rotatedFormPlacement(visible.width,visible.height,angle);
+    return {
+      embedBox:{left:visible.x,bottom:visible.y,
+        right:visible.x+visible.width,top:visible.y+visible.height},
+      draw:{x:frame.x+dx-insets.left*scale+placement.x*scale,
+        y:frame.y+dy-insets.bottom*scale+placement.y*scale,
+        width:visible.width*scale,height:visible.height*scale,
+        angle:placement.angle},
+      reach
+    };
+  }
   async function build({source,PDFLib,PrintLayout,cards,paper='letter',
     orientation='portrait',flip='longEdge',cutStyle='edgeMarks',
-    cardWidth,cardHeight,fit='fit',signal,onProgress}){
+    cardWidth,cardHeight,fit='fit',bleed=0,trimInsets=null,CardLayout,
+    signal,onProgress}){
     abortIfNeeded(signal);
     if(!source||typeof source.getPageCount!=='function'||
       !PDFLib||typeof PDFLib.PDFDocument?.create!=='function'||
       !PrintLayout||typeof PrintLayout.layout!=='function')
       throw new TypeError('Expected a PDF document, PDF library, and print planner.');
     if(!['fit','fill'].includes(fit))throw new RangeError('Fit must be fit or fill.');
+    if(!Number.isFinite(bleed)||bleed<0||bleed>36)
+      throw new RangeError('Print bleed must be between 0 and 36 PDF points.');
+    if(bleed>0&&(!trimInsets||!CardLayout))
+      throw new TypeError('Source bleed requires the original PDF, trim measurements and CardLayout.');
     const pageCount=source.getPageCount();
     const meta=checkCards(cards,pageCount);
     // The first nonempty face is a safe default for custom card dimensions.
@@ -59,7 +100,7 @@
     const firstSource=source.getPage(first.frontPage??first.backPage);
     const size={width:cardWidth??firstSource.getWidth(),height:cardHeight??firstSource.getHeight()};
     const layout=PrintLayout.layout({cardWidth:size.width,cardHeight:size.height,
-      paper,orientation,cutStyle,bleed:0});
+      paper,orientation,cutStyle,bleed});
     const pages=PrintLayout.pagePlan(meta.total,{fronts:meta.fronts,backs:meta.backs,flip,orientation});
     const instances=[];
     cards.forEach((card,index)=>{for(let j=0;j<(card.copies??1);j++)instances.push(index);});
@@ -82,20 +123,39 @@
         const card=cards[instances[placement.cardIndex]];
         const sourceIndex=plan.side==='front'?card.frontPage:card.backPage;
         if(sourceIndex===null)continue;
-        const embedded=await getEmbed(sourceIndex),frame=layout.frames[placement.physicalSlot];
-        const scale=fit==='fill'
-          ?Math.max(frame.width/embedded.width,frame.height/embedded.height)
-          :Math.min(frame.width/embedded.width,frame.height/embedded.height);
-        const w=embedded.width*scale,h=embedded.height*scale;
-        if(!Number.isFinite(scale)||scale<=0)
-          throw new RangeError('Artwork has invalid dimensions.');
-        // Clip to the actual cut rectangle, even for Fill artwork.
-        sheet.pushOperators(PDFLib.pushGraphicsState(),
-          PDFLib.rectangle(frame.x,frame.y,frame.width,frame.height),
-          PDFLib.clip(),PDFLib.endPath());
-        sheet.drawPage(embedded,{x:frame.x+(frame.width-w)/2,
-          y:frame.y+(frame.height-h)/2,width:w,height:h});
-        sheet.pushOperators(PDFLib.popGraphicsState());
+        const frame=layout.frames[placement.physicalSlot];
+        if(bleed>0){
+          const original=source.getPage(sourceIndex);
+          const visible=CardLayout.visibleBox(original.getMediaBox(),original.getCropBox());
+          const geometry=originalPlacement({visible,angle:original.getRotation().angle,
+            insets:trimInsets,frame,bleed:layout.bleed,fit,CardLayout});
+          // Page embedding preserves PDF vectors and rotation metadata is
+          // handled explicitly. Clip each enlarged rectangle to its own gutter.
+          const embedded=await output.embedPage(original,geometry.embedBox);
+          sheet.pushOperators(PDFLib.pushGraphicsState(),
+            PDFLib.rectangle(frame.x-layout.bleed,frame.y-layout.bleed,
+              frame.width+2*layout.bleed,frame.height+2*layout.bleed),
+            PDFLib.clip(),PDFLib.endPath());
+          sheet.drawPage(embedded,{x:geometry.draw.x,y:geometry.draw.y,
+            width:geometry.draw.width,height:geometry.draw.height,
+            rotate:PDFLib.degrees(geometry.draw.angle)});
+          sheet.pushOperators(PDFLib.popGraphicsState());
+        }else{
+          const embedded=await getEmbed(sourceIndex);
+          const scale=fit==='fill'
+            ?Math.max(frame.width/embedded.width,frame.height/embedded.height)
+            :Math.min(frame.width/embedded.width,frame.height/embedded.height);
+          const w=embedded.width*scale,h=embedded.height*scale;
+          if(!Number.isFinite(scale)||scale<=0)
+            throw new RangeError('Artwork has invalid dimensions.');
+          // Existing zero-bleed output is unchanged.
+          sheet.pushOperators(PDFLib.pushGraphicsState(),
+            PDFLib.rectangle(frame.x,frame.y,frame.width,frame.height),
+            PDFLib.clip(),PDFLib.endPath());
+          sheet.drawPage(embedded,{x:frame.x+(frame.width-w)/2,
+            y:frame.y+(frame.height-h)/2,width:w,height:h});
+          sheet.pushOperators(PDFLib.popGraphicsState());
+        }
       }
       // Cut guides are always drawn after the artwork.
       const ink=PDFLib.rgb(0.25,0.25,0.25);
@@ -112,5 +172,5 @@
     return {bytes,cardCount:meta.total,sheetCount:Math.ceil(meta.total/9),
       pageCount:pages.length,scale:layout.scale,layout,pages};
   }
-  return Object.freeze({build,checkCards});
+  return Object.freeze({build,checkCards,originalPlacement});
 });
