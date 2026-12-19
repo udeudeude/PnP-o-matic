@@ -39,11 +39,19 @@ This is an **inventory of code and documented behavior**, not evidence that ever
 - Check error and cancellation recovery without stale previews or downloadable assets; use a narrow touch viewport and keyboard navigation.
 - Compare browser and Mac outputs for the same canonical deck, not merely similar-looking screenshots.
 
-## Current known limitations
+## Current engineering status (19 December 2026)
 
-- Two engines and interfaces remain. No shared-engine parity can yet be claimed.
-- Browser contact sheet does not implement native print layout, paper choices, precise cut guides, or mirrored duplex backs.
-- Mac app does not yet contain the digital finishing or platform exporters.
-- The web app loads external libraries on first visit; full offline behavior is not established.
-- Manufacturer templates are suggestions rather than guaranteed trim geometry; direct third-party imports and real-device printer registration require testing.
-- Preserve the current native code and installer while implementing replacements. Do **not** delete working features or assert that a visually simplified interface is feature parity.
+- The browser now exports vector-preserving nine-up PDF sheets using a portable JavaScript layout/print module. Letter/A4, portrait/landscape, long/short-edge duplex mirroring, quantity expansion and margin/full-sheet cut guides have source tests and browser acceptance tests. This is distinct from the existing small contact-sheet export.
+- The browser's nine-up exporter currently uses **finished/trimmed card faces**, not extended original source bleed. The native editor's 0/3 mm bleed gutters, PDF page-box choices, separate/alternating/halves import, fully editable slot grid, and editable project files must still be migrated. Do not claim print parity from geometry tests alone.
+- A separate, **non-replacing preview target** `PnPUnifiedMacHost` has been introduced. It hosts the exact browser HTML and JavaScript modules inside a native Mac WebKit window, with file selection, preview windows and native save dialogs. The original Mac executable and installer remain intact; this preview is not a replacement until on-device WebKit behavior and missing native-editor features are verified.
+- The existing native AppKit engine and browser JavaScript engine still coexist. The unified Mac preview executes the browser engine; the legacy Mac editor has not been migrated to it yet.
+- Browser PNG/PDF/ZIP/folder imports and digital/tabletop exports continue to be tested. High-resolution shared platform backs now scale instead of cropping, and placeholder-back artwork remains centered. Live device/real-printer validation is still missing.
+- The browser loads JavaScript libraries from an external content delivery network; no claim of fully offline usage on either access path is warranted.
+- Manufacturer templates are suggestions rather than guaranteed trim geometry. Actual third-party platform imports, physical duplex registration, complete native project editing on the shared surface and Mac WebKit download/file-picker behavior require hands-on verification.
+
+## Next integration priorities
+
+1. Verify and harden the new Mac WebKit build and actual file import, PDF preview, Blob download and ZIP export; never remove the original Mac editor to make this milestone look complete.
+2. Move native front/back association modes and editable card-pair deck model into the portable processing pipeline used by both access paths.
+3. Carry over editable project save/reopen/relink, slot rearrangement/Undo/Redo and source-bleed printing; add browser and native regression tests for the same fixtures.
+4. Consolidate user-facing controls only after the corresponding capabilities really work in both environments.
