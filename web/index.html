@@ -51,6 +51,7 @@
 </section><section><div class="panel"><h2>Live preview</h2><div id="preview-controls"><button id="prev" class="secondary" disabled>Previous</button><span id="page">No file</span><button id="next" class="secondary" disabled>Next</button><button id="mode" class="secondary">View source + cut line</button></div><div class="preview"><canvas id="canvas"></canvas></div><p><small>The preview shows the finished shape. Transparent corners appear over the checkerboard. The PDF export uses a vector clipping path where supported.</small></p>
 <details id="deck-edit" hidden><summary>Arrange cards (<span id="deck-count">0</span>)</summary>
 <div class="deck-toolbar"><label for="deck-side">Move <select id="deck-side"><option value="pair">Front and back together</option><option value="front">Fronts only</option><option value="back">Backs only</option></select></label>
+<button id="deck-fill-backs" class="secondary" type="button" hidden title="Use the most recent preceding back for every following blank back.">Fill blank backs</button>
 <button id="deck-undo" class="secondary" type="button" disabled>Undo</button><button id="deck-redo" class="secondary" type="button" disabled>Redo</button></div>
 <small>Drag to rearrange, or use arrows on a touchscreen. Tap a card to inspect its source artwork. Changes apply to printable sheets and finished cards.</small>
 <ol id="deck-list"></ol><div class="deck-nav"><button id="deck-prev" type="button" class="secondary">Previous cards</button><span id="deck-range"></span><button id="deck-next" type="button" class="secondary">Next cards</button></div>
@@ -198,6 +199,13 @@ function renderDeckEditor(){
   const cards=configuredPrintPairs(),max=30;
   deckListStart=Math.min(deckListStart,Math.floor((cards.length-1)/max)*max);
   $('deck-count').textContent=String(cards.length);
+  let previousBack=null,fillableBacks=0;
+  for(const card of cards){
+    if(card.backPage!==null)previousBack=card.backPage;
+    else if(previousBack!==null)fillableBacks++;
+  }
+  $('deck-fill-backs').hidden=fillableBacks===0;
+  $('deck-fill-backs').disabled=busy;
   $('deck-undo').disabled=!deckEditor.canUndo();
   $('deck-redo').disabled=!deckEditor.canRedo();
   $('deck-prev').disabled=deckListStart===0;
@@ -262,6 +270,7 @@ function editDeck(action){
     $('status').textContent='Deck arrangement updated. Review the order, then export.';
   }catch(error){$('status').textContent='Cannot edit deck: '+error.message;}
 }
+$('deck-fill-backs').onclick=()=>editDeck(()=>deckEditor?.fillMissingBacksFromPrevious());
 $('deck-undo').onclick=()=>editDeck(()=>deckEditor?.undo());
 $('deck-redo').onclick=()=>editDeck(()=>deckEditor?.redo());
 $('deck-prev').onclick=()=>{deckListStart=Math.max(0,deckListStart-30);renderDeckEditor();};
