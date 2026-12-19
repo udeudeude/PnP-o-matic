@@ -222,7 +222,7 @@ function renderDeckEditor(){
       const label=document.createElement('span');label.textContent=side==='front'?'Front':'Back';
       wrapper.append(image,label);pictures.append(wrapper);
     }
-    const details=document.createElement('span');details.className='deck-card-details';
+    const details=document.createElement('div');details.className='deck-card-details';
     const heading=document.createElement('strong');heading.textContent='Card '+(i+1);
     const info=document.createElement('span');info.className='deck-card-meta';
     info.textContent='Original face '+card.sourceFace+' · '+
