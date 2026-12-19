@@ -68,7 +68,7 @@
         !Number.isSafeInteger(card.frontPage)||card.frontPage<0||
         !(card.backPage===null||(Number.isSafeInteger(card.backPage)&&card.backPage>=0))))
       throw new TypeError('Expected an ordered deck of valid card pairs.');
-    const original=initialCards.map(card=>({...card}));
+    const original=initialCards.map((card,i)=>({...card,sourceFace:i+1}));
     let current=original.map(card=>({...card})),past=[],future=[];
     const snapshot=()=>current.map(card=>({...card}));
     function commit(next){
@@ -96,6 +96,11 @@
         const values=next.map(card=>card[key]);
         values.splice(to,0,values.splice(from,1)[0]);
         values.forEach((value,i)=>{next[i][key]=value;});
+        if(side==='front'){
+          const ids=current.map(card=>card.sourceFace);
+          ids.splice(to,0,ids.splice(from,1)[0]);
+          ids.forEach((id,i)=>{next[i].sourceFace=id;});
+        }
       }
       return commit(next);
     }
@@ -115,6 +120,7 @@
     }
     return Object.freeze({
       cards:snapshot,move,remove,undo,redo,
+      originalCount:()=>original.length,
       canUndo:()=>past.length>0,canRedo:()=>future.length>0,
       isDirty:()=>JSON.stringify(current)!==JSON.stringify(original)
     });
