@@ -51,3 +51,45 @@ test('separate PDFs pair by page and repeat exactly one back',()=>{
     assert.throws(()=>P.fromSeparate(f,b),/Separate files/);
   }
 });
+
+test('ordered editor moves paired fronts and backs together and can undo and redo',()=>{
+  const original=P.fromPages(6,'alternating');
+  const editor=P.createEditor(original);
+  assert.equal(editor.isDirty(),false);
+  assert.equal(editor.move(0,2),true);
+  assert.deepEqual(editor.cards().map(c=>[c.frontPage,c.backPage]),[[2,3],[4,5],[0,1]]);
+  assert.deepEqual(original.map(c=>c.frontPage),[0,2,4],'original card pairs stay immutable');
+  assert.equal(editor.canUndo(),true);
+  assert.equal(editor.undo(),true);
+  assert.deepEqual(editor.cards().map(c=>c.frontPage),[0,2,4]);
+  assert.equal(editor.isDirty(),false);
+  assert.equal(editor.redo(),true);
+  assert.deepEqual(editor.cards().map(c=>c.frontPage),[2,4,0]);
+  assert.equal(editor.isDirty(),true);
+});
+
+test('unlocked front/back moves retain the other side in its slot',()=>{
+  const editor=P.createEditor(P.fromPages(6,'alternating'));
+  editor.move(0,2,'front');
+  assert.deepEqual(editor.cards().map(c=>[c.frontPage,c.backPage]),
+    [[2,1],[4,3],[0,5]]);
+  editor.move(2,0,'back');
+  assert.deepEqual(editor.cards().map(c=>[c.frontPage,c.backPage]),
+    [[2,5],[4,1],[0,3]]);
+  editor.undo();
+  assert.deepEqual(editor.cards().map(c=>c.backPage),[1,3,5]);
+});
+
+test('remove card preserves source references and its edit history',()=>{
+  const editor=P.createEditor(P.fromPages(3));
+  editor.remove(1);
+  assert.deepEqual(editor.cards().map(c=>c.frontPage),[0,2]);
+  editor.undo();
+  assert.deepEqual(editor.cards().map(c=>c.frontPage),[0,1,2]);
+  editor.redo();
+  assert.deepEqual(editor.cards().map(c=>c.frontPage),[0,2]);
+  editor.remove(0);
+  assert.throws(()=>editor.remove(0),/at least one/);
+  assert.throws(()=>editor.move(0,3),/outside this deck/);
+  assert.throws(()=>editor.move(0,0,'something'),/Choose paired/);
+});

@@ -60,5 +60,70 @@
     const parsed=CardQuantities.parse(cards.length,copies,overrides||'');
     return cards.map((card,index)=>({...card,copies:parsed.quantities[index]}));
   }
-  return Object.freeze({modes,fromPages,fromSeparate,fillMissingBacks,withQuantities});
+  // One ordered deck shared by print and digital outputs. Edit history stores
+  // page references, not images or decoded PDF pages, so Undo stays inexpensive.
+  function createEditor(initialCards){
+    if(!Array.isArray(initialCards)||initialCards.length<1||initialCards.length>10000||
+      initialCards.some(card=>!card||typeof card!=='object'||
+        !Number.isSafeInteger(card.frontPage)||card.frontPage<0||
+        !(card.backPage===null||(Number.isSafeInteger(card.backPage)&&card.backPage>=0))))
+      throw new TypeError('Expected an ordered deck of valid card pairs.');
+    const original=initialCards.map((card,i)=>({...card,sourceFace:i+1}));
+    let current=original.map(card=>({...card})),past=[],future=[];
+    const snapshot=()=>current.map(card=>({...card}));
+    function commit(next){
+      if(JSON.stringify(next)===JSON.stringify(current))return false;
+      past.push(snapshot());
+      if(past.length>50)past.shift();
+      current=next;
+      future=[];
+      return true;
+    }
+    function indexOfCard(index){
+      if(!Number.isSafeInteger(index)||index<0||index>=current.length)
+        throw new RangeError('Card position is outside this deck.');
+    }
+    function move(from,to,side='pair'){
+      indexOfCard(from);indexOfCard(to);
+      if(!['pair','front','back'].includes(side))
+        throw new RangeError('Choose paired cards, fronts, or backs.');
+      if(from===to)return false;
+      const next=snapshot();
+      if(side==='pair'){
+        next.splice(to,0,next.splice(from,1)[0]);
+      }else{
+        const key=side==='front'?'frontPage':'backPage';
+        const values=next.map(card=>card[key]);
+        values.splice(to,0,values.splice(from,1)[0]);
+        values.forEach((value,i)=>{next[i][key]=value;});
+        if(side==='front'){
+          const ids=current.map(card=>card.sourceFace);
+          ids.splice(to,0,ids.splice(from,1)[0]);
+          ids.forEach((id,i)=>{next[i].sourceFace=id;});
+        }
+      }
+      return commit(next);
+    }
+    function remove(index){
+      indexOfCard(index);
+      if(current.length===1)throw new RangeError('Keep at least one card in the deck.');
+      const next=snapshot();next.splice(index,1);
+      return commit(next);
+    }
+    function undo(){
+      if(!past.length)return false;
+      future.push(snapshot());current=past.pop();return true;
+    }
+    function redo(){
+      if(!future.length)return false;
+      past.push(snapshot());current=future.pop();return true;
+    }
+    return Object.freeze({
+      cards:snapshot,move,remove,undo,redo,
+      originalCount:()=>original.length,
+      canUndo:()=>past.length>0,canRedo:()=>future.length>0,
+      isDirty:()=>JSON.stringify(current)!==JSON.stringify(original)
+    });
+  }
+  return Object.freeze({modes,fromPages,fromSeparate,fillMissingBacks,withQuantities,createEditor});
 });

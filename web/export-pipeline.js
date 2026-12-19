@@ -188,7 +188,7 @@
   async function exportDeck(options) {
     const {
       art,trimmedPdf,renderCard,dimensions,PDFLib,JSZip,CardLayout,
-      dpi,copies,quantityOverrides,CardQuantities,useLastPageAsBack,trimMm,onProgress,signal,targets:requestedTargets
+      dpi,copies,quantityOverrides,CardQuantities,useLastPageAsBack,faceOrder,faceQuantities,trimMm,onProgress,signal,targets:requestedTargets
     }=options;
     function checkCancelled() {
       if(signal?.aborted) {
@@ -208,14 +208,31 @@
     if (!Number.isInteger(copies) || copies<1 || copies>99 ||
         !Number.isInteger(dpi) || dpi<72 || dpi>600)
       throw Error('Invalid resolution or copies.');
-    const faceCount=art.numPages-(useLastPageAsBack?1:0);
-    if(faceCount<1) throw Error('At least one card face is required.');
-    const parsed=CardQuantities.parse(faceCount,copies,quantityOverrides||'');
-    const copiesByFace=parsed.quantities,totalCards=parsed.total;
+    const sourceFaces=art.numPages-(useLastPageAsBack?1:0);
+    if(sourceFaces<1)throw Error('At least one card face is required.');
+    const selectedPages=faceOrder===undefined?
+      Array.from({length:sourceFaces},(_,i)=>i):faceOrder;
+    if(!Array.isArray(selectedPages)||selectedPages.length<1||
+      selectedPages.length>sourceFaces||selectedPages.some(i=>
+        !Number.isSafeInteger(i)||i<0||i>=sourceFaces)||
+      new Set(selectedPages).size!==selectedPages.length)
+      throw Error('Invalid ordered face pages. Each front may appear once, and the shared back is not a front.');
+    const faceCount=selectedPages.length;
+    const parsed=faceQuantities===undefined?
+      CardQuantities.parse(faceCount,copies,quantityOverrides||''):null;
+    if(faceQuantities!==undefined&&(!Array.isArray(faceQuantities)||
+      faceQuantities.length!==faceCount||faceQuantities.some(n=>
+        !Number.isSafeInteger(n)||n<1||n>99)))
+      throw Error('Edited deck quantities must contain 1 to 99 copies for every card face.');
+    const copiesByFace=parsed?parsed.quantities:faceQuantities;
+    const totalCards=parsed?parsed.total:copiesByFace.reduce((sum,n)=>sum+n,0);
+    if(totalCards>100000)throw Error('A deck may contain at most 100,000 card instances.');
+    const overrideCount=parsed?parsed.overrides:
+      (typeof quantityOverrides==='string'?quantityOverrides.trim().split(/[\s,;]+/).filter(Boolean).length:0);
     const report=(message)=>{if(typeof onProgress==='function')onProgress(message);};
-    const first=await art.getPage(1);
+    const first=await art.getPage(selectedPages[0]+1);
     checkCancelled();
-    const size=verifyCardSize(first,dimensions,dpi,1);
+    const size=verifyCardSize(first,dimensions,dpi,selectedPages[0]+1);
     // Pixel rounding can conceal a physical size mismatch (especially at
     // 72 dpi). Require agreement in PDF points as well as raster pixels,
     // allowing 0.01 pt for harmless PDF floating-point imprecision.
@@ -226,9 +243,11 @@
     // rendering images, or building a ZIP. A mismatched last page should not
     // waste minutes of work and memory on an otherwise unusable large deck.
     // Include the optional shared back in this check.
-    for(let i=2;i<=art.numPages;i++){
+    const pagesToCheck=[...selectedPages.slice(1),...(useLastPageAsBack?[art.numPages-1]:[])];
+    for(let n=0;n<pagesToCheck.length;n++){
       checkCancelled();
-      report('Checking page dimensions '+i+' of '+art.numPages);
+      const i=pagesToCheck[n]+1;
+      report('Checking page dimensions '+(n+2)+' of '+(pagesToCheck.length+1));
       const page=await art.getPage(i);
       checkCancelled();
       const measured=verifyCardSize(page,dimensions,dpi,i);
@@ -241,12 +260,13 @@
     checkCancelled();
     const manifest={
       version:5,trim_mm:trimMm,dpi,copies,faces:faceCount,
-      face_quantities:copiesByFace,deck_cards:totalCards,quantity_overrides:parsed.overrides,
+      face_quantities:copiesByFace,deck_cards:totalCards,quantity_overrides:overrideCount,
       has_shared_back:!!useLastPageAsBack,generated_placeholder_back:!useLastPageAsBack,
       selected_targets:targetNames.filter(name=>targets[name]),
       platforms:targetNames.filter(name=>name!=='core'&&targets[name]).map(name=>targetLabels[name]),
       tabletop_simulator:[]
     };
+    if(faceOrder!==undefined)manifest.source_page_by_face=selectedPages.map(i=>i+1);
     const zip=new JSZip();
     // PNG, WebP and PDF content is internally compressed already. Skipping
     // a second DEFLATE pass avoids redundant work on high-resolution decks.
@@ -386,10 +406,11 @@
         report('Rendering card '+(i+1)+' of '+faceCount);
         checkCancelled();
         // Avoid retaining a full-deck array of decoded canvases.
-        const page=i===0?first:await art.getPage(i+1);
-        const thisSize=verifyCardSize(page,dimensions,dpi,i+1);
+        const sourcePage=selectedPages[i]+1;
+        const page=i===0?first:await art.getPage(sourcePage);
+        const thisSize=verifyCardSize(page,dimensions,dpi,sourcePage);
         if(!matchesSize(thisSize))
-          throw Error('Card '+(i+1)+' has different finished dimensions. Split or normalize the deck; stretching is not permitted.');
+          throw Error('Source page '+sourcePage+' has different finished dimensions. Split or normalize the deck; stretching is not permitted.');
         const cv=await renderCard(page,dpi/72);
         try {
           checkCancelled();
