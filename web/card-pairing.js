@@ -130,6 +130,11 @@
       });
       return commit(next);
     }
+    // Match the native editor: fill only empty backs after an earlier back;
+    // preserve leading blanks, each explicit back, and a single Undo step.
+    function fillMissingBacksFromPrevious(){
+      return commit(fillMissingBacks(snapshot()));
+    }
     function undo(){
       if(!past.length)return false;
       future.push(snapshot());current=past.pop();return true;
@@ -139,7 +144,7 @@
       past.push(snapshot());current=future.pop();return true;
     }
     return Object.freeze({
-      cards:snapshot,move,remove,undo,redo,restore,
+      cards:snapshot,move,remove,fillMissingBacksFromPrevious,undo,redo,restore,
       originalCount:()=>original.length,
       canUndo:()=>past.length>0,canRedo:()=>future.length>0,
       isDirty:()=>JSON.stringify(current)!==JSON.stringify(original)
