@@ -2409,3 +2409,85 @@ test('shared slot editor replaces artwork, copies sides, reopens projects, and p
     assert.deepEqual(errors,[]);
   }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
 });
+
+
+test('range back fill skips assigned artwork, is undoable, and survives project reopen into print PDF',
+  {timeout:180000},async()=>{
+  const server=await serve(),browser=await browserType.launch({headless:true,
+    ...(browserType===chromium?{args:['--no-sandbox']}:{})});
+  try{
+    const page=await browser.newPage({acceptDownloads:true}),errors=[];
+    page.on('pageerror',error=>errors.push(String(error)));
+    await openImportPage(page,server);
+    const pdf=await PDFLib.PDFDocument.create();
+    for(const color of [[1,0,0],[0,1,0],[0,0,1],[1,1,0]]){
+      const p=pdf.addPage([180,252]);
+      p.drawRectangle({x:0,y:0,width:180,height:252,color:PDFLib.rgb(...color)});
+    }
+    await page.locator('#art').setInputFiles({
+      name:'four.pdf',mimeType:'application/pdf',buffer:Buffer.from(await pdf.save())
+    });
+    await page.waitForFunction(()=>document.querySelector('#deck-count').textContent==='4',
+      null,{timeout:25000});
+    await page.locator('#deck-edit > summary').click();
+    const row=index=>page.locator('#deck-list li').nth(index);
+    const meta=index=>row(index).locator('.deck-card-meta').textContent();
+    await row(0).locator('.deck-slot-edit > summary').click();
+    await row(0).getByLabel('Source page for card 1').fill('4');
+    await row(0).getByRole('button',{name:'Set back'}).click();
+    await row(1).locator('.deck-slot-edit > summary').click();
+    await row(1).getByLabel('Source page for card 2').fill('2');
+    await row(1).getByRole('button',{name:'Set back'}).click();
+    await row(0).getByLabel('Fill through card for card 1').fill('4');
+    await row(0).getByRole('button',{name:'Fill blank backs'}).click();
+    assert.match(await meta(1),/Back page 2/,'Explicit back must remain');
+    assert.match(await meta(2),/Back page 4/);
+    assert.match(await meta(3),/Back page 4/);
+    await page.locator('#deck-undo').click();
+    assert.match(await meta(2),/no back/);
+    assert.match(await meta(3),/no back/);
+    assert.match(await meta(1),/Back page 2/);
+    await page.locator('#deck-redo').click();
+    assert.match(await meta(3),/Back page 4/);
+
+    const saving=page.waitForEvent('download',{timeout:60000});
+    await page.locator('#saveProject').click();
+    const archive=fs.readFileSync(await (await saving).path());
+    await page.locator('#projectOpen').setInputFiles({
+      name:'filled.zip',mimeType:'application/zip',buffer:archive
+    });
+    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Project reopened'),
+      null,{timeout:30000});
+    assert.match(await meta(1),/Back page 2/);
+    assert.match(await meta(3),/Back page 4/);
+    await page.locator('#make_print').check();
+    await page.locator('#make_digital').uncheck();
+    const downloading=page.waitForEvent('download',{timeout:60000});
+    await page.locator('#export').click();
+    const result=fs.readFileSync(await (await downloading).path());
+    const printDoc=await PDFLib.PDFDocument.load(result);
+    assert.equal(printDoc.getPageCount(),2,'Paired front and back sheets are produced');
+    const colors=await page.evaluate(async bytes=>{
+      const doc=await pdfjsLib.getDocument({data:Uint8Array.from(bytes)}).promise;
+      const back=await doc.getPage(2),viewport=back.getViewport({scale:1});
+      const canvas=document.createElement('canvas');
+      canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);
+      await back.render({canvasContext:canvas.getContext('2d'),viewport}).promise;
+      const ctx=canvas.getContext('2d');
+      const frames=PnPPrintLayout.layout({cardWidth:180,cardHeight:252}).frames;
+      const output=[0,1,2,5].map(slot=>{
+        const frame=frames[slot],x=Math.floor(frame.x+frame.width/2),
+          y=Math.floor(viewport.height-(frame.y+frame.height/2));
+        return Array.from(ctx.getImageData(x,y,1,1).data).slice(0,3);
+      });
+      canvas.width=0;canvas.height=0;await doc.destroy();
+      return output;
+    },Array.from(result));
+    const yellow=rgb=>rgb[0]>180&&rgb[1]>180&&rgb[2]<60;
+    const green=rgb=>rgb[0]<60&&rgb[1]>180&&rgb[2]<60;
+    assert.ok(yellow(colors[0])&&green(colors[1])&&
+      yellow(colors[2])&&yellow(colors[3]),
+      'Rendered duplex backs must show protected green and copied yellow: '+JSON.stringify(colors));
+    assert.deepEqual(errors,[]);
+  }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
+});
