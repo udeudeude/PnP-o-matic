@@ -1951,13 +1951,15 @@ test('one rearranged deck has the same order in digital cards and nine-up PDF', 
     await page.locator('#deck-edit').evaluate(el=>el.open=true);
     assert.equal(await page.locator('#deck-count').textContent(),'3');
     await page.getByRole('button',{name:'Move card 1 down'}).click();
-    assert.match(await page.locator('#deck-list li').first().textContent(),/Front 2/);
+    assert.match(await page.locator('#deck-list li').first().textContent(),/Front page 2/);
     await page.locator('#deck-undo').click();
-    assert.match(await page.locator('#deck-list li').first().textContent(),/Front 1/);
+    assert.match(await page.locator('#deck-list li').first().textContent(),/Front page 1/);
     await page.locator('#deck-redo').click();
-    assert.match(await page.locator('#deck-list li').first().textContent(),/Front 2/);
+    assert.match(await page.locator('#deck-list li').first().textContent(),/Front page 2/);
     await page.locator('#make_print').check();
     await page.locator('#guided-advanced').evaluate(el=>el.open=true);
+    await page.locator('#overrides').fill('1:3');
+    assert.match(await page.locator('#quantitySummary').textContent(),/5 cards across 3 faces/);
     for(const target of ['tabletop_simulator','tabletop_playground','tabletopia','playingcards_io','screentop','board_game_arena','virtualtabletop_io'])
       await page.locator('#target_'+target).uncheck();
     assert.equal(await page.locator('#export').isDisabled(),false);
@@ -1968,6 +1970,8 @@ test('one rearranged deck has the same order in digital cards and nine-up PDF', 
     const archive=await JSZip.loadAsync(fs.readFileSync(await result.path()));
     const manifest=JSON.parse(await archive.file('manifest.json').async('string'));
     assert.deepEqual(manifest.source_page_by_face,[2,1,3]);
+    assert.deepEqual(manifest.face_quantities,[1,3,1]);
+    assert.equal(manifest.deck_cards,5);
     assert.equal(manifest.faces,3);
     const first=PNG.sync.read(await archive.file('individual-cards/card-001.png').async('nodebuffer'));
     const second=PNG.sync.read(await archive.file('individual-cards/card-002.png').async('nodebuffer'));
