@@ -2288,3 +2288,60 @@ test('card editor thumbnails show actual paired fronts and backs after reorder a
     assert.deepEqual(errors,[]);
   }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
 });
+
+test('fill blank backs is available only when useful, follows edit history, and updates each card',
+  {timeout:90000},async()=>{
+  const server=await serve(),browser=await browserType.launch({headless:true,
+    ...(browserType===chromium?{args:['--no-sandbox']}:{})});
+  try{
+    const page=await browser.newPage({acceptDownloads:true}),errors=[];
+    page.on('pageerror',error=>errors.push(String(error)));
+    await openImportPage(page,server);
+    const makePdf=async colors=>{
+      const doc=await PDFLib.PDFDocument.create();
+      for(const color of colors){
+        const p=doc.addPage([180,252]);
+        p.drawRectangle({x:0,y:0,width:180,height:252,color:PDFLib.rgb(...color)});
+      }
+      return Buffer.from(await doc.save());
+    };
+    await page.locator('#art').setInputFiles({name:'fronts.pdf',mimeType:'application/pdf',
+      buffer:await makePdf([[1,0,0],[0,1,0],[0,0,1],[1,1,0]])});
+    await page.waitForFunction(()=>document.querySelector('#deck-count').textContent==='4',null,{timeout:25000});
+    await page.locator('#backArt').setInputFiles({name:'backs.pdf',mimeType:'application/pdf',
+      buffer:await makePdf([[.9,.3,.1],[.2,.7,.8]])});
+    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('4 fronts and 2 back page(s) loaded'),
+      null,{timeout:25000});
+    await page.locator('#deck-edit > summary').click();
+    const backs=()=>page.locator('#deck-list li .deck-card-meta').allTextContents();
+    assert.match((await backs())[2],/no back/);
+    assert.match((await backs())[3],/no back/);
+    assert.equal(await page.locator('#deck-fill-backs').isVisible(),true);
+    await page.locator('#deck-fill-backs').click();
+    assert.match((await backs())[2],/Back page 6/);
+    assert.match((await backs())[3],/Back page 6/);
+    assert.equal(await page.locator('#deck-fill-backs').isVisible(),false);
+    await page.locator('#deck-undo').click();
+    assert.match((await backs())[2],/no back/);
+    assert.equal(await page.locator('#deck-fill-backs').isVisible(),true);
+    await page.locator('#deck-redo').click();
+    assert.match((await backs())[3],/Back page 6/);
+    const download=page.waitForEvent('download',{timeout:50000});
+    await page.locator('#export').click();
+    const bytes=fs.readFileSync(await (await download).path());
+    const thirdBack=await page.evaluate(async input=>{
+      const doc=await pdfjsLib.getDocument({data:new Uint8Array(input)}).promise;
+      const sheet=await doc.getPage(2),vp=sheet.getViewport({scale:1});
+      const cv=document.createElement('canvas');
+      cv.width=Math.ceil(vp.width);cv.height=Math.ceil(vp.height);
+      const ctx=cv.getContext('2d');
+      await sheet.render({canvasContext:ctx,viewport:vp}).promise;
+      const rgb=Array.from(ctx.getImageData(126,144,1,1).data).slice(0,3);
+      cv.width=0;cv.height=0;await doc.destroy();
+      return rgb;
+    },Array.from(bytes));
+    assert.ok(thirdBack[1]>150&&thirdBack[2]>170&&thirdBack[0]<100,
+      'Filled back should print second back artwork on third card: '+thirdBack);
+    assert.deepEqual(errors,[]);
+  }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
+});

@@ -93,3 +93,28 @@ test('remove card preserves source references and its edit history',()=>{
   assert.throws(()=>editor.move(0,3),/outside this deck/);
   assert.throws(()=>editor.move(0,0,'something'),/Choose paired/);
 });
+
+test('native-style fill blank backs is undoable, preserves explicit backs, and restores in projects',()=>{
+  const original=[
+    {frontPage:0,backPage:null,copies:1},
+    {frontPage:1,backPage:7,copies:1},
+    {frontPage:2,backPage:null,copies:1},
+    {frontPage:3,backPage:8,copies:1},
+    {frontPage:4,backPage:null,copies:1}
+  ];
+  const editor=P.createEditor(original);
+  assert.equal(editor.fillMissingBacksFromPrevious(),true);
+  assert.deepEqual(editor.cards().map(c=>c.backPage),[null,7,7,8,8]);
+  assert.equal(editor.fillMissingBacksFromPrevious(),false,'Repeat should be a no-op');
+  assert.equal(editor.undo(),true);
+  assert.deepEqual(editor.cards().map(c=>c.backPage),[null,7,null,8,null]);
+  assert.equal(editor.redo(),true);
+  assert.deepEqual(editor.cards().map(c=>c.backPage),[null,7,7,8,8]);
+  const reopen=P.createEditor(original);
+  assert.equal(reopen.restore(editor.cards()),true);
+  assert.deepEqual(reopen.cards(),editor.cards());
+  assert.deepEqual(original.map(c=>c.backPage),[null,7,null,8,null]);
+  const noBacks=P.createEditor(P.fromPages(2));
+  assert.equal(noBacks.fillMissingBacksFromPrevious(),false);
+  assert.equal(noBacks.canUndo(),false);
+});
