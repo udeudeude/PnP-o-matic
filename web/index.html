@@ -853,6 +853,10 @@ header p,footer{display:none}
 #guided-status[data-state=ready]{background:#204639;color:#d0ffe8}
 #status{margin:12px 0 0}
 #guided-export .targets{display:none}
+#separate-backs{margin:12px 0;padding-top:10px;border-top:1px solid #42566b}
+#separate-backs summary{cursor:pointer;font-weight:650;color:#dbe9ff}
+#separate-backs input{margin-top:8px}
+#separate-backs small{display:block;margin:6px 0;color:#bac6d7}
 @media(max-width:750px){main{padding:12px}.preview{min-height:220px}}
 </style>
 <script>
@@ -900,6 +904,14 @@ header p,footer{display:none}
  exportInfo.forEach(p=>{if(p.id!=='status')p.hidden=true;});
  const previewInfo=preview.querySelector('p');if(previewInfo)previewInfo.hidden=true;
  const help=document.createElement('p');help.textContent='Choose a PDF, ZIP, folder, or card images.';sourcePanel.append(help);
+ // Source files belong in the first step, not buried among trim measurements.
+ // Keep the second picker optional so a common-back deck stays one-step simple.
+ const separate=document.createElement('details');separate.id='separate-backs';
+ const separateTitle=document.createElement('summary');separateTitle.textContent='Add separate back files';
+ const backLabel=document.querySelector('label[for="backArt"]');
+ const backInput=$('backArt'),backHelp=backInput.nextElementSibling;
+ separate.append(separateTitle,backLabel,backInput,backHelp);
+ sourcePanel.append(separate);
  const outputs=$('outputKinds');if(outputs)sourcePanel.append(outputs);
  // The primary action must name what will actually be created.
  const updateActionLabel=()=>{

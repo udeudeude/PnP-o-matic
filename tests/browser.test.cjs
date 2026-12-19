@@ -1895,7 +1895,8 @@ test('separate front and back PDFs print correctly and preserve blank unmatched 
     await page.locator('#art').setInputFiles({name:'fronts.pdf',mimeType:'application/pdf',
       buffer:await makePdf([[.2,.3,.7],[.3,.8,.2],[.7,.2,.2]])});
     await page.waitForFunction(()=>document.querySelector('#page').textContent.includes('/ 3'),null,{timeout:20000});
-    await page.locator('#guided-advanced').evaluate(el=>{el.open=true;});
+    assert.equal(await page.locator('#separate-backs').evaluate(el=>el.open),false);
+    await page.locator('#separate-backs').evaluate(el=>{el.open=true;});
     await page.locator('#backArt').setInputFiles({name:'backs.pdf',mimeType:'application/pdf',
       buffer:await makePdf([[.9,.8,.1],[.6,.2,.8]])});
     await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('3 fronts and 2 back page(s) loaded'),null,{timeout:20000});
