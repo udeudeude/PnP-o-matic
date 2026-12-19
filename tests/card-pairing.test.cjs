@@ -169,3 +169,40 @@ test('source page bounds and saved card identity remain validated after slot edi
   assert.throws(()=>reopened.restore(badBack),/outside the imported source/);
   assert.deepEqual(reopened.cards(),saved,'Rejected edits leave current deck unchanged');
 });
+
+
+test('native-style range fill copies only into blank backs and is one Undo step',()=>{
+  const initial=[
+    {frontPage:0,backPage:5,copies:1},
+    {frontPage:1,backPage:null,copies:2},
+    {frontPage:2,backPage:6,copies:1},
+    {frontPage:3,backPage:null,copies:3},
+    {frontPage:4,backPage:null,copies:1}
+  ];
+  const editor=P.createEditor(initial,7);
+  assert.equal(editor.copyFill(0,4,'back'),true);
+  assert.deepEqual(editor.cards().map(c=>c.backPage),[5,5,6,5,5],
+    'Filled gaps must keep their existing explicit backs');
+  assert.deepEqual(editor.cards().map(c=>c.sourceFace),[1,2,3,4,5]);
+  assert.deepEqual(editor.cards().map(c=>c.copies),[1,2,1,3,1]);
+  assert.equal(editor.copyFill(0,4,'back'),false,'Repeating a fill is a no-op');
+  assert.equal(editor.undo(),true,'Entire range fill is undone at once');
+  assert.deepEqual(editor.cards().map(c=>c.backPage),[5,null,6,null,null]);
+  assert.equal(editor.canUndo(),false);
+  assert.equal(editor.redo(),true);
+  assert.deepEqual(editor.cards().map(c=>c.backPage),[5,5,6,5,5]);
+  const restore=P.createEditor(initial,7);
+  assert.equal(restore.restore(editor.cards()),true);
+  assert.deepEqual(restore.cards(),editor.cards(),'Edited backs persist in projects');
+
+  editor.undo();
+  assert.equal(editor.copyFill(2,0,'back'),true,'Reverse ranges must work');
+  assert.deepEqual(editor.cards().map(c=>c.backPage),[5,6,6,null,null]);
+  assert.equal(editor.undo(),true);
+  assert.deepEqual(editor.cards().map(c=>c.backPage),[5,null,6,null,null]);
+  assert.throws(()=>editor.copyFill(1,4,'back'),/has no back artwork/);
+  assert.throws(()=>editor.copyFill(0,5,'back'),/outside this deck/);
+  assert.throws(()=>editor.copyFill(0,2,'pair'),/Choose fronts or backs/);
+  assert.equal(editor.copyFill(0,4,'front'),false,'Occupied fronts are protected');
+  assert.equal(editor.canRedo(),true,'No-op must preserve redo history');
+});

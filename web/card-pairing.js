@@ -140,6 +140,23 @@
       if(side==='pair'||side==='back')next[to].backPage=source.backPage;
       return commit(next);
     }
+    // Native-style copy-fill: carry one source side through a contiguous range
+    // in either direction. Occupied slots and card identities are never replaced.
+    // Commit once so Undo and project saving treat the whole fill as one edit.
+    function copyFill(from,through,side='back'){
+      indexOfCard(from);indexOfCard(through);
+      if(side!=='front'&&side!=='back')
+        throw new RangeError('Choose fronts or backs to fill.');
+      const key=side+'Page',value=current[from][key];
+      if(value===null)
+        throw new RangeError('The selected source card has no '+side+' artwork.');
+      if(from===through)return false;
+      const next=snapshot(),step=from<through?1:-1;
+      for(let index=from+step;step>0?index<=through:index>=through;index+=step){
+        if(next[index][key]===null)next[index][key]=value;
+      }
+      return commit(next);
+    }
     function restore(savedCards){
       if(!Array.isArray(savedCards)||savedCards.length<1||
         savedCards.length>original.length)
@@ -175,7 +192,7 @@
       past.push(snapshot());current=future.pop();return true;
     }
     return Object.freeze({
-      cards:snapshot,move,remove,replace,copy,fillMissingBacksFromPrevious,undo,redo,restore,
+      cards:snapshot,move,remove,replace,copy,copyFill,fillMissingBacksFromPrevious,undo,redo,restore,
       originalCount:()=>original.length,
       canUndo:()=>past.length>0,canRedo:()=>future.length>0,
       isDirty:()=>JSON.stringify(current)!==JSON.stringify(original)
