@@ -2575,6 +2575,8 @@ test('original Mac project opens with selected artwork, retains pairs and saves 
     await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Project reopened'),
       null,{timeout:60000});
     assert.equal(await page.locator('#deck-count').textContent(),'4');
+    assert.equal(await page.locator('#deck-undo').isDisabled(),true,
+      'Reopening must not let Undo expose synthetic import placeholders');
     assert.deepEqual(errors,[],'Browser errors: '+errors.join(' | '));
   }finally{
     await browser.close();
