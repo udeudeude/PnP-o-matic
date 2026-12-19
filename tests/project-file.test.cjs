@@ -11,7 +11,7 @@ function settings(overrides={}){
     dpi:'300',print_paper:'letter',print_orientation:'portrait',
     print_flip:'longEdge',print_cut:'edgeMarks',print_size:'poker',
     print_width:'63.5',print_height:'88.9',print_pairing:'shared',
-    print_bleed:'none',print_fit:'fit',
+    print_bleed:'none',print_fit:'fit',print_box:'automatic',
     back:'none',copies:'1',overrides:'1:3',make_print:true,make_digital:true,
     target_core:true,target_tabletop_simulator:true,target_tabletop_playground:true,
     target_tabletopia:true,target_playingcards_io:true,target_screentop:true,
