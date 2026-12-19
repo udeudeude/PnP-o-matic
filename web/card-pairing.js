@@ -62,12 +62,18 @@
   }
   // One ordered deck shared by print and digital outputs. Edit history stores
   // page references, not images or decoded PDF pages, so Undo stays inexpensive.
-  function createEditor(initialCards){
+  function createEditor(initialCards,sourcePageCount){
     if(!Array.isArray(initialCards)||initialCards.length<1||initialCards.length>10000||
       initialCards.some(card=>!card||typeof card!=='object'||
         !Number.isSafeInteger(card.frontPage)||card.frontPage<0||
         !(card.backPage===null||(Number.isSafeInteger(card.backPage)&&card.backPage>=0))))
       throw new TypeError('Expected an ordered deck of valid card pairs.');
+    const highestPage=Math.max(...initialCards.flatMap(card=>
+      card.backPage===null?[card.frontPage]:[card.frontPage,card.backPage]));
+    const pageCount=sourcePageCount===undefined?highestPage+1:sourcePageCount;
+    if(!Number.isSafeInteger(pageCount)||pageCount<1||pageCount>10000||
+      highestPage>=pageCount)
+      throw new RangeError('Artwork page count does not match card references.');
     const original=initialCards.map((card,i)=>({...card,sourceFace:i+1}));
     let current=original.map(card=>({...card})),past=[],future=[];
     const snapshot=()=>current.map(card=>({...card}));
@@ -110,11 +116,34 @@
       const next=snapshot();next.splice(index,1);
       return commit(next);
     }
+    // Replace one slot's artwork without changing its quantity/identity.
+    // Page references address the imported source PDF, not the card position.
+    function replace(index,side,page){
+      indexOfCard(index);
+      if(side!=='front'&&side!=='back')
+        throw new RangeError('Choose a front or back to replace.');
+      if(!(side==='back'&&page===null)&&
+        (!Number.isSafeInteger(page)||page<0||page>=pageCount))
+        throw new RangeError('Source page is outside the imported artwork.');
+      const next=snapshot();
+      next[index][side+'Page']=page;
+      return commit(next);
+    }
+    // Copy one or both sides of another slot. Keep destination identity and
+    // quantity override; copied artwork may legitimately appear many times.
+    function copy(from,to,side='pair'){
+      indexOfCard(from);indexOfCard(to);
+      if(!['pair','front','back'].includes(side))
+        throw new RangeError('Choose paired cards, fronts, or backs.');
+      const next=snapshot(),source=current[from];
+      if(side==='pair'||side==='front')next[to].frontPage=source.frontPage;
+      if(side==='pair'||side==='back')next[to].backPage=source.backPage;
+      return commit(next);
+    }
     function restore(savedCards){
       if(!Array.isArray(savedCards)||savedCards.length<1||
         savedCards.length>original.length)
         throw new RangeError('Saved deck must contain 1 to N original cards.');
-      const allowedBacks=new Set(original.map(card=>card.backPage));
       const seen=new Set();
       const next=savedCards.map(card=>{
         if(!card||!Number.isSafeInteger(card.sourceFace)||
@@ -123,10 +152,12 @@
           throw new RangeError('Invalid or duplicate saved card identity.');
         seen.add(card.sourceFace);
         const base=original[card.sourceFace-1];
-        if(card.frontPage!==base.frontPage||
-          !allowedBacks.has(card.backPage))
-          throw new RangeError('Saved card refers to artwork outside the original deck.');
-        return {...base,backPage:card.backPage};
+        if(!Number.isSafeInteger(card.frontPage)||card.frontPage<0||
+          card.frontPage>=pageCount||
+          !(card.backPage===null||(Number.isSafeInteger(card.backPage)&&
+            card.backPage>=0&&card.backPage<pageCount)))
+          throw new RangeError('Saved card refers to artwork outside the imported source.');
+        return {...base,frontPage:card.frontPage,backPage:card.backPage};
       });
       return commit(next);
     }
@@ -144,7 +175,7 @@
       past.push(snapshot());current=future.pop();return true;
     }
     return Object.freeze({
-      cards:snapshot,move,remove,fillMissingBacksFromPrevious,undo,redo,restore,
+      cards:snapshot,move,remove,replace,copy,fillMissingBacksFromPrevious,undo,redo,restore,
       originalCount:()=>original.length,
       canUndo:()=>past.length>0,canRedo:()=>future.length>0,
       isDirty:()=>JSON.stringify(current)!==JSON.stringify(original)
