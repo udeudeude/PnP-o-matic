@@ -300,12 +300,16 @@ function renderDeckEditor(){
         wrapper.append(blank);
       }
       inspect.textContent=side==='front'?'Front':'Back';wrapper.append(inspect);
-      wrapper.addEventListener('dragover',event=>{
+      const allowArtworkDrop=event=>{
         if(!deckArtworkDrag)return;
         event.preventDefault();event.stopPropagation();
         event.dataTransfer.dropEffect='copy';
         wrapper.classList.add('deck-drop-active');
-      });
+      };
+      // Safari/WebKit requires dragenter to be cancelled for a blank target,
+      // even when a subsequent dragover event is not generated.
+      wrapper.addEventListener('dragenter',allowArtworkDrop);
+      wrapper.addEventListener('dragover',allowArtworkDrop);
       wrapper.addEventListener('dragleave',()=>wrapper.classList.remove('deck-drop-active'));
       wrapper.addEventListener('drop',event=>{
         if(!deckArtworkDrag)return;
