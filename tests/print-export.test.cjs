@@ -173,3 +173,25 @@ test('rotated and nonzero-origin original PDF vector bounds place the real bleed
     assert.ok(Math.abs(Math.max(...ys)-(frame.y+frame.height+10))<1e-6);
   }
 });
+
+test('Fit and Fill retain independent print placement, including actual source bleed',async()=>{
+  const source=await PDFLib.PDFDocument.create();
+  const page=source.addPage([340,312]);
+  page.drawRectangle({x:0,y:0,width:340,height:312,color:PDFLib.rgb(1,0,0)});
+  page.drawRectangle({x:30,y:30,width:280,height:252,color:PDFLib.rgb(0,1,0)});
+  const options={source,PDFLib,PrintLayout,CardLayout:require('../web/deck-layout.js'),
+    cards:[{frontPage:0,backPage:null}],cardWidth:180,cardHeight:252,
+    trimInsets:{left:30,right:30,top:30,bottom:30},bleed:3*PrintLayout.MM};
+  // A narrow target leaves large vertical letterboxing in Fit; genuine source
+  // bleed cannot bridge it. Fill uses original outer pixels at every cut.
+  await assert.rejects(()=>PrintExport.build({...options,fit:'fit'}),/does not extend far enough/);
+  const filled=await PrintExport.build({...options,fit:'fill'});
+  assert.equal(filled.pageCount,1);
+  assert.ok(filled.bytes.byteLength>100);
+  await assert.rejects(()=>PrintExport.build({...options,fit:'stretch'}),/Fit must be fit or fill/);
+  const noBleedFit=await PrintExport.build({...options,bleed:0,fit:'fit'});
+  const noBleedFill=await PrintExport.build({...options,bleed:0,fit:'fill'});
+  assert.equal(noBleedFit.pageCount,noBleedFill.pageCount);
+  assert.notDeepEqual(Buffer.from(noBleedFit.bytes),Buffer.from(noBleedFill.bytes),
+    'Fit and Fill must produce different vector placements');
+});
