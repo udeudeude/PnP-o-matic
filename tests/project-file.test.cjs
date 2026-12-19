@@ -11,7 +11,7 @@ function settings(overrides={}){
     dpi:'300',print_paper:'letter',print_orientation:'portrait',
     print_flip:'longEdge',print_cut:'edgeMarks',print_size:'poker',
     print_width:'63.5',print_height:'88.9',print_pairing:'shared',
-    print_bleed:'none',
+    print_bleed:'none',print_fit:'fit',
     back:'none',copies:'1',overrides:'1:3',make_print:true,make_digital:true,
     target_core:true,target_tabletop_simulator:true,target_tabletop_playground:true,
     target_tabletopia:true,target_playingcards_io:true,target_screentop:true,
@@ -45,6 +45,7 @@ test('editable project roundtrip retains reordered card identities and quantitie
   assert.equal(result.settings.overrides,'1:3');
   assert.equal(result.settings.print_flip,'longEdge');
   assert.equal(result.settings.print_bleed,'none');
+  assert.equal(result.settings.print_fit,'fit');
   assert.equal(Buffer.compare(Buffer.from(result.artwork),artwork),0);
   const restored=Pair.createEditor(initial);
   restored.restore(result.cards);
@@ -168,22 +169,31 @@ test('portable project preserves more editable native slots than unique artwork 
 });
 
 
-test('portable projects remember bleed preference and migrate old archives without it',async()=>{
+test('portable projects remember bleed and print fitting, migrating old archives',async()=>{
   const source={pageCount:2,frontCount:0,backCount:0};
   const cards=Pair.createEditor(Pair.fromPages(2)).cards();
-  const raw=await save(source,cards,{settings:{print_bleed:'threeMillimeters'}});
+  const raw=await save(source,cards,{settings:{print_bleed:'threeMillimeters',print_fit:'fill'}});
   const restored=await Project.open(archiveFile(raw),{JSZip,CardPairs:Pair});
   assert.equal(restored.settings.print_bleed,'threeMillimeters');
+  assert.equal(restored.settings.print_fit,'fill');
   // A genuine old version-1 portable archive has no new setting.
   const zip=await JSZip.loadAsync(raw),meta=JSON.parse(await zip.file('project.json').async('string'));
   delete meta.settings.print_bleed;
+  delete meta.settings.print_fit;
   zip.file('project.json',JSON.stringify(meta));
   const old=await zip.generateAsync({type:'uint8array'});
   const reopened=await Project.open(archiveFile(old),{JSZip,CardPairs:Pair});
   assert.equal(reopened.settings.print_bleed,'none');
+  assert.equal(reopened.settings.print_fit,'fit');
   meta.settings.print_bleed='invalid';
   zip.file('project.json',JSON.stringify(meta));
   const invalid=await zip.generateAsync({type:'uint8array'});
   await assert.rejects(()=>Project.open(archiveFile(invalid),
     {JSZip,CardPairs:Pair}),/Invalid project setting: print_bleed/);
+  meta.settings.print_bleed='none';
+  meta.settings.print_fit='stretch';
+  zip.file('project.json',JSON.stringify(meta));
+  const invalidFit=await zip.generateAsync({type:'uint8array'});
+  await assert.rejects(()=>Project.open(archiveFile(invalidFit),
+    {JSZip,CardPairs:Pair}),/Invalid project setting: print_fit/);
 });
