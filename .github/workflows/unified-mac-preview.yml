@@ -45,6 +45,7 @@ jobs:
           test -f "$APP/Contents/Resources/web/print-layout.js"
           test -f "$APP/Contents/Resources/web/print-export.js"
           test -f "$APP/Contents/Resources/web/export-pipeline.js"
+          test -f "$APP/Contents/Resources/web/project-file.js"
           codesign --force --deep --sign - "$APP"
           codesign --verify --deep --strict "$APP"
           ditto -c -k --keepParent "$APP" "$GITHUB_WORKSPACE/PnP-o-matic-Unified-Mac-Preview.zip"
