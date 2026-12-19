@@ -96,8 +96,17 @@ test('refuses missing PDF page and unsupported image without inventing artwork',
   await assert.rejects(()=>Native.convert(
     project([{front:pdf('cards.pdf',4),back:null}]),[file('cards.pdf',3)],deps
   ),/no page 5/);
+  // TIFF and HEIC are native Mac images. Matching the files is now allowed;
+  // the browser decoder still reports explicitly if a platform cannot render them.
+  for(const extension of ['tiff','heic','bmp','webp']){
+    const name='scans.'+extension;
+    const converted=await Native.convert(
+      project([{front:image(name),back:null}]),[file(name,1)],deps);
+    assert.equal(converted.source.pageCount,1);
+    assert.deepEqual(converted.cards,[{frontPage:0,backPage:null,copies:1}]);
+  }
   await assert.rejects(()=>Native.convert(
-    project([{front:image('scans.tiff'),back:null}]),[file('scans.tiff',1)],deps
+    project([{front:image('art.svg'),back:null}]),[file('art.svg',1)],deps
   ),/Missing artwork/);
 });
 test('imports Mac back-only and fully blank slots without shifting their positions',async()=>{
