@@ -2779,3 +2779,61 @@ test('print source bleed renders real outer artwork and preserves cut-edge geome
     assert.deepEqual(errors,[]);
   }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
 });
+
+
+test('print Fit/Fill selection changes actual PDF artwork and survives project reopen',
+  {timeout:120000},async()=>{
+  const server=await serve(),browser=await browserType.launch({headless:true,
+    ...(browserType===chromium?{args:['--no-sandbox']}:{})});
+  try{
+    const page=await browser.newPage({acceptDownloads:true}),errors=[];
+    page.on('pageerror',err=>errors.push(String(err)));
+    await openImportPage(page,server);
+    await page.locator('#guided-advanced').evaluate(el=>{el.open=true;});
+    const art=await PDFLib.PDFDocument.create(),face=art.addPage([300,252]);
+    face.drawRectangle({x:0,y:0,width:300,height:252,color:PDFLib.rgb(0,.8,.1)});
+    await page.locator('#art').setInputFiles({name:'wide-card.pdf',
+      mimeType:'application/pdf',buffer:Buffer.from(await art.save())});
+    await page.waitForFunction(()=>!document.querySelector('#saveProject').disabled);
+    for(const id of ['left','right','top','bottom'])
+      await page.locator('#'+id).fill('0');
+    await page.locator('#make_digital').uncheck();
+    await page.locator('#make_print').check();
+    assert.equal(await page.locator('#print_fit').inputValue(),'fit');
+    const print=async()=>{
+      const download=page.waitForEvent('download',{timeout:60000});
+      await page.locator('#export').click();
+      return fs.readFileSync(await (await download).path());
+    };
+    const fit=await print();
+    await page.locator('#print_fit').selectOption('fill');
+    const savedDownload=page.waitForEvent('download',{timeout:60000});
+    await page.locator('#saveProject').click();
+    const saved=fs.readFileSync(await (await savedDownload).path());
+    const zip=await JSZip.loadAsync(saved);
+    const metadata=JSON.parse(await zip.file('project.json').async('string'));
+    assert.equal(metadata.settings.print_fit,'fill');
+    await page.locator('#projectOpen').setInputFiles({
+      name:'fitted-project.zip',mimeType:'application/zip',buffer:saved});
+    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Project reopened'),
+      null,{timeout:60000});
+    assert.equal(await page.locator('#print_fit').inputValue(),'fill');
+    const fill=await print();
+    const frame=require('../web/print-layout.js').layout({cardWidth:180,cardHeight:252}).frames[0];
+    const at=[Math.floor(frame.x+frame.width/2),Math.floor(792-(frame.y+frame.height-6))];
+    const sample=async bytes=>page.evaluate(async ({data,at})=>{
+      const doc=await pdfjsLib.getDocument({data:Uint8Array.from(data)}).promise;
+      const p=await doc.getPage(1),v=p.getViewport({scale:1});
+      const canvas=document.createElement('canvas');
+      canvas.width=Math.ceil(v.width);canvas.height=Math.ceil(v.height);
+      const ctx=canvas.getContext('2d');
+      await p.render({canvasContext:ctx,viewport:v}).promise;
+      return Array.from(ctx.getImageData(...at,1,1).data);
+    },{data:Array.from(bytes),at});
+    const fitPixel=await sample(fit),fillPixel=await sample(fill);
+    assert.ok(fitPixel[0]>200,'Fit should leave white top letterbox: '+JSON.stringify(fitPixel));
+    assert.ok(fillPixel[0]<80&&fillPixel[1]>150,
+      'Fill should crop the sides and paint the top edge: '+JSON.stringify(fillPixel));
+    assert.deepEqual(errors,[]);
+  }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
+});
