@@ -166,3 +166,24 @@ test('portable project preserves more editable native slots than unique artwork 
   await assert.rejects(()=>save({...source,originalCardCount:2},cards),/original cards/);
   await assert.rejects(()=>save({...source,originalCardCount:10001},cards),/Invalid original card count/);
 });
+
+
+test('portable projects remember bleed preference and migrate old archives without it',async()=>{
+  const source={pageCount:2,frontCount:0,backCount:0};
+  const cards=Pair.createEditor(Pair.fromPages(2)).cards();
+  const raw=await save(source,cards,{settings:{print_bleed:'threeMillimeters'}});
+  const restored=await Project.open(archiveFile(raw),{JSZip,CardPairs:Pair});
+  assert.equal(restored.settings.print_bleed,'threeMillimeters');
+  // A genuine old version-1 portable archive has no new setting.
+  const zip=await JSZip.loadAsync(raw),meta=JSON.parse(await zip.file('project.json').async('string'));
+  delete meta.settings.print_bleed;
+  zip.file('project.json',JSON.stringify(meta));
+  const old=await zip.generateAsync({type:'uint8array'});
+  const reopened=await Project.open(archiveFile(old),{JSZip,CardPairs:Pair});
+  assert.equal(reopened.settings.print_bleed,'none');
+  meta.settings.print_bleed='invalid';
+  zip.file('project.json',JSON.stringify(meta));
+  const invalid=await zip.generateAsync({type:'uint8array'});
+  await assert.rejects(()=>Project.open(archiveFile(invalid),
+    {JSZip,CardPairs:Pair}),/Invalid project setting: print_bleed/);
+});
