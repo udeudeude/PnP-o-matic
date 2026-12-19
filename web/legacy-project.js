@@ -69,11 +69,11 @@
         return {kind:asset.kind,path:asset.path,pageIndex:asset.kind==='pdfPage'?asset.pageIndex:null};
       };
       const front=read(card.front,'front'),back=read(card.back,'back');
-      // The shared editor currently requires a front in every position.
-      // Never quietly drop native blank slots, backs, or their ordering.
-      if(!front)throw new Error('Card '+(i+1)+' has an empty front. Original Mac blank-front slots are not yet supported; the project has not been changed.');
+      // Preserve empty fronts, back-only slots and completely blank positions
+      // without fabricating artwork or changing the original slot order.
       return {front,back};
     });
+    if(!paths.size)throw new RangeError('The Mac project contains no artwork. Add at least one front or back before importing.');
     return {cards,settings,paths:[...paths].map(([path,kind])=>({path,kind}))};
   }
   function matchSources(project,selectedFiles){
