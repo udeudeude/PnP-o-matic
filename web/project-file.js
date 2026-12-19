@@ -55,10 +55,6 @@
         throw new TypeError('Invalid project setting: '+id);
       }
     }
-    if(!settings.make_print&&!settings.make_digital)
-      throw new RangeError('The saved project has no selected output.');
-    if(settings.print_pairing!=='shared'&&settings.make_digital)
-      throw new RangeError('Per-card backs currently require print output.');
     return settings;
   }
   function validate(meta,CardPairs){
