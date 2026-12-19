@@ -98,11 +98,25 @@ test('refuses missing PDF page and unsupported image without inventing artwork',
     project([{front:image('scans.tiff'),back:null}]),[file('scans.tiff',1)],deps
   ),/Missing artwork/);
 });
-test('rejects native empty-front cards rather than silently removing them',async()=>{
-  const body=project([{front:pdf('front.pdf',0),back:null},{front:null,back:image('back.png')}]);
-  assert.throws(()=>Native.parse(body),/Card 2 has an empty front/);
-  await assert.rejects(()=>Native.convert(body,[file('front.pdf',1),file('back.png',1)],deps),
-    /Card 2 has an empty front/);
+test('imports Mac back-only and fully blank slots without shifting their positions',async()=>{
+  const body=project([
+    {front:pdf('front.pdf',0),back:null},
+    {front:null,back:image('back.png')},
+    {front:null,back:null},
+    {front:pdf('front.pdf',0),back:image('back.png')}
+  ]);
+  const parsed=Native.parse(body);
+  assert.equal(parsed.cards.length,4);
+  assert.equal(parsed.paths.length,2);
+  const converted=await Native.convert(body,[file('front.pdf',1),file('back.png',1)],deps);
+  assert.deepEqual(converted.cards,[
+    {frontPage:0,backPage:null,copies:1},
+    {frontPage:null,backPage:1,copies:1},
+    {frontPage:null,backPage:null,copies:1},
+    {frontPage:0,backPage:1,copies:1}
+  ]);
+  assert.equal(converted.source.pageCount,2);
+  assert.throws(()=>Native.parse(project([{front:null,back:null}])),/contains no artwork/);
 });
 test('rejects malformed project versions, assets, and native settings',()=>{
   assert.throws(()=>Native.parse(JSON.stringify({formatVersion:2,cards:[],settings})),/not a supported/);
