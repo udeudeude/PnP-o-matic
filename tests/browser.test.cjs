@@ -2057,7 +2057,8 @@ test('portable project ZIP reopens edited artwork and separate duplex backs in b
     await page.locator('#backArt').setInputFiles({
       name:'back.pdf',mimeType:'application/pdf',buffer:singleBack
     });
-    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('fronts'));
+    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('3 fronts') &&
+      !document.querySelector('#saveProject').disabled);
     assert.equal(await page.locator('#print_pairing').inputValue(),'separate');
     await page.locator('#art').setInputFiles({
       name:'fronts.pdf',mimeType:'application/pdf',buffer:original
