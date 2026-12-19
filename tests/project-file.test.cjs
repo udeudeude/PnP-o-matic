@@ -122,9 +122,9 @@ test('portable project preserves card-move preference and migrates earlier proje
   assert.equal(old.settings.deck_side,'pair');
   meta.settings.deck_side='invalid';
   zip.file('project.json',JSON.stringify(meta));
-  await assert.rejects(()=>Project.open(
-    archiveFile(await zip.generateAsync({type:'uint8array'})),{JSZip,CardPairs:Pair}),
-    /Invalid project setting: deck_side/);
+  const corrupted=await zip.generateAsync({type:'uint8array'});
+  await assert.rejects(()=>Project.open(archiveFile(corrupted),
+    {JSZip,CardPairs:Pair}),/Invalid project setting: deck_side/);
 });
 
 test('portable project preserves independent front moves and arbitrary front/back slot edits',async()=>{
