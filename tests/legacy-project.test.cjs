@@ -65,6 +65,7 @@ test('maps source pages and repeated backs into one editable shared PDF',async()
   assert.equal(JSON.parse(Buffer.from(output.artwork).toString()).length,3);
   assert.equal(output.settings.make_print,true);
   assert.equal(output.settings.make_digital,false);
+  assert.equal(output.settings.print_fit,'fit');
   assert.equal(output.settings.left,'0');
   assert.equal(output.importedAssets,2);
 });
@@ -137,5 +138,7 @@ test('restores supported geometry and explicitly flags unsupported native behavi
   assert.ok(Math.abs(Number(converted.settings.print_height)-88.9)<1e-9);
   assert.equal(converted.settings.print_flip,'shortEdge');
   assert.equal(converted.settings.print_cut,'fullLines');
-  assert.equal(converted.warnings.length,4);
+  assert.equal(converted.settings.print_fit,'fill');
+  assert.equal(converted.warnings.length,3);
+  assert.ok(converted.warnings.every(warning=>!warning.includes('Fill artwork')));
 });
