@@ -139,6 +139,7 @@ test('restores supported geometry and explicitly flags unsupported native behavi
   assert.equal(converted.settings.print_flip,'shortEdge');
   assert.equal(converted.settings.print_cut,'fullLines');
   assert.equal(converted.settings.print_fit,'fill');
-  assert.equal(converted.warnings.length,3);
+  assert.equal(converted.settings.print_box,'trim');
+  assert.equal(converted.warnings.length,2);
   assert.ok(converted.warnings.every(warning=>!warning.includes('Fill artwork')));
 });
