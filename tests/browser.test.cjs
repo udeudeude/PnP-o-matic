@@ -2439,7 +2439,7 @@ test('range back fill skips assigned artwork, is undoable, and survives project 
     await row(1).getByLabel('Source page for card 2').fill('2');
     await row(1).getByRole('button',{name:'Set back'}).click();
     await row(0).getByLabel('Fill through card for card 1').fill('4');
-    await row(0).getByRole('button',{name:'Fill blank backs'}).click();
+    await row(0).getByRole('button',{name:'Copy back to blanks'}).click();
     assert.match(await meta(1),/Back page 2/,'Explicit back must remain');
     assert.match(await meta(2),/Back page 4/);
     assert.match(await meta(3),/Back page 4/);
