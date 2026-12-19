@@ -28,7 +28,7 @@ jobs:
       - name: Install portable project test dependency
         run: npm install --no-save jszip@3.10.1
       - name: Validate deck planning and trim box calculations
-        run: node --test tests/deck-layout.test.cjs tests/print-layout.test.cjs tests/card-quantities.test.cjs tests/card-pairing.test.cjs tests/project-file.test.cjs tests/legacy-project.test.cjs tests/template-detect.test.cjs tests/export-budget.test.cjs tests/export-cancel.test.cjs tests/export-preflight.test.cjs tests/export-targets.test.cjs tests/export-bga-encoding.test.cjs tests/export-bga-css.test.cjs tests/image-source.test.cjs
+        run: node --test tests/deck-layout.test.cjs tests/print-layout.test.cjs tests/card-quantities.test.cjs tests/card-pairing.test.cjs tests/project-file.test.cjs tests/legacy-project.test.cjs tests/native-export.test.cjs tests/template-detect.test.cjs tests/export-budget.test.cjs tests/export-cancel.test.cjs tests/export-preflight.test.cjs tests/export-targets.test.cjs tests/export-bga-encoding.test.cjs tests/export-bga-css.test.cjs tests/image-source.test.cjs
       - name: Parse browser module
         run: node --check web/deck-layout.js
       - name: Parse shared print layout planner
@@ -43,6 +43,8 @@ jobs:
         run: node --check web/project-file.js
       - name: Parse original Mac project adapter
         run: node --check web/legacy-project.js
+      - name: Parse original Mac project exporter
+        run: node --check web/native-export.js
       - name: Parse quantity planner
         run: node --check web/card-quantities.js
       - name: Parse template cutline detector

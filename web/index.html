@@ -70,7 +70,7 @@
 <div id="outputKinds" class="outputs"><strong>What do you want to make?</strong>
 <label><input id="make_print" type="checkbox"> Printable 9-up sheets (PDF)</label>
 <label><input id="make_digital" type="checkbox" checked> Finished cards and online play (ZIP)</label><p id="blank-front-warning" role="status" style="color:#ffc7bd" hidden>Digital cards need front artwork in every slot. In Arrange cards, use Set front, or turn off digital output to print the blank slots.</p></div>
-<label>Card back</label><select id="back"><option value="none">No back</option><option value="last">Last PDF page or image is the common back</option></select><label for="copies">Default copies per face</label><input id="copies" type="number" min="1" max="99" value="1"><label for="overrides">Per-face quantity overrides (optional)</label><input id="overrides" type="text" spellcheck="false" placeholder="e.g. 1:3, 5:2" aria-describedby="quantitySummary"><p><small>Use face number:copies, separated by commas. For example 1:3, 5:2 makes three copies of face 1 and two of face 5; other faces use the default.</small></p><p id="quantitySummary" aria-live="polite"><small>Load artwork to calculate deck size.</small></p><fieldset class="targets"><legend>Include in ZIP</legend><div class="target-grid"><label><input type="checkbox" id="target_core" checked> Finished cards (PNGs and PDFs)</label><label><input type="checkbox" id="target_tabletop_simulator" checked> Tabletop Simulator</label><label><input type="checkbox" id="target_tabletop_playground" checked> Tabletop Playground</label><label><input type="checkbox" id="target_tabletopia" checked> Tabletopia</label><label><input type="checkbox" id="target_playingcards_io" checked> PlayingCards.io</label><label><input type="checkbox" id="target_screentop" checked> Screentop.gg</label><label><input type="checkbox" id="target_board_game_arena" checked> Board Game Arena</label><label><input type="checkbox" id="target_virtualtabletop_io" checked> VirtualTabletop.io</label></div><small>All outputs are selected by default. Uncheck unused services to reduce download size and processing.</small></fieldset><p id="budgetSummary" aria-live="polite"><small>Export resource estimate appears after loading artwork.</small></p><p><small>Every ZIP includes a manifest and card quantity map. Finished cards adds transparent PNGs, vector PDF and contact sheet; each tabletop option adds only its selected platform assets.</small></p><button id="export" disabled>Make cards</button><div class="project-save"><button id="saveProject" class="secondary" type="button" disabled>Save editable project</button><a id="projectDownload" hidden download="pnp-o-matic-project.zip">Download saved project</a><small>Stores the artwork, card order, and settings in one ZIP. Reopens here and in the unified Mac preview. The original Mac .pnpomatic projects can be opened above with their source artwork; saving creates a portable ZIP.</small></div><button id="cancel" class="secondary" type="button" hidden>Cancel export</button><a id="download" hidden download="pnp-o-matic-outputs.zip">Download files</a><a id="preview-print" hidden target="_blank" rel="noopener">Preview printable PDF</a><p id="status" role="status">Choose a PDF or card images to begin.</p></div>
+<label>Card back</label><select id="back"><option value="none">No back</option><option value="last">Last PDF page or image is the common back</option></select><label for="copies">Default copies per face</label><input id="copies" type="number" min="1" max="99" value="1"><label for="overrides">Per-face quantity overrides (optional)</label><input id="overrides" type="text" spellcheck="false" placeholder="e.g. 1:3, 5:2" aria-describedby="quantitySummary"><p><small>Use face number:copies, separated by commas. For example 1:3, 5:2 makes three copies of face 1 and two of face 5; other faces use the default.</small></p><p id="quantitySummary" aria-live="polite"><small>Load artwork to calculate deck size.</small></p><fieldset class="targets"><legend>Include in ZIP</legend><div class="target-grid"><label><input type="checkbox" id="target_core" checked> Finished cards (PNGs and PDFs)</label><label><input type="checkbox" id="target_tabletop_simulator" checked> Tabletop Simulator</label><label><input type="checkbox" id="target_tabletop_playground" checked> Tabletop Playground</label><label><input type="checkbox" id="target_tabletopia" checked> Tabletopia</label><label><input type="checkbox" id="target_playingcards_io" checked> PlayingCards.io</label><label><input type="checkbox" id="target_screentop" checked> Screentop.gg</label><label><input type="checkbox" id="target_board_game_arena" checked> Board Game Arena</label><label><input type="checkbox" id="target_virtualtabletop_io" checked> VirtualTabletop.io</label></div><small>All outputs are selected by default. Uncheck unused services to reduce download size and processing.</small></fieldset><p id="budgetSummary" aria-live="polite"><small>Export resource estimate appears after loading artwork.</small></p><p><small>Every ZIP includes a manifest and card quantity map. Finished cards adds transparent PNGs, vector PDF and contact sheet; each tabletop option adds only its selected platform assets.</small></p><button id="export" disabled>Make cards</button><div class="project-save"><button id="saveProject" class="secondary" type="button" disabled>Save editable project</button><a id="projectDownload" hidden download="pnp-o-matic-project.zip">Download saved project</a><small>Stores the artwork, card order, and settings in one ZIP. Reopens here and in the unified Mac preview. The portable ZIP reopens here and in the unified Mac app.</small><details id="mac-project-save"><summary>Use in original Mac app</summary><button id="saveNative" class="secondary" type="button" disabled>Save Mac project</button><a id="nativeDownload" hidden download="pnp-o-matic-original-mac.zip">Download Mac project</a><small>Unzip, then open cards.pnpomatic next to artwork.pdf in the original Mac app. Select a PDF artwork boundary under Adjust settings first; measured trim cannot transfer exactly. For digital settings, also save the portable ZIP.</small></details></div><button id="cancel" class="secondary" type="button" hidden>Cancel export</button><a id="download" hidden download="pnp-o-matic-outputs.zip">Download files</a><a id="preview-print" hidden target="_blank" rel="noopener">Preview printable PDF</a><p id="status" role="status">Choose a PDF or card images to begin.</p></div>
 </section><section><div class="panel"><h2>Live preview</h2><div id="preview-controls"><button id="prev" class="secondary" disabled>Previous</button><span id="page">No file</span><button id="next" class="secondary" disabled>Next</button><button id="mode" class="secondary">View source + cut line</button></div><div class="preview"><canvas id="canvas"></canvas></div><p><small>The preview shows the finished shape. Transparent corners appear over the checkerboard. The PDF export uses a vector clipping path where supported.</small></p>
 <details id="deck-edit" hidden><summary>Arrange cards (<span id="deck-count">0</span>)</summary>
 <div class="deck-toolbar"><label for="deck-side">Move <select id="deck-side"><option value="pair">Front and back together</option><option value="front">Fronts only</option><option value="back">Backs only</option></select></label>
@@ -86,6 +86,7 @@
 <script src="card-pairing.js"></script>
 <script src="project-file.js"></script>
 <script src="legacy-project.js"></script>
+<script src="native-export.js"></script>
 <script src="card-quantities.js"></script>
 <script src="image-source.js"></script>
 <script src="template-detect.js"></script>
@@ -97,7 +98,7 @@ const $=id=>document.getElementById(id), MM=72/25.4;
 let art=null,template=null,artBytes=null,templateBytes=null,idx=0,previewMode=0,previewSeq=0,busy=false;
 pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 const fields=['left','right','top','bottom','radius','dpi','copies'];
-let templateImage=null,templateImageUrl=null,templateSourceFile=null,downloadUrl=null,printPreviewUrl=null,projectDownloadUrl=null,firstPageSize=null;
+let templateImage=null,templateImageUrl=null,templateSourceFile=null,downloadUrl=null,printPreviewUrl=null,projectDownloadUrl=null,nativeDownloadUrl=null,firstPageSize=null;
 let exportController=null,sourceLoadSeq=0,templateLoadSeq=0,detectSeq=0,templatePending=false;
 let separateFrontCount=0,separateBackCount=0,sourcePicker=$('art'),restoredSeparateProject=false,openingProject=false;
 let deckEditor=null,deckListStart=0,deckDragIndex=null,deckArtworkDrag=null,thumbVersion=0;
@@ -125,8 +126,10 @@ function invalidateDownload(){
   const preview=$('preview-print');preview.hidden=true;preview.removeAttribute('href');
   if(projectDownloadUrl){URL.revokeObjectURL(projectDownloadUrl);projectDownloadUrl=null;}
   const project=$('projectDownload');project.hidden=true;project.removeAttribute('href');
+  if(nativeDownloadUrl){URL.revokeObjectURL(nativeDownloadUrl);nativeDownloadUrl=null;}
+  const nativeLink=$('nativeDownload');nativeLink.hidden=true;nativeLink.removeAttribute('href');
 }
-const lockIds=['art','folder','projectOpen','legacyFile','legacyArtwork','legacyFolder','legacyLoad','saveProject','backArt','template','make_print','make_digital','print_paper','print_orientation','print_flip','print_cut','print_size','print_width','print_height','print_pairing','print_bleed','print_fit','print_box','profile','left','right','top','bottom','radius',
+const lockIds=['art','folder','projectOpen','legacyFile','legacyArtwork','legacyFolder','legacyLoad','saveProject','saveNative','backArt','template','make_print','make_digital','print_paper','print_orientation','print_flip','print_cut','print_size','print_width','print_height','print_pairing','print_bleed','print_fit','print_box','profile','left','right','top','bottom','radius',
   'dpi','back','copies','overrides','detect','detectOutline','mode','prev','next',
   ...CardExporter.targetNames.map(name=>'target_'+name)];
 function lockInputs(locked){
@@ -223,6 +226,7 @@ function renderDeckEditor(){
   const version=++thumbVersion;
   const panel=$('deck-edit');panel.hidden=!art;
   $('saveProject').disabled=!art||busy||openingProject;
+  $('saveNative').disabled=!art||busy||openingProject;
   if(!art){$('deck-list').replaceChildren();return;}
   const cards=configuredPrintPairs(),max=30;
   deckListStart=Math.min(deckListStart,Math.floor((cards.length-1)/max)*max);
@@ -1030,6 +1034,34 @@ $('saveProject').onclick=async()=>{
   }finally{
     busy=false;lockInputs(false);
     $('saveProject').disabled=!art||openingProject;
+    $('saveNative').disabled=!art||openingProject;
+    updateQuantityPreview();
+  }
+};
+$('saveNative').onclick=async()=>{
+  if(busy||openingProject||!art||!artBytes||templatePending)return;
+  busy=true;
+  lockInputs(true);
+  $('status').textContent='Preparing original Mac project…';
+  try{
+    const cards=configuredPrintPairs();
+    const counts=configuredQuantities().quantities;
+    const output=await PnPNativeExport.save({
+      artwork:artBytes,pageCount:art.numPages,cards,quantities:counts,
+      settings:projectSettings(),JSZip
+    });
+    if(nativeDownloadUrl)URL.revokeObjectURL(nativeDownloadUrl);
+    nativeDownloadUrl=URL.createObjectURL(output);
+    const link=$('nativeDownload');
+    link.href=nativeDownloadUrl;link.hidden=false;link.click();
+    $('status').textContent='Mac project ready: '+counts.reduce((n,c)=>n+c,0)+
+      ' card positions. Unzip and open cards.pnpomatic beside artwork.pdf. '+
+      'If the ZIP did not download, tap Download Mac project.';
+  }catch(error){
+    $('status').textContent='Cannot save Mac project: '+error.message;
+  }finally{
+    busy=false;lockInputs(false);
+    $('saveNative').disabled=!art||openingProject;
     updateQuantityPreview();
   }
 };
@@ -1160,6 +1192,7 @@ $('legacyLoad').onclick=async()=>{
     openingProject=false;
     lockInputs(false);
     $('saveProject').disabled=!art||busy;
+    $('saveNative').disabled=!art||busy;
     updateLegacyReady();updateQuantityPreview();
   }
 };
