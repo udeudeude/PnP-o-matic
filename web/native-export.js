@@ -30,6 +30,9 @@
         throw new TypeError('Unsupported native print setting: '+key+'.');
       }
     }
+    const side=settings.deck_side===undefined?'pair':settings.deck_side;
+    if(!['pair','front','back'].includes(side))
+      throw new TypeError('Unsupported native card-move preference.');
     const w=Number(settings.print_width),h=Number(settings.print_height);
     if(settings.print_size==='custom'&&
       (![w,h].every(n=>Number.isFinite(n)&&n>0&&n<=1000)))
@@ -46,7 +49,7 @@
       artworkFit:settings.print_fit,
       artworkBounds:settings.print_box==='pdfAuto'?'automatic':settings.print_box,
       bleed:settings.print_bleed,
-      lockPairs:true
+      lockPairs:side==='pair'
     };
   }
   function nativeCards(cards,pageCount,quantities){

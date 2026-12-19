@@ -2524,7 +2524,7 @@ test('original Mac project opens with selected artwork, retains pairs and saves 
         cardSize:'poker',customWidth:'2.5',customHeight:'3.5',customUnit:'in',
         paper:'a4',orientation:'landscape',cutStyle:'fullLines',
         duplexFlip:'shortEdge',artworkFit:'fit',artworkBounds:'automatic',
-        bleed:'none',lockPairs:true
+        bleed:'none',lockPairs:false
       },
       cards:[
         {front:{kind:'pdfPage',path:'art/fronts.pdf',pageIndex:1},
@@ -2561,6 +2561,9 @@ test('original Mac project opens with selected artwork, retains pairs and saves 
     assert.equal(await page.locator('#make_digital').isChecked(),false);
     await page.locator('#deck-edit').evaluate(el=>{el.open=true;});
     assert.equal(await page.locator('#deck-count').textContent(),'6');
+    assert.equal(await page.locator('#deck-side').inputValue(),'front',
+      'Unlocked native projects default to independent front movement');
+    await page.locator('#deck-side').selectOption('back');
     const savedDownload=page.waitForEvent('download',{timeout:60000});
     await page.locator('#saveProject').click();
     const saved=fs.readFileSync(await (await savedDownload).path());
@@ -2570,6 +2573,8 @@ test('original Mac project opens with selected artwork, retains pairs and saves 
     assert.deepEqual(metadata.cards.map(c=>[c.frontPage,c.backPage]),
       [[0,1],[2,1],[0,1],[2,1],[null,1],[null,null]]);
     assert.equal(metadata.source.originalCardCount,6);
+    assert.equal(metadata.settings.deck_side,'back',
+      'Portable projects preserve the exact independent move mode');
     const normalized=await PDFLib.PDFDocument.load(await zip.file('artwork.pdf').async('uint8array'));
     assert.equal(normalized.getPageCount(),3);
     await page.locator('#projectOpen').setInputFiles({
@@ -2578,6 +2583,7 @@ test('original Mac project opens with selected artwork, retains pairs and saves 
     await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Project reopened'),
       null,{timeout:60000});
     assert.equal(await page.locator('#deck-count').textContent(),'6');
+    assert.equal(await page.locator('#deck-side').inputValue(),'back');
     assert.equal(await page.locator('#deck-undo').isDisabled(),true,
       'Reopening must not let Undo expose synthetic import placeholders');
     // Digital export must not silently discard blank fronts; print keeps slots.
@@ -2934,6 +2940,7 @@ test('original Mac project ZIP round-trips through native importer with independ
       ['OPEN ON MAC.txt','artwork.pdf','cards.pnpomatic']);
     const nativeRaw=await zip.file('cards.pnpomatic').async('string');
     const legacy=require('../web/legacy-project.js').parse(nativeRaw);
+    assert.equal(legacy.settings.lockPairs,true);
     assert.deepEqual(legacy.cards.map(c=>c.front?.pageIndex??null),[0,0,1,1,1]);
     assert.deepEqual(legacy.cards.map(c=>c.back?.pageIndex??null),[2,2,2,2,2]);
     const art=Buffer.from(await zip.file('artwork.pdf').async('uint8array'));
@@ -2948,6 +2955,17 @@ test('original Mac project ZIP round-trips through native importer with independ
     await page.waitForFunction(()=>document.querySelector('#status').textContent
       .includes('Opened 5 cards from 1 source'),null,{timeout:60000});
     assert.equal(await page.locator('#deck-count').textContent(),'5');
+    await page.locator('#deck-edit').evaluate(el=>{el.open=true;});
+    assert.equal(await page.locator('#deck-side').inputValue(),'pair');
+    // Independent side-move selection is represented by unlocked native pairs.
+    await page.locator('#deck-side').selectOption('back');
+    const unlockedDownload=page.waitForEvent('download',{timeout:60000});
+    await page.locator('#saveNative').click();
+    const unlockedZip=await JSZip.loadAsync(
+      fs.readFileSync(await (await unlockedDownload).path()));
+    const unlocked=require('../web/legacy-project.js').parse(
+      await unlockedZip.file('cards.pnpomatic').async('string'));
+    assert.equal(unlocked.settings.lockPairs,false);
     assert.deepEqual(errors,[]);
   }finally{
     await browser.close();await new Promise(resolve=>server.close(resolve));
