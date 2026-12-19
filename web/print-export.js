@@ -105,7 +105,7 @@
     const instances=[];
     cards.forEach((card,index)=>{for(let j=0;j<(card.copies??1);j++)instances.push(index);});
     const output=await PDFLib.PDFDocument.create();
-    const embeds=new Map();
+    const embeds=new Map(),originalEmbeds=new Map();
     const getEmbed=async index=>{
       if(!embeds.has(index)){
         // pdf-lib embeds PDF vector content, not a flattened screenshot.
@@ -131,7 +131,9 @@
             insets:trimInsets,frame,bleed:layout.bleed,fit,CardLayout});
           // Page embedding preserves PDF vectors and rotation metadata is
           // handled explicitly. Clip each enlarged rectangle to its own gutter.
-          const embedded=await output.embedPage(original,geometry.embedBox);
+          if(!originalEmbeds.has(sourceIndex))
+            originalEmbeds.set(sourceIndex,await output.embedPage(original,geometry.embedBox));
+          const embedded=originalEmbeds.get(sourceIndex);
           sheet.pushOperators(PDFLib.pushGraphicsState(),
             PDFLib.rectangle(frame.x-layout.bleed,frame.y-layout.bleed,
               frame.width+2*layout.bleed,frame.height+2*layout.bleed),
