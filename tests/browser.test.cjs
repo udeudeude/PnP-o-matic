@@ -1705,7 +1705,7 @@ test('guided workflow and ZIP deck import preserve natural ordering, shared back
     const actual=await JSZip.loadAsync(fs.readFileSync(await (await waiting).path()));
     const manifest=JSON.parse(await actual.file('manifest.json').async('string'));
     assert.equal(manifest.faces,2);
-    assert.equal(manifest.has_common_back,true);
+    assert.equal(manifest.has_shared_back,true);
     assert.ok(actual.file('individual-cards/card-001.png'));
     assert.ok(actual.file('individual-cards/shared-back.png'));
     assert.deepEqual(errors,[]);
