@@ -140,6 +140,13 @@ function configuredPrintPairs(){
   return deckEditor.cards();
 }
 function configuredFaceCount(){return configuredPrintPairs().length;}
+function configuredQuantities(){
+  const selected=configuredPrintPairs();
+  // Overrides always follow the original card, not its current slot.
+  const parsed=CardQuantities.parse(deckEditor.originalCount(),num('copies'),$('overrides').value);
+  const quantities=selected.map(card=>parsed.quantities[card.sourceFace-1]);
+  return {quantities,total:quantities.reduce((sum,n)=>sum+n,0),overrides:parsed.overrides};
+}
 function renderDeckEditor(){
   const panel=$('deck-edit');panel.hidden=!art;
   if(!art){$('deck-list').replaceChildren();return;}
@@ -157,7 +164,8 @@ function renderDeckEditor(){
     const view=document.createElement('button');view.type='button';view.className='deck-card-jump';
     view.textContent='Card '+(i+1);
     const info=document.createElement('span');
-    info.textContent='Front '+(card.frontPage+1)+(card.backPage===null?' · no back':' · Back '+(card.backPage+1));
+    info.textContent='Original face '+card.sourceFace+' · Front page '+(card.frontPage+1)+
+      (card.backPage===null?' · no back':' · Back page '+(card.backPage+1));
     view.append(info);
     view.onclick=()=>{idx=card.frontPage;previewMode=0;updateModeButton();refresh();};
     row.append(view);
@@ -197,7 +205,7 @@ function updateQuantityPreview(){
   if(!art){message.textContent='Load artwork to calculate deck size.';return;}
   try{
     const faces=configuredFaceCount();
-    const {total,overrides}=CardQuantities.parse(faces,num('copies'),$('overrides').value);
+    const {total,overrides}=configuredQuantities();
     message.textContent=total+' cards across '+faces+' faces'+(overrides?' ('+overrides+' overrides)':'')+'.';
     message.style.color='#a7d9c6';
     const estimate=updateBudgetPreview();
@@ -219,7 +227,7 @@ function updateBudgetPreview(){
     if(!digital&&!printing)throw Error('Choose at least one output.');
     const targets=digital?CardExporter.normalizeTargets(selectedTargets()):null;
     const faces=configuredFaceCount();
-    const quantities=CardQuantities.parse(faces,num('copies'),$('overrides').value);
+    const quantities=configuredQuantities();
     const g=dimensions(firstPageSize.width,firstPageSize.height);
     if(printing){
       if(quantities.total>10000)throw Error('Print sheets currently support up to 10,000 cards.');
@@ -838,9 +846,11 @@ $('export').onclick=async()=>{
   try {
     const wantsDigital=$('make_digital').checked,wantsPrint=$('make_print').checked;
     const arranged=configuredPrintPairs(),faceOrder=arranged.map(card=>card.frontPage);
+    const quantityPlan=configuredQuantities();
     const digitalPages=[...faceOrder,...($('back').value==='last'?[art.numPages-1]:[])];
     const digitalResult=wantsDigital?await CardExporter.exportDeck({
-      art,trimmedPdf:()=>trimmedPdf(digitalPages),faceOrder,renderCard,dimensions,PDFLib,JSZip,CardLayout,
+      art,trimmedPdf:()=>trimmedPdf(digitalPages),faceOrder,
+      faceQuantities:quantityPlan.quantities,renderCard,dimensions,PDFLib,JSZip,CardLayout,
        dpi:num('dpi'),copies:num('copies'),quantityOverrides:$('overrides').value,
       CardQuantities,signal:exportController.signal,targets:selectedTargets(),
       useLastPageAsBack:$('back').value==='last',
@@ -850,8 +860,7 @@ $('export').onclick=async()=>{
     }):null;
     let output=digitalResult?.blob,printResult=null;
     if(wantsPrint){
-      const cards=PnPCardPairs.withQuantities(configuredPrintPairs(),
-        num('copies'),$('overrides').value,CardQuantities);
+      const cards=arranged.map((card,i)=>({...card,copies:quantityPlan.quantities[i]}));
       const cardSize=printSize();
       $('status').textContent='Preparing duplex nine-up sheets…';
       const source=await PDFLib.PDFDocument.load(await trimmedPdf());
