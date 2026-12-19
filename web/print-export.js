@@ -144,7 +144,16 @@
     // The first nonempty face is a safe default for custom card dimensions.
     const first=cards.find(c=>c.frontPage!==null||c.backPage!==null);
     const firstSource=source.getPage(first.frontPage??first.backPage);
-    const size={width:cardWidth??firstSource.getWidth(),height:cardHeight??firstSource.getHeight()};
+    // Native "PDF page size" means the chosen artwork boundary, not the
+    // MediaBox. Respect it when a source-sized print omits custom dimensions.
+    let sourceSize={width:firstSource.getWidth(),height:firstSource.getHeight()};
+    if(pageBox!=='automatic'){
+      const bounds=sourceBounds(firstSource,pageBox,null,CardLayout);
+      const trim=CardLayout.trimSourceBox(bounds.visible,bounds.insets,bounds.angle);
+      sourceSize=CardLayout.displaySize(trim.right-trim.left,
+        trim.top-trim.bottom,bounds.angle);
+    }
+    const size={width:cardWidth??sourceSize.width,height:cardHeight??sourceSize.height};
     const layout=PrintLayout.layout({cardWidth:size.width,cardHeight:size.height,
       paper,orientation,cutStyle,bleed});
     const pages=PrintLayout.pagePlan(meta.total,{fronts:meta.fronts,backs:meta.backs,flip,orientation});
