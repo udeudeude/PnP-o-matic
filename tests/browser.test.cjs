@@ -2620,11 +2620,25 @@ test('drag artwork between front/back slots, including empty positions, while ro
     await page.waitForFunction(()=>document.querySelector('#deck-count').textContent==='4',
       null,{timeout:25000});
     await page.locator('#deck-edit > summary').click();
+    await page.waitForFunction(()=>[...document.querySelectorAll('#deck-list .deck-thumb')]
+      .every(image=>image.complete&&image.naturalWidth>0),null,{timeout:20000});
     const row=i=>page.locator('#deck-list li').nth(i);
     const side=(i,which)=>row(i).locator('[data-deck-side="'+which+'"]');
     const meta=i=>row(i).locator('.deck-card-meta').textContent();
-    await side(0,'front').dragTo(side(2,'front'));
-    assert.match(await meta(2),/Front page 1/);
+    await page.evaluate(()=>{
+      window.pnpDragTrace=[];
+      for(const name of ['dragstart','dragenter','dragover','drop','dragend']){
+        document.addEventListener(name,event=>{
+          const trace=window.pnpDragTrace;
+          if(trace.length<75)trace.push(name+':'+event.target.tagName.toLowerCase()+
+            '.'+event.target.className+':'+event.defaultPrevented);
+        },true);
+      }
+    });
+    await side(0,'front').locator('img').dragTo(side(2,'front'));
+    assert.match(await meta(2),/Front page 1/,
+      'Drag trace: '+JSON.stringify(await page.evaluate(()=>window.pnpDragTrace))+
+      ' Status: '+await page.locator('#status').textContent());
     assert.match(await meta(0),/Front page 1/,'Dragging artwork must copy, not move it');
     await page.locator('#deck-undo').click();
     assert.match(await meta(2),/Front page 3/);
@@ -2634,7 +2648,7 @@ test('drag artwork between front/back slots, including empty positions, while ro
     await row(1).getByRole('button',{name:'Clear front'}).click();
     assert.match(await meta(1),/No front/);
     assert.equal(await side(1,'front').getAttribute('draggable'),'false');
-    await side(3,'front').dragTo(side(1,'front'));
+    await side(3,'front').locator('img').dragTo(side(1,'front'));
     assert.match(await meta(1),/Front page 4/,'A blank front must accept artwork directly');
     await row(0).locator('.deck-slot-edit > summary').click();
     await row(0).getByLabel('Source page for card 1').fill('4');
@@ -2643,7 +2657,7 @@ test('drag artwork between front/back slots, including empty positions, while ro
     await row(1).getByLabel('Source page for card 2').fill('2');
     await row(1).getByRole('button',{name:'Set back'}).click();
     await page.keyboard.down('Alt');
-    try{await side(0,'back').dragTo(side(3,'back'));}
+    try{await side(0,'back').locator('img').dragTo(side(3,'back'));}
     finally{await page.keyboard.up('Alt');}
     assert.match(await meta(1),/Back page 2/,'Range fill must preserve an assigned back');
     assert.match(await meta(2),/Back page 4/);
