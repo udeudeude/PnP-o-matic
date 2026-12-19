@@ -2599,3 +2599,131 @@ test('original Mac project opens with selected artwork, retains pairs and saves 
     await new Promise(resolve=>server.close(resolve));
   }
 });
+
+
+test('drag artwork between front/back slots, including empty positions, while row moves remain independent',
+  {timeout:180000},async()=>{
+  const server=await serve(),browser=await browserType.launch({headless:true,
+    ...(browserType===chromium?{args:['--no-sandbox']}:{})});
+  try{
+    const page=await browser.newPage({acceptDownloads:true}),errors=[];
+    page.on('pageerror',e=>errors.push(String(e)));
+    await openImportPage(page,server);
+    const pdf=await PDFLib.PDFDocument.create();
+    for(const color of [[1,0,0],[0,1,0],[0,0,1],[1,1,0]]){
+      const p=pdf.addPage([180,252]);
+      p.drawRectangle({x:0,y:0,width:180,height:252,color:PDFLib.rgb(...color)});
+    }
+    await page.locator('#art').setInputFiles({
+      name:'four-cards.pdf',mimeType:'application/pdf',buffer:Buffer.from(await pdf.save())
+    });
+    await page.waitForFunction(()=>document.querySelector('#deck-count').textContent==='4',
+      null,{timeout:25000});
+    await page.locator('#deck-edit > summary').click();
+    await page.waitForFunction(()=>[...document.querySelectorAll('#deck-list .deck-thumb')]
+      .every(image=>image.complete&&image.naturalWidth>0),null,{timeout:20000});
+    const row=i=>page.locator('#deck-list li').nth(i);
+    const side=(i,which)=>row(i).locator('[data-deck-side="'+which+'"]');
+    const meta=i=>row(i).locator('.deck-card-meta').textContent();
+    // Move the pointer through the HTML drag threshold and across the target.
+    // Locator.dragTo can collapse the gesture while resolving scrollable rows.
+    const drag=async(source,target)=>{
+      await source.scrollIntoViewIfNeeded();
+      await target.scrollIntoViewIfNeeded();
+      const a=await source.boundingBox(),b=await target.boundingBox();
+      assert.ok(a&&b,'Source and target must both be visible');
+      const sx=a.x+a.width/2,sy=a.y+a.height/2;
+      await page.mouse.move(sx,sy);
+      await page.mouse.down();
+      await page.mouse.move(sx+8,sy+8,{steps:5});
+      const tx=b.x+b.width/2,ty=b.y+b.height/2;
+      await page.mouse.move(tx,ty,{steps:18});
+      // WebKit may dispatch only dragenter when a gesture ends immediately.
+      // Continue moving inside the target so dragover can authorize the drop.
+      await page.mouse.move(tx+3,ty+3,{steps:4});
+      await page.mouse.move(tx,ty,{steps:4});
+      await page.mouse.up();
+    };
+    await page.evaluate(()=>{
+      window.pnpDragTrace=[];
+      for(const name of ['mousedown','mousemove','mouseup','pointerdown','pointermove',
+        'pointerup','dragstart','dragenter','dragover','drop','dragend']){
+        document.addEventListener(name,event=>{
+          const trace=window.pnpDragTrace;
+          if(trace.length<75)trace.push(name+':'+event.target.tagName.toLowerCase()+
+            '.'+event.target.className+':'+event.defaultPrevented);
+        },true);
+      }
+    });
+    const geometry=await page.evaluate(()=>{
+      const container=document.querySelector('#deck-list');
+      const source=container.querySelector('[data-card-index="0"][data-deck-side="front"] img');
+      const target=container.querySelector('[data-card-index="2"][data-deck-side="front"]');
+      const box=el=>{const r=el.getBoundingClientRect();return [r.x,r.y,r.width,r.height];};
+      const a=source.getBoundingClientRect(),b=target.getBoundingClientRect();
+      return {source:box(source),target:box(target),scrollTop:container.scrollTop,
+        viewport:box(container),
+        atSource:document.elementFromPoint(a.x+a.width/2,a.y+a.height/2)?.outerHTML.slice(0,170),
+        atTarget:document.elementFromPoint(b.x+b.width/2,b.y+b.height/2)?.outerHTML.slice(0,170)};
+    });
+    await drag(side(0,'front').locator('img'),side(2,'front'));
+    assert.match(await meta(2),/Front page 1/,
+      'Geometry: '+JSON.stringify(geometry)+
+      ' Drag trace: '+JSON.stringify(await page.evaluate(()=>window.pnpDragTrace))+
+      ' Status: '+await page.locator('#status').textContent());
+    assert.match(await meta(0),/Front page 1/,'Dragging artwork must copy, not move it');
+    await page.locator('#deck-undo').click();
+    assert.match(await meta(2),/Front page 3/);
+    await page.locator('#deck-redo').click();
+    assert.match(await meta(2),/Front page 1/);
+    await row(1).locator('.deck-slot-edit > summary').click();
+    await row(1).getByRole('button',{name:'Clear front'}).click();
+    assert.match(await meta(1),/No front/);
+    assert.equal(await side(1,'front').getAttribute('draggable'),'false');
+    await row(1).locator('.deck-slot-edit').evaluate(el=>{el.open=false;});
+    await page.evaluate(()=>{window.pnpDragTrace=[];});
+    const blankGeometry=await page.evaluate(()=>{
+      const list=document.querySelector('#deck-list');
+      const source=list.querySelector('[data-card-index="3"][data-deck-side="front"] img');
+      const target=list.querySelector('[data-card-index="1"][data-deck-side="front"]');
+      const box=el=>{const a=el.getBoundingClientRect();return [a.x,a.y,a.width,a.height];};
+      return {source:box(source),target:box(target),viewport:box(list),scrollTop:list.scrollTop};
+    });
+    await drag(side(3,'front').locator('img'),side(1,'front'));
+    assert.match(await meta(1),/Front page 4/,
+      'A blank front must accept artwork directly; geometry: '+JSON.stringify(blankGeometry)+
+      '; trace: '+JSON.stringify(await page.evaluate(()=>window.pnpDragTrace))+
+      '; status: '+await page.locator('#status').textContent());
+    await row(0).locator('.deck-slot-edit > summary').click();
+    await row(0).getByLabel('Source page for card 1').fill('4');
+    await row(0).getByRole('button',{name:'Set back'}).click();
+    await row(1).locator('.deck-slot-edit > summary').click();
+    await row(1).getByLabel('Source page for card 2').fill('2');
+    await row(1).getByRole('button',{name:'Set back'}).click();
+    await row(0).locator('.deck-slot-edit').evaluate(el=>{el.open=false;});
+    await row(1).locator('.deck-slot-edit').evaluate(el=>{el.open=false;});
+    await page.keyboard.down('Alt');
+    try{await drag(side(0,'back').locator('img'),side(3,'back'));}
+    finally{await page.keyboard.up('Alt');}
+    assert.match(await meta(1),/Back page 2/,'Range fill must preserve an assigned back');
+    assert.match(await meta(2),/Back page 4/);
+    assert.match(await meta(3),/Back page 4/);
+    await page.locator('#deck-undo').click();
+    assert.match(await meta(2),/no back/,'Alt-drag range must undo in one step');
+    assert.match(await meta(3),/no back/);
+    await page.locator('#deck-redo').click();
+    assert.match(await meta(3),/Back page 4/);
+    // Row dragging must still rearrange cards, rather than copying artwork.
+    await drag(row(3).locator('.deck-drag-grip'),row(0).locator('.deck-drag-grip'));
+    assert.match(await meta(0),/Original face 4/);
+    await page.locator('#deck-undo').click();
+    assert.match(await meta(0),/Original face 1/);
+    await page.locator('#make_print').check();
+    await page.locator('#make_digital').uncheck();
+    const downloading=page.waitForEvent('download',{timeout:60000});
+    await page.locator('#export').click();
+    const printed=await PDFLib.PDFDocument.load(fs.readFileSync(await (await downloading).path()));
+    assert.equal(printed.getPageCount(),2,'Both edited front and back sheets must export');
+    assert.deepEqual(errors,[],'Browser errors: '+errors.join(' | '));
+  }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
+});

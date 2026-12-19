@@ -11,17 +11,23 @@
 #deck-edit .deck-toolbar{display:flex;gap:7px;flex-wrap:wrap;align-items:end;margin:12px 0}
 #deck-edit .deck-toolbar label{margin:0;flex:1 1 130px}
 #deck-edit button{font-size:.85rem;padding:8px 11px;margin:0}
-#deck-list{list-style:none;padding:0;margin:10px 0;max-height:330px;overflow-y:auto}
+#deck-list{list-style:none;padding:0;margin:10px 0;max-height:min(70vh,720px);overflow-y:auto}
 #deck-list li{display:flex;gap:5px;align-items:center;padding:6px;border-bottom:1px solid #35455b}
 #deck-list li[draggable=true]{cursor:grab}
+#deck-list .deck-drag-grip{cursor:grab;user-select:none;flex-shrink:0;padding:6px 3px;border-radius:4px;color:#abdcca;font-weight:800;font-size:1.05rem;line-height:1;background:#263b4d}
 #deck-list .deck-card-jump{background:#283e52;color:white;text-align:left;flex:1;min-width:0;font-weight:500}
 #deck-list .deck-card-jump{display:flex;align-items:center;gap:9px}
 #deck-list .deck-card-details{display:flex;flex-direction:column;min-width:0}
 #deck-list .deck-card-meta{display:block;font-size:.73rem;color:#c1ccdf}
 #deck-list .deck-card-images{display:flex;align-items:center;gap:5px;flex-shrink:0}
 #deck-list .deck-thumb-wrap{display:flex;flex-direction:column;gap:2px;align-items:center;font-size:.6rem;color:#c1ccdf;background:transparent;padding:1px;border:1px solid transparent;border-radius:4px}
-#deck-list .deck-thumb-wrap:focus-visible{outline:2px solid #81d4b0;outline-offset:1px}
+#deck-list .deck-thumb-inspect{padding:0 2px;font-size:.68rem;line-height:1.2;color:#c1ccdf;background:transparent;font-weight:550;margin:0}
+#deck-list .deck-thumb-inspect:focus-visible{outline:2px solid #81d4b0;outline-offset:1px}
 #deck-list .deck-thumb{display:block;width:38px;height:54px;object-fit:contain;border:1px solid #66798d;border-radius:3px;background:#fff}
+#deck-list .deck-thumb-wrap[draggable=true]{cursor:copy}
+#deck-list .deck-thumb-wrap.deck-thumb-empty{border:1px dashed #66798d;min-width:40px;min-height:68px;justify-content:center}
+#deck-list .deck-thumb-placeholder{font-size:.68rem;color:#c1ccdf}
+#deck-list .deck-thumb-wrap.deck-drop-active{outline:2px solid #81d4b0;background:#274d43;border-color:#81d4b0}
 @media(max-width:480px){#deck-list .deck-thumb{width:30px;height:43px}#deck-list li{gap:3px}#deck-edit button{padding:7px 8px}}
 #deck-list li{flex-wrap:wrap}
 #deck-list .deck-slot-edit{flex:0 0 100%;padding:3px 4px;margin:1px 0}
@@ -67,7 +73,7 @@
 <div class="deck-toolbar"><label for="deck-side">Move <select id="deck-side"><option value="pair">Front and back together</option><option value="front">Fronts only</option><option value="back">Backs only</option></select></label>
 <button id="deck-fill-backs" class="secondary" type="button" hidden title="Use the most recent preceding back for every following blank back.">Fill blank backs</button>
 <button id="deck-undo" class="secondary" type="button" disabled>Undo</button><button id="deck-redo" class="secondary" type="button" disabled>Redo</button></div>
-<small>Drag to rearrange, or use arrows on a touchscreen. Tap a card to inspect its source artwork. Changes apply to printable sheets and finished cards.</small>
+<small>Drag a card row to rearrange, or drag a front/back thumbnail onto any front/back slot to copy its artwork (including empty slots). Hold Option/Alt while dragging to fill blanks between matching sides. Arrows and Edit artwork also work without dragging. Print and digital exports follow your edits.</small>
 <ol id="deck-list"></ol><div class="deck-nav"><button id="deck-prev" type="button" class="secondary">Previous cards</button><span id="deck-range"></span><button id="deck-next" type="button" class="secondary">Next cards</button></div>
 </details></div></section></main><footer>Runs in your browser. No artwork is sent to a server. Libraries load from a public content delivery network on first visit.</footer>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script><script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script><script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
@@ -91,7 +97,7 @@ const fields=['left','right','top','bottom','radius','dpi','copies'];
 let templateImage=null,templateImageUrl=null,templateSourceFile=null,downloadUrl=null,printPreviewUrl=null,projectDownloadUrl=null,firstPageSize=null;
 let exportController=null,sourceLoadSeq=0,templateLoadSeq=0,detectSeq=0,templatePending=false;
 let separateFrontCount=0,separateBackCount=0,sourcePicker=$('art'),restoredSeparateProject=false,openingProject=false;
-let deckEditor=null,deckListStart=0,deckDragIndex=null,thumbVersion=0;
+let deckEditor=null,deckListStart=0,deckDragIndex=null,deckArtworkDrag=null,thumbVersion=0;
 const thumbCache=new Map();
 let manualGeometrySeq=0; // Only intentional trim edits suppress resumed calibration.
 // Each detection applies measurements only to the exact document selection
@@ -240,25 +246,87 @@ function renderDeckEditor(){
   list.replaceChildren();
   for(let i=deckListStart;i<Math.min(cards.length,deckListStart+max);i++){
     const card=cards[i],row=document.createElement('li');row.draggable=true;
+    const grip=document.createElement('span');grip.className='deck-drag-grip';
+    grip.textContent='⠿';grip.draggable=true;
+    grip.title='Drag to move card '+(i+1);
+    grip.setAttribute('aria-label','Drag card '+(i+1)+' to reorder');
+    row.append(grip);
     const view=document.createElement('button');view.type='button';view.className='deck-card-jump';
     const pictures=document.createElement('span');pictures.className='deck-card-images';
+    // Each card always has two independently targetable drop slots, even when
+    // either side is empty. Moving the row still rearranges whole cards.
     for(const side of ['front','back']){
       const pageIndex=card[side+'Page'];
-      if(pageIndex===null)continue;
-      const wrapper=document.createElement('button');wrapper.type='button';
-      wrapper.className='deck-thumb-wrap';
-      wrapper.setAttribute('aria-label','Inspect card '+(i+1)+' '+side);
-      wrapper.onclick=()=>{idx=pageIndex;previewMode=0;updateModeButton();refresh();};
-      const image=document.createElement('img');image.className='deck-thumb deck-thumb-'+side;
-      image.dataset.page=String(pageIndex);
-      image.alt=side+' artwork on source page '+(pageIndex+1);
-      // Thumbnails render only when this panel opens; WebKit defers off-screen lazy data URLs indefinitely.
-      image.loading='eager';image.decoding='async';
-      const label=document.createElement('span');label.textContent=side==='front'?'Front':'Back';
-      wrapper.append(image,label);pictures.append(wrapper);
-    }
-    if(!pictures.childElementCount){
-      const blank=document.createElement('span');blank.textContent='Empty slot';pictures.append(blank);
+      // Keep drag artwork outside a native button: browsers treat buttons as
+      // interactive controls and may suppress HTML dragstart from their images.
+      const wrapper=document.createElement('span');
+      wrapper.className='deck-thumb-wrap'+(pageIndex===null?' deck-thumb-empty':'');
+      wrapper.dataset.deckSide=side;
+      wrapper.dataset.cardIndex=String(i);
+      wrapper.draggable=pageIndex!==null;
+      wrapper.title=pageIndex===null?'Drop artwork here; click to edit':
+        'Drag to copy this artwork onto another front or back';
+      const inspect=document.createElement('button');inspect.type='button';
+      inspect.className='deck-thumb-inspect';
+      inspect.setAttribute('aria-label',pageIndex===null
+        ?'Empty '+side+' on card '+(i+1)+'; click to edit'
+        :'Inspect card '+(i+1)+' '+side);
+      inspect.onclick=()=>{
+        if(pageIndex!==null){
+          idx=pageIndex;previewMode=0;updateModeButton();refresh();
+        }else{
+          const edit=row.querySelector('.deck-slot-edit');
+          if(edit){edit.open=true;edit.querySelector('summary').focus();}
+        }
+      };
+      if(pageIndex!==null){
+        const image=document.createElement('img');image.className='deck-thumb deck-thumb-'+side;
+        image.dataset.page=String(pageIndex);
+        image.alt=side+' artwork on source page '+(pageIndex+1);
+        image.loading='eager';image.decoding='async';
+        // Drag begins on the image itself in Chromium/WebKit; disabling native
+        // image dragging prevents the surrounding button from receiving dragstart.
+        image.draggable=true;
+        wrapper.append(image);
+        wrapper.addEventListener('dragstart',event=>{
+          event.stopPropagation();
+          deckArtworkDrag={index:i,side,pageIndex,fill:event.altKey};
+          deckDragIndex=null;
+          event.dataTransfer.effectAllowed='copy';
+          event.dataTransfer.setData('text/plain','PnP-o-matic artwork');
+        });
+        wrapper.addEventListener('dragend',()=>{
+          deckArtworkDrag=null;
+          for(const target of list.querySelectorAll('.deck-drop-active'))
+            target.classList.remove('deck-drop-active');
+        });
+      }else{
+        const blank=document.createElement('span');
+        blank.className='deck-thumb-placeholder';blank.textContent='Empty';
+        wrapper.append(blank);
+      }
+      inspect.textContent=side==='front'?'Front':'Back';wrapper.append(inspect);
+      const allowArtworkDrop=event=>{
+        if(!deckArtworkDrag)return;
+        event.preventDefault();event.stopPropagation();
+        event.dataTransfer.dropEffect='copy';
+        wrapper.classList.add('deck-drop-active');
+      };
+      // Safari/WebKit requires dragenter to be cancelled for a blank target,
+      // even when a subsequent dragover event is not generated.
+      wrapper.addEventListener('dragenter',allowArtworkDrop);
+      wrapper.addEventListener('dragover',allowArtworkDrop);
+      wrapper.addEventListener('dragleave',()=>wrapper.classList.remove('deck-drop-active'));
+      wrapper.addEventListener('drop',event=>{
+        if(!deckArtworkDrag)return;
+        event.preventDefault();event.stopPropagation();
+        const drag=deckArtworkDrag;deckArtworkDrag=null;
+        wrapper.classList.remove('deck-drop-active');
+        editDeck(()=>((drag.fill||event.altKey)&&drag.side===side)
+          ?deckEditor.copyFill(drag.index,i,side)
+          :deckEditor.replace(i,side,drag.pageIndex));
+      });
+      pictures.append(wrapper);
     }
     const details=document.createElement('div');details.className='deck-card-details';
     const heading=document.createElement('strong');heading.textContent='Card '+(i+1);
@@ -334,9 +402,16 @@ function renderDeckEditor(){
     fillHint.textContent='Fill front or back artwork in empty slots through the selected card. Existing artwork stays unchanged. One Undo.';
     slotControls.append(fillHint);
     slot.append(slotTitle,slotControls);row.append(slot);
-    row.addEventListener('dragstart',event=>{deckDragIndex=i;event.dataTransfer.effectAllowed='move';});
-    row.addEventListener('dragover',event=>event.preventDefault());
-    row.addEventListener('drop',event=>{event.preventDefault();
+    row.addEventListener('dragstart',event=>{
+      if(deckArtworkDrag!==null)return;
+      deckDragIndex=i;event.dataTransfer.effectAllowed='move';
+    });
+    const allowCardMove=event=>{if(deckArtworkDrag===null)event.preventDefault();};
+    row.addEventListener('dragenter',allowCardMove);
+    row.addEventListener('dragover',allowCardMove);
+    row.addEventListener('drop',event=>{
+      if(deckArtworkDrag!==null)return;
+      event.preventDefault();
       if(deckDragIndex!==null){const from=deckDragIndex;deckDragIndex=null;
         editDeck(()=>deckEditor.move(from,i,$('deck-side').value));}
     });
