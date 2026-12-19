@@ -2345,3 +2345,67 @@ test('fill blank backs is available only when useful, follows edit history, and 
     assert.deepEqual(errors,[]);
   }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
 });
+
+
+test('shared slot editor replaces artwork, copies sides, reopens projects, and prints the edited deck',
+  {timeout:180000},async()=>{
+  const server=await serve(),browser=await browserType.launch({headless:true,
+    ...(browserType===chromium?{args:['--no-sandbox']}:{})});
+  try{
+    const page=await browser.newPage({acceptDownloads:true}),errors=[];
+    page.on('pageerror',error=>errors.push(String(error)));
+    await openImportPage(page,server);
+    const doc=await PDFLib.PDFDocument.create();
+    for(const color of [[1,0,0],[0,1,0],[0,0,1]]){
+      const p=doc.addPage([180,252]);
+      p.drawRectangle({x:0,y:0,width:180,height:252,color:PDFLib.rgb(...color)});
+    }
+    await page.locator('#art').setInputFiles({
+      name:'source.pdf',mimeType:'application/pdf',buffer:Buffer.from(await doc.save())
+    });
+    await page.waitForFunction(()=>document.querySelector('#deck-count').textContent==='3',
+      null,{timeout:25000});
+    await page.locator('#deck-edit > summary').click();
+    const row=index=>page.locator('#deck-list li').nth(index);
+    const meta=index=>row(index).locator('.deck-card-meta').textContent();
+    await row(0).locator('.deck-slot-edit > summary').click();
+    await row(0).getByLabel('Source page for card 1').fill('3');
+    await row(0).getByRole('button',{name:'Set front'}).click();
+    assert.match(await meta(0),/Original face 1.*Front page 3/);
+    await row(1).locator('.deck-slot-edit > summary').click();
+    await row(1).getByLabel('Source page for card 2').fill('1');
+    await row(1).getByRole('button',{name:'Set back'}).click();
+    assert.match(await meta(1),/Back page 1/);
+    await row(2).locator('.deck-slot-edit > summary').click();
+    await row(2).getByLabel('Copy from card for card 3').fill('2');
+    await row(2).getByRole('button',{name:'Copy both'}).click();
+    assert.match(await meta(2),/Front page 2.*Back page 1/);
+    await page.locator('#deck-undo').click();
+    assert.match(await meta(2),/Front page 3.*no back/);
+    await page.locator('#deck-redo').click();
+    assert.match(await meta(2),/Front page 2.*Back page 1/);
+    await row(0).getByLabel('Source page for card 1').fill('99');
+    await row(0).getByRole('button',{name:'Set back'}).click();
+    assert.match(await page.locator('#status').textContent(),/Cannot edit deck.*between 1 and 3/);
+    assert.match(await meta(0),/Front page 3.*no back/);
+    const savedDownload=page.waitForEvent('download',{timeout:50000});
+    await page.locator('#saveProject').click();
+    const savedBytes=fs.readFileSync(await (await savedDownload).path());
+    await page.locator('#projectOpen').setInputFiles({
+      name:'slot-edits.zip',mimeType:'application/zip',buffer:savedBytes
+    });
+    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Project reopened'),
+      null,{timeout:30000});
+    assert.match(await meta(0),/Front page 3.*no back/);
+    assert.match(await meta(1),/Front page 2.*Back page 1/);
+    assert.match(await meta(2),/Front page 2.*Back page 1/);
+    await page.locator('#make_print').check();
+    await page.locator('#make_digital').uncheck();
+    const printedDownload=page.waitForEvent('download',{timeout:60000});
+    await page.locator('#export').click();
+    const printed=fs.readFileSync(await (await printedDownload).path());
+    const printedDoc=await PDFLib.PDFDocument.load(printed);
+    assert.equal(printedDoc.getPageCount(),2,'Edited front and back sheets should both print');
+    assert.deepEqual(errors,[]);
+  }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
+});
