@@ -66,6 +66,7 @@ test('maps source pages and repeated backs into one editable shared PDF',async()
   assert.equal(output.settings.make_print,true);
   assert.equal(output.settings.make_digital,false);
   assert.equal(output.settings.print_fit,'fit');
+  assert.equal(output.settings.print_box,'pdfAuto');
   assert.equal(output.settings.left,'0');
   assert.equal(output.importedAssets,2);
 });
