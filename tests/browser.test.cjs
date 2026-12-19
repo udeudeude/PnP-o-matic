@@ -2530,6 +2530,10 @@ test('original Mac project opens with selected artwork, retains pairs and saves 
         {front:{kind:'pdfPage',path:'art/fronts.pdf',pageIndex:1},
           back:{kind:'pdfPage',path:'art/backs.pdf',pageIndex:0}},
         {front:{kind:'pdfPage',path:'art/fronts.pdf',pageIndex:0},
+          back:{kind:'pdfPage',path:'art/backs.pdf',pageIndex:0}},
+        {front:{kind:'pdfPage',path:'art/fronts.pdf',pageIndex:1},
+          back:{kind:'pdfPage',path:'art/backs.pdf',pageIndex:0}},
+        {front:{kind:'pdfPage',path:'art/fronts.pdf',pageIndex:0},
           back:{kind:'pdfPage',path:'art/backs.pdf',pageIndex:0}}
       ]
     };
@@ -2544,24 +2548,25 @@ test('original Mac project opens with selected artwork, retains pairs and saves 
     await page.locator('#legacyLoad').click();
     await page.waitForFunction(()=>{
       const status=document.querySelector('#status').textContent;
-      return status.startsWith('Opened 2 cards')||status.startsWith('Cannot open Mac project');
+      return status.startsWith('Opened 4 cards')||status.startsWith('Cannot open Mac project');
     },null,{timeout:60000});
     const status=await page.locator('#status').textContent();
-    assert.match(status,/^Opened 2 cards/,status);
+    assert.match(status,/^Opened 4 cards/,status);
     assert.equal(await page.locator('#print_paper').inputValue(),'a4');
     assert.equal(await page.locator('#print_flip').inputValue(),'shortEdge');
     assert.equal(await page.locator('#print_cut').inputValue(),'fullLines');
     assert.equal(await page.locator('#make_print').isChecked(),true);
     assert.equal(await page.locator('#make_digital').isChecked(),false);
     await page.locator('#deck-edit').evaluate(el=>{el.open=true;});
-    assert.equal(await page.locator('#deck-count').textContent(),'2');
+    assert.equal(await page.locator('#deck-count').textContent(),'4');
     const savedDownload=page.waitForEvent('download',{timeout:60000});
     await page.locator('#saveProject').click();
     const saved=fs.readFileSync(await (await savedDownload).path());
     const zip=await JSZip.loadAsync(saved);
     const metadata=JSON.parse(await zip.file('project.json').async('string'));
-    assert.equal(metadata.cards.length,2);
-    assert.deepEqual(metadata.cards.map(c=>[c.frontPage,c.backPage]),[[0,1],[2,1]]);
+    assert.equal(metadata.cards.length,4);
+    assert.deepEqual(metadata.cards.map(c=>[c.frontPage,c.backPage]),[[0,1],[2,1],[0,1],[2,1]]);
+    assert.equal(metadata.source.originalCardCount,4);
     const normalized=await PDFLib.PDFDocument.load(await zip.file('artwork.pdf').async('uint8array'));
     assert.equal(normalized.getPageCount(),3);
     await page.locator('#projectOpen').setInputFiles({
@@ -2569,7 +2574,7 @@ test('original Mac project opens with selected artwork, retains pairs and saves 
     });
     await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Project reopened'),
       null,{timeout:60000});
-    assert.equal(await page.locator('#deck-count').textContent(),'2');
+    assert.equal(await page.locator('#deck-count').textContent(),'4');
     assert.deepEqual(errors,[],'Browser errors: '+errors.join(' | '));
   }finally{
     await browser.close();
