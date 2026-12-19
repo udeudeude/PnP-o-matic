@@ -2727,3 +2727,55 @@ test('drag artwork between front/back slots, including empty positions, while ro
     assert.deepEqual(errors,[],'Browser errors: '+errors.join(' | '));
   }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
 });
+
+
+test('print source bleed renders real outer artwork and preserves cut-edge geometry', {timeout:120000},async()=>{
+  const server=await serve(),browser=await browserType.launch({headless:true,
+    ...(browserType===chromium?{args:['--no-sandbox']}:{})});
+  try{
+    const page=await browser.newPage({acceptDownloads:true}),errors=[];
+    page.on('pageerror',e=>errors.push(String(e)));
+    await openImportPage(page,server);
+    await page.locator('#guided-advanced').evaluate(el=>{el.open=true;});
+    const pdf=await PDFLib.PDFDocument.create(),artwork=pdf.addPage([200,272]);
+    // Green is the cut face. Red exists ONLY beyond its edges in the source.
+    artwork.drawRectangle({x:0,y:0,width:200,height:272,color:PDFLib.rgb(1,0,0)});
+    artwork.drawRectangle({x:10,y:10,width:180,height:252,color:PDFLib.rgb(0,1,0)});
+    artwork.setTrimBox(10,10,180,252);
+    await page.locator('#art').setInputFiles({name:'bleed-source.pdf',
+      mimeType:'application/pdf',buffer:Buffer.from(await pdf.save())});
+    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Applied explicit artwork TrimBox'));
+    assert.ok(Math.abs(Number(await page.locator('#left').inputValue())-10*25.4/72)<.001);
+    await page.locator('#make_digital').uncheck();
+    await page.locator('#make_print').check();
+    await page.locator('#print_bleed').selectOption('threeMillimeters');
+    const dl=page.waitForEvent('download',{timeout:60000});
+    await page.locator('#export').click();
+    const sheetBytes=fs.readFileSync(await (await dl).path());
+    const printed=await PDFLib.PDFDocument.load(sheetBytes);
+    assert.equal(printed.getPageCount(),1);
+    const layout=require('../web/print-layout.js').layout({
+      cardWidth:180,cardHeight:252,bleed:3*72/25.4});
+    const f=layout.frames[0],b=layout.bleed;
+    const rgb=await page.evaluate(async ({data,samples})=>{
+      const doc=await pdfjsLib.getDocument({data:Uint8Array.from(data)}).promise;
+      const pdfPage=await doc.getPage(1),viewport=pdfPage.getViewport({scale:1});
+      const canvas=document.createElement('canvas');
+      canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);
+      const ctx=canvas.getContext('2d');
+      await pdfPage.render({canvasContext:ctx,viewport}).promise;
+      const pixels=samples.map(([x,y])=>Array.from(ctx.getImageData(
+        Math.round(x),Math.round(viewport.height-y),1,1).data).slice(0,3));
+      await doc.destroy();return pixels;
+    },{data:Array.from(sheetBytes),samples:[
+      [f.x+f.width/2,f.y+f.height/2],
+      [f.x-b/2,f.y+f.height/2],
+      [f.x+f.width+b/2,f.y+f.height/2]
+    ]});
+    assert.ok(rgb[0][1]>190&&rgb[0][0]<80,'Cut face should retain green interior: '+JSON.stringify(rgb));
+    for(const sample of rgb.slice(1))
+      assert.ok(sample[0]>190&&sample[1]<90,
+        'The bleed gutter must show original red pixels, not white or stretched green: '+JSON.stringify(rgb));
+    assert.deepEqual(errors,[]);
+  }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
+});
