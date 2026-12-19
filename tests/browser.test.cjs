@@ -1608,6 +1608,35 @@ test('600-dpi shared back is bounded for platform-only decks without a redundant
     for(const [url,file] of Object.entries(libraries))
       await page.route(url,route=>route.fulfill({path:path.join(root,file)}));
     await page.goto('http://127.0.0.1:'+server.address().port+'/');
+    // Regression: a bounded platform back must retain the entire original
+    // artwork; placeholder labels must remain centered at large source sizes.
+    const backGeometry=await page.evaluate(()=>{
+      const source=document.createElement('canvas');
+      source.width=2400;source.height=2700;
+      const ctx=source.getContext('2d');
+      ctx.fillStyle='#0044ff';ctx.fillRect(0,0,2400,2700);
+      ctx.fillStyle='#ff1010';ctx.fillRect(2300,0,100,2700);
+      const scaled=CardExporter.opaqueBack(source);
+      const edge=Array.from(scaled.getContext('2d').getImageData(
+        scaled.width-8,Math.floor(scaled.height/2),1,1).data);
+      const placeholder=CardExporter.placeholderBack(3000,4000);
+      const cx=Math.floor(placeholder.width*.3),cy=Math.floor(placeholder.height*.45);
+      const area=placeholder.getContext('2d').getImageData(cx,cy,
+        Math.floor(placeholder.width*.4),Math.floor(placeholder.height*.1));
+      let labelPixels=0;
+      for(let i=0;i<area.data.length;i+=4)
+        if(area.data[i]>220&&area.data[i+1]>220&&area.data[i+2]>220)labelPixels++;
+      const result={edge,labelPixels,placeholderWidth:placeholder.width,
+        placeholderHeight:placeholder.height};
+      source.width=source.height=0;scaled.width=scaled.height=0;
+      placeholder.width=placeholder.height=0;
+      return result;
+    });
+    assert.ok(backGeometry.edge[0]>180&&backGeometry.edge[2]<100,
+      'Resized back lost the right edge of the original artwork');
+    assert.ok(backGeometry.labelPixels>1000,
+      'Large placeholder back must keep CARD BACK centered and visible');
+    assert.equal(Math.max(backGeometry.placeholderWidth,backGeometry.placeholderHeight),2048);
     // Legacy acceptance scenarios exercise advanced controls explicitly.
     await page.locator('#guided-advanced').evaluate(el=>{el.open=true;});
     await page.locator('#art').setInputFiles({
