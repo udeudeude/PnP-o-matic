@@ -211,6 +211,10 @@ test('explicit PDF page boxes bypass a restrictive CropBox without rasterizing',
   assert.deepEqual(crop.insets,{left:30,right:30,top:30,bottom:30});
   const trim=PrintExport.sourceBounds(page,'trim',null,CardLayout);
   assert.deepEqual(trim.insets,{left:40,right:40,top:40,bottom:40});
+  assert.deepEqual(PrintExport.sourceBounds(page,'pdfAuto',null,CardLayout).insets,trim.insets);
+  page.setTrimBox(30,30,160,232);
+  assert.deepEqual(PrintExport.sourceBounds(page,'pdfAuto',null,CardLayout).insets,crop.insets);
+  page.setTrimBox(40,40,140,212);
   const bleed=PrintExport.sourceBounds(page,'bleed',null,CardLayout);
   assert.deepEqual(bleed.insets,{left:20,right:20,top:20,bottom:20});
   const media=PrintExport.sourceBounds(page,'media',null,CardLayout);
@@ -219,7 +223,7 @@ test('explicit PDF page boxes bypass a restrictive CropBox without rasterizing',
     fit:'fit',CardLayout}).reach.left>8);
   const options={source,PDFLib,PrintLayout,CardLayout,
     cards:[{frontPage:0,backPage:null}],cardWidth:180,cardHeight:252};
-  for(const pageBox of ['trim','crop','bleed','media']){
+  for(const pageBox of ['pdfAuto','trim','crop','bleed','media']){
     const pdf=await PrintExport.build({...options,pageBox});
     assert.equal((await PDFLib.PDFDocument.load(pdf.bytes)).getPageCount(),1);
     assert.ok(pdf.bytes.length>100);
