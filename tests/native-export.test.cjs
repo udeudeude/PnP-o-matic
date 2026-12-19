@@ -64,6 +64,19 @@ test('source-size cards, custom millimeters, and Mac automatic boxes map exactly
     settings:{...settings,print_box:'crop'},quantities:[2]
   }).cards.map(c=>c.front.pageIndex),[0,0]);
 });
+test('original Mac export preserves paired versus independent card-move preference',()=>{
+  for(const side of ['front','back']){
+    const native=NativeExport.project({cards,pageCount:3,
+      settings:{...settings,deck_side:side}});
+    assert.equal(native.settings.lockPairs,false);
+    assert.equal(NativeImport.parse(JSON.stringify(native)).settings.lockPairs,false);
+  }
+  assert.equal(NativeExport.nativeSettings({...settings,deck_side:'pair'}).lockPairs,true);
+  assert.equal(NativeExport.nativeSettings(settings).lockPairs,true);
+  assert.throws(()=>NativeExport.nativeSettings({...settings,deck_side:'diagonal'}),
+    /Unsupported native card-move preference/);
+});
+
 test('refuses measured trim because native PDF boxes would produce different cuts',()=>{
   assert.throws(()=>NativeExport.nativeSettings({...settings,print_box:'automatic'}),
     /cannot reproduce measured trim/);
