@@ -76,9 +76,9 @@
       CardPairs.fromSeparate(s.frontCount,s.backCount):
       CardPairs.fromPages(s.pageCount,meta.settings.print_pairing,
         {sharedBack:meta.settings.back==='last'});
-    // The edit model verifies source identities and allowed back references
-    // as well as page bounds; forged or broken projects cannot index other pages.
-    const editor=CardPairs.createEditor(original);
+    // Slot edits can reuse any page in the imported PDF. Restore validates
+    // page bounds and unique card identities, including independent front moves.
+    const editor=CardPairs.createEditor(original,s.pageCount);
     editor.restore(meta.cards);
     const t=meta.template;
     if(t!==null && (typeof t!=='object'||typeof t.name!=='string'||
