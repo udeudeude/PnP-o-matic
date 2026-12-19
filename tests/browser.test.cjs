@@ -19,7 +19,7 @@ const root = path.resolve(__dirname,'..');
 function serve() {
   const server=http.createServer((req,res)=>{
     const name=(req.url==='/'?'index.html':req.url.slice(1));
-    if(!['index.html','deck-layout.js','print-layout.js','print-export.js','card-quantities.js','template-detect.js','export-pipeline.js','export-budget.js','image-source.js'].includes(name)){res.writeHead(404);res.end();return;}
+    if(!['index.html','deck-layout.js','print-layout.js','print-export.js','card-pairing.js','card-quantities.js','template-detect.js','export-pipeline.js','export-budget.js','image-source.js'].includes(name)){res.writeHead(404);res.end();return;}
     const data=fs.readFileSync(path.join(root,'web',name));
     res.writeHead(200,{'content-type':name.endsWith('.js')?'text/javascript':'text/html'});
     res.end(data);
@@ -1832,5 +1832,44 @@ test('folder import and unsupported ZIP error remain recoverable', {timeout:9000
       assert.equal(await page.locator('#back').inputValue(),'last');
       assert.deepEqual(errors,[]);
     }finally{fs.rmSync(directory,{recursive:true,force:true});}
+  }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
+});
+
+test('half-deck and alternating page imports produce distinct duplex backs', {timeout:90000},async()=>{
+  const server=await serve(),browser=await browserType.launch({headless:true,...(browserType===chromium?{args:['--no-sandbox']}:{})});
+  try{
+    const page=await browser.newPage({acceptDownloads:true});
+    const errors=[];page.on('pageerror',error=>errors.push(String(error)));
+    await openImportPage(page,server);
+    await page.locator('#art').setInputFiles(Array.from({length:5},(_,i)=>({
+      name:'card-'+(i+1)+'.png',mimeType:'image/png',
+      buffer:generatedCard([20+i*30,80,140])
+    })));
+    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('image cards loaded'),null,{timeout:30000});
+    await page.locator('#guided-advanced').evaluate(el=>{el.open=true;});
+    for(const [mode,red] of [['halves',110],['alternating',50]]){
+      await page.locator('#print_pairing').selectOption(mode);
+      assert.equal(await page.locator('#make_print').isChecked(),true);
+      assert.equal(await page.locator('#make_digital').isChecked(),false);
+      assert.match(await page.locator('#quantitySummary').textContent(),/3 cards across 3 faces/);
+      assert.equal(await page.locator('#export').isDisabled(),false);
+      const download=page.waitForEvent('download',{timeout:50000});
+      await page.locator('#export').click();
+      const result=await download,bytes=fs.readFileSync(await result.path());
+      assert.match(result.suggestedFilename(),/nine-up\.pdf$/);
+      assert.equal((await PDFLib.PDFDocument.load(bytes)).getPageCount(),2);
+      const pixel=await page.evaluate(async data=>{
+        const doc=await pdfjsLib.getDocument({data:new Uint8Array(data)}).promise;
+        const sheet=await doc.getPage(2),viewport=sheet.getViewport({scale:1});
+        const cv=document.createElement('canvas');
+        cv.width=Math.ceil(viewport.width);cv.height=Math.ceil(viewport.height);
+        const ctx=cv.getContext('2d');await sheet.render({canvasContext:ctx,viewport}).promise;
+        const out=Array.from(ctx.getImageData(486,144,1,1).data);
+        cv.width=0;cv.height=0;await doc.destroy();return out;
+      },Array.from(bytes));
+      assert.ok(Math.abs(pixel[0]-red)<15,mode+' back was incorrect: '+pixel);
+      assert.ok(Math.abs(pixel[1]-80)<12,mode+' back was incorrect: '+pixel);
+    }
+    assert.deepEqual(errors,[]);
   }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
 });

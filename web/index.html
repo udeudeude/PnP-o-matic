@@ -17,6 +17,8 @@
 <div><label for="print_size">Card size</label><select id="print_size"><option value="poker" selected>Poker (2.5 × 3.5 in)</option><option value="source">Finished artwork size</option><option value="bridge">Bridge</option><option value="euro">Euro</option><option value="tarot">Tarot</option><option value="square">Square</option><option value="custom">Custom</option></select></div></div>
 <div class="grid" id="print_custom" hidden><div><label for="print_width">Card width (mm)</label><input type="number" id="print_width" min="1" step=".1" value="63.5"></div>
 <div><label for="print_height">Card height (mm)</label><input type="number" id="print_height" min="1" step=".1" value="88.9"></div></div>
+<label for="print_pairing">Front and back page order</label><select id="print_pairing"><option value="shared">Fronts only, or last page as a common back</option><option value="alternating">Alternating pages: front, back, front, back</option><option value="halves">First half fronts, second half backs</option></select>
+<small>Alternating and split front/back pages currently produce printable PDFs only. Selecting either switches outputs to print.</small>
 <small>For exact size, print at 100%. This initial printable exporter uses finished cards, without extending original artwork into bleed gutters.</small></fieldset>
 <button id="detect" class="secondary" type="button">Read PDF TrimBox</button><button id="detectOutline" class="secondary" type="button">Find colored cut line</button><p><small>Uses an explicit TrimBox from artwork, or a same-sized template. Otherwise enter measurements manually. Rounded corners are clipped with antialiasing.</small></p></div>
 <div class="panel"><h2>3. Deck export</h2>
@@ -29,6 +31,7 @@
 <script src="deck-layout.js"></script>
 <script src="print-layout.js"></script>
 <script src="print-export.js"></script>
+<script src="card-pairing.js"></script>
 <script src="card-quantities.js"></script>
 <script src="image-source.js"></script>
 <script src="template-detect.js"></script>
@@ -64,7 +67,7 @@ function invalidateDownload(){
   if(printPreviewUrl){URL.revokeObjectURL(printPreviewUrl);printPreviewUrl=null;}
   const preview=$('preview-print');preview.hidden=true;preview.removeAttribute('href');
 }
-const lockIds=['art','folder','template','make_print','make_digital','print_paper','print_orientation','print_flip','print_cut','print_size','print_width','print_height','profile','left','right','top','bottom','radius',
+const lockIds=['art','folder','template','make_print','make_digital','print_paper','print_orientation','print_flip','print_cut','print_size','print_width','print_height','print_pairing','profile','left','right','top','bottom','radius',
   'dpi','back','copies','overrides','detect','detectOutline','mode','prev','next',
   ...CardExporter.targetNames.map(name=>'target_'+name)];
 function lockInputs(locked){
@@ -97,11 +100,19 @@ function printSize(){
   if(!PnPPrintLayout.CARDS[preset])throw Error('Unknown card size.');
   return PnPPrintLayout.CARDS[preset];
 }
+function configuredPrintPairs(){
+  return PnPCardPairs.fromPages(art.numPages,$('print_pairing').value,
+    {sharedBack:$('back').value==='last'});
+}
+function configuredFaceCount(){
+  return $('make_print').checked?configuredPrintPairs().length:
+    art.numPages-($('back').value==='last'?1:0);
+}
 function updateQuantityPreview(){
   const message=$('quantitySummary');
   if(!art){message.textContent='Load artwork to calculate deck size.';return;}
   try{
-    const faces=art.numPages-($('back').value==='last'?1:0);
+    const faces=configuredFaceCount();
     const {total,overrides}=CardQuantities.parse(faces,num('copies'),$('overrides').value);
     message.textContent=total+' cards across '+faces+' faces'+(overrides?' ('+overrides+' overrides)':'')+'.';
     message.style.color='#a7d9c6';
@@ -120,8 +131,10 @@ function updateBudgetPreview(){
   try{
     const digital=$('make_digital').checked,printing=$('make_print').checked;
     if(!digital&&!printing)throw Error('Choose at least one output.');
+    if(digital&&printing&&$('print_pairing').value!=='shared')
+      throw Error('Per-card backs require printable PDF only. Uncheck Finished cards and online play.');
     const targets=digital?CardExporter.normalizeTargets(selectedTargets()):null;
-    const faces=art.numPages-($('back').value==='last'?1:0);
+    const faces=configuredFaceCount();
     const quantities=CardQuantities.parse(faces,num('copies'),$('overrides').value);
     const g=dimensions(firstPageSize.width,firstPageSize.height);
     if(printing){
@@ -578,9 +591,19 @@ fields.forEach(id=>{
 $('overrides').addEventListener('input',()=>{invalidateDownload();updateQuantityPreview();});
 for(const name of CardExporter.targetNames)
   $('target_'+name).addEventListener('change',()=>{invalidateDownload();updateQuantityPreview();});
-for(const id of ['make_print','make_digital','print_paper','print_orientation','print_flip','print_cut','print_size','print_width','print_height']){
+for(const id of ['make_print','make_digital','print_paper','print_orientation','print_flip','print_cut','print_size','print_width','print_height','print_pairing']){
   $(id).addEventListener('change',()=>{
     if(id==='print_size')$('print_custom').hidden=$('print_size').value!=='custom';
+    if(id==='print_pairing'){
+      const paired=$('print_pairing').value!=='shared';
+      $('back').disabled=paired;
+      if(paired){
+        $('make_print').checked=true;$('make_digital').checked=false;
+        $('make_print').dispatchEvent(new Event('change'));
+        $('make_digital').dispatchEvent(new Event('change'));
+        $('status').textContent='Per-card fronts and backs selected. Printable PDF is ready to configure.';
+      }
+    }
     invalidateDownload();updateQuantityPreview();
   });
 }
@@ -659,14 +682,11 @@ $('export').onclick=async()=>{
     }):null;
     let output=digitalResult?.blob,printResult=null;
     if(wantsPrint){
-      const totalFaces=art.numPages-($('back').value==='last'?1:0);
-      const quantities=CardQuantities.parse(totalFaces,num('copies'),$('overrides').value);
+      const cards=PnPCardPairs.withQuantities(configuredPrintPairs(),
+        num('copies'),$('overrides').value,CardQuantities);
       const cardSize=printSize();
       $('status').textContent='Preparing duplex nine-up sheets…';
       const source=await PDFLib.PDFDocument.load(await trimmedPdf());
-      const cards=quantities.quantities.map((copies,index)=>({
-        frontPage:index,backPage:$('back').value==='last'?totalFaces:null,copies
-      }));
       printResult=await PnPPrintExport.build({source,PDFLib,PrintLayout:PnPPrintLayout,
         cards,cardWidth:cardSize.width,cardHeight:cardSize.height,
         paper:$('print_paper').value,orientation:$('print_orientation').value,

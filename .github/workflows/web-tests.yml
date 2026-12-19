@@ -26,7 +26,7 @@ jobs:
         with:
           node-version: '22'
       - name: Validate deck planning and trim box calculations
-        run: node --test tests/deck-layout.test.cjs tests/print-layout.test.cjs tests/card-quantities.test.cjs tests/template-detect.test.cjs tests/export-budget.test.cjs tests/export-cancel.test.cjs tests/export-preflight.test.cjs tests/export-targets.test.cjs tests/export-bga-encoding.test.cjs tests/export-bga-css.test.cjs tests/image-source.test.cjs
+        run: node --test tests/deck-layout.test.cjs tests/print-layout.test.cjs tests/card-quantities.test.cjs tests/card-pairing.test.cjs tests/template-detect.test.cjs tests/export-budget.test.cjs tests/export-cancel.test.cjs tests/export-preflight.test.cjs tests/export-targets.test.cjs tests/export-bga-encoding.test.cjs tests/export-bga-css.test.cjs tests/image-source.test.cjs
       - name: Parse browser module
         run: node --check web/deck-layout.js
       - name: Parse shared print layout planner
@@ -35,6 +35,8 @@ jobs:
         run: node --check web/print-export.js
       - name: Parse image source importer
         run: node --check web/image-source.js
+      - name: Parse shared card pairing planner
+        run: node --check web/card-pairing.js
       - name: Parse quantity planner
         run: node --check web/card-quantities.js
       - name: Parse template cutline detector
