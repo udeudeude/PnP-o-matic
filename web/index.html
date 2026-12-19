@@ -978,6 +978,7 @@ $('projectOpen').addEventListener('change',async event=>{
       }));
     deckEditor=PnPCardPairs.createEditor(initial,art.numPages);
     deckEditor.restore(saved.cards);
+    deckEditor.markClean();
     deckListStart=0;idx=deckEditor.cards()[0].frontPage;
     sourcePicker={files:[normalized]};
     restoredSeparateProject=!!separateBackCount;
