@@ -2213,3 +2213,78 @@ test('portable project ZIP reopens edited artwork and separate duplex backs in b
     await new Promise(resolve=>server.close(resolve));
   }
 });
+
+
+test('card editor thumbnails show actual paired fronts and backs after reorder and undo',
+  {timeout:90000},async()=>{
+  const server=await serve(),browser=await browserType.launch({headless:true,
+    ...(browserType===chromium?{args:['--no-sandbox']}:{})});
+  try{
+    const page=await browser.newPage();
+    const errors=[];
+    page.on('pageerror',error=>errors.push(String(error)));
+    const libs={
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js':'node_modules/pdfjs-dist/build/pdf.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js':'node_modules/pdfjs-dist/build/pdf.worker.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js':'node_modules/pdf-lib/dist/pdf-lib.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js':'node_modules/jszip/dist/jszip.min.js'
+    };
+    for(const [url,file] of Object.entries(libs))
+      await page.route(url,route=>route.fulfill({path:path.join(root,file)}));
+    await page.goto('http://127.0.0.1:'+server.address().port+'/',{waitUntil:'load'});
+    const doc=await PDFLib.PDFDocument.create();
+    const palette=[[230,35,30],[35,45,220],[30,210,65],[235,205,35]];
+    for(const rgb of palette){
+      const p=doc.addPage([240,340]);
+      p.drawRectangle({x:0,y:0,width:240,height:340,
+        color:PDFLib.rgb(...rgb.map(x=>x/255))});
+    }
+    await page.locator('#art').setInputFiles({
+      name:'paired-art.pdf',mimeType:'application/pdf',buffer:Buffer.from(await doc.save())
+    });
+    await page.waitForFunction(()=>document.querySelector('#deck-count').textContent==='4',
+      null,{timeout:25000});
+    await page.locator('#guided-advanced').evaluate(el=>{el.open=true;});
+    await page.locator('#print_pairing').selectOption('alternating');
+    await page.locator('#deck-edit').evaluate(el=>{el.open=true;});
+    const ready=()=>page.waitForFunction(()=>{
+      const images=[...document.querySelectorAll('#deck-list .deck-thumb')];
+      return images.length===4&&images.every(img=>img.complete&&img.naturalWidth>0);
+    },null,{timeout:25000});
+    const actual=()=>page.locator('#deck-list li').evaluateAll(rows=>rows.map(row=>
+      [...row.querySelectorAll('img.deck-thumb')].map(img=>{
+        const canvas=document.createElement('canvas');
+        canvas.width=img.naturalWidth;canvas.height=img.naturalHeight;
+        const ctx=canvas.getContext('2d');ctx.drawImage(img,0,0);
+        const sample=[...ctx.getImageData(Math.floor(canvas.width/2),
+          Math.floor(canvas.height/2),1,1).data].slice(0,3);
+        canvas.width=0;canvas.height=0;
+        return sample;
+      })
+    ));
+    const approximately=(got,expected)=>assert.ok(
+      got.every((value,i)=>Math.abs(value-expected[i])<17),
+      'Wrong thumbnail color: '+got+' versus '+expected);
+    await ready();
+    let colors=await actual();
+    assert.equal(colors.length,2);
+    approximately(colors[0][0],palette[0]);
+    approximately(colors[0][1],palette[1]);
+    approximately(colors[1][0],palette[2]);
+    approximately(colors[1][1],palette[3]);
+    await page.getByRole('button',{name:'Inspect card 1 back'}).click();
+    await page.waitForFunction(()=>document.querySelector('#page').textContent.includes('Finished card 2 / 4'),
+      null,{timeout:12000});
+    await page.getByRole('button',{name:'Move card 1 down'}).click();
+    await ready();
+    colors=await actual();
+    approximately(colors[0][0],palette[2]);
+    approximately(colors[0][1],palette[3]);
+    await page.locator('#deck-undo').click();
+    await ready();
+    colors=await actual();
+    approximately(colors[0][0],palette[0]);
+    approximately(colors[0][1],palette[1]);
+    assert.deepEqual(errors,[]);
+  }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
+});
