@@ -31,7 +31,7 @@
     print_size:['poker','source','bridge','euro','tarot','square','custom'],
     print_pairing:['shared','alternating','halves','separate'],
     print_bleed:['none','threeMillimeters'],print_fit:['fit','fill'],
-    print_box:['automatic','trim','crop','bleed','media'],
+    print_box:['automatic','pdfAuto','trim','crop','bleed','media'],
     back:['none','last']
   };
   function bytes(value,limit,label){
