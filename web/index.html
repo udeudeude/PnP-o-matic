@@ -996,7 +996,7 @@ $('template').addEventListener('change',loadTemplate);
 
 function projectSettings(){
   return Object.fromEntries(PnPProjectFile.settingIds.map(id=>{
-    const element=$(id);
+    const element=id==='deck_side'?$('deck-side'):$(id);
     return [id,element.type==='checkbox'?element.checked:element.value];
   }));
 }
@@ -1097,7 +1097,7 @@ $('projectOpen').addEventListener('change',async event=>{
     separateFrontCount=saved.source.frontCount;
     separateBackCount=saved.source.backCount;
     for(const [id,value] of Object.entries(saved.settings)){
-      const el=$(id);
+      const el=id==='deck_side'?$('deck-side'):$(id);
       if(el.type==='checkbox')el.checked=value;
       else el.value=value;
     }
@@ -1164,7 +1164,7 @@ $('legacyLoad').onclick=async()=>{
       throw Error('Could not load the converted Mac project artwork.');
     ++detectSeq;++manualGeometrySeq;
     for(const [id,value] of Object.entries(imported.settings)){
-      const el=$(id);
+      const el=id==='deck_side'?$('deck-side'):$(id);
       if(el.type==='checkbox')el.checked=value;
       else el.value=value;
     }
