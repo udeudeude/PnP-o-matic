@@ -473,15 +473,22 @@ function updateBudgetPreview(){
     const g=dimensions(firstPageSize.width,firstPageSize.height);
     if(printing){
       if(quantities.total>10000)throw Error('Print sheets currently support up to 10,000 cards.');
+      const sourceSizedBox=$('print_size').value==='source'&&
+        $('print_box').value!=='automatic';
       const size=printSize();
-      const planned=PnPPrintLayout.layout({cardWidth:size.width,cardHeight:size.height,
+      // Actual PDF boundary dimensions are resolved on export, after loading
+      // each source page. Do not claim 100% scale based on digital trim here.
+      const planned=sourceSizedBox?null:PnPPrintLayout.layout({
+        cardWidth:size.width,cardHeight:size.height,
         paper:$('print_paper').value,orientation:$('print_orientation').value,
         cutStyle:$('print_cut').value,
         bleed:$('print_bleed').value==='threeMillimeters'?3*MM:0});
       if(!digital){
         el.textContent=quantities.total+' cards on '+Math.ceil(quantities.total/9)+
           ' nine-up sheet(s)'+(configuredPrintPairs().some(card=>card.backPage!==null)?' plus matching back sheets':'')+
-          '. '+(planned.scale<1?'Reduced to '+Math.round(planned.scale*100)+'% to fit the paper.':'Actual size (100%).');
+          '. '+(sourceSizedBox?'Print size follows the selected PDF page box.':
+            planned.scale<1?'Reduced to '+Math.round(planned.scale*100)+'% to fit the paper.':
+            'Actual size (100%).');
         return {risk:'normal',uniqueRaw:0};
       }
     }
@@ -1302,7 +1309,9 @@ $('export').onclick=async()=>{
     let output=digitalResult?.blob,printResult=null;
     if(wantsPrint){
       const cards=arranged.map((card,i)=>({...card,copies:quantityPlan.quantities[i]}));
-      const cardSize=printSize();
+      const autoSourceSize=$('print_size').value==='source'&&
+        $('print_box').value!=='automatic';
+      const cardSize=autoSourceSize?null:printSize();
       $('status').textContent='Preparing duplex nine-up sheets…';
       const sourceBleed=$('print_bleed').value==='threeMillimeters'?3*MM:0;
       const pageBox=$('print_box').value;
@@ -1312,7 +1321,7 @@ $('export').onclick=async()=>{
         CardLayout,bleed:sourceBleed,fit:$('print_fit').value,pageBox,
         trimInsets:sourceBleed&&pageBox==='automatic'?{left:num('left')*MM,right:num('right')*MM,
           top:num('top')*MM,bottom:num('bottom')*MM}:null,
-        cards,cardWidth:cardSize.width,cardHeight:cardSize.height,
+        cards,cardWidth:cardSize?.width,cardHeight:cardSize?.height,
         paper:$('print_paper').value,orientation:$('print_orientation').value,
         flip:$('print_flip').value,cutStyle:$('print_cut').value,
         signal:exportController.signal,
