@@ -141,6 +141,8 @@ test('restores supported geometry and explicitly flags unsupported native behavi
   assert.equal(converted.settings.print_cut,'fullLines');
   assert.equal(converted.settings.print_fit,'fill');
   assert.equal(converted.settings.print_box,'trim');
-  assert.equal(converted.warnings.length,2);
+  assert.equal(converted.warnings.length,1);
+  assert.equal(converted.settings.deck_side,'front');
+  assert.equal(Native.mapSettings(settings).settings.deck_side,'pair');
   assert.ok(converted.warnings.every(warning=>!warning.includes('Fill artwork')));
 });
