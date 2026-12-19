@@ -913,7 +913,8 @@ $('saveProject').onclick=async()=>{
     }
     const output=await PnPProjectFile.save({
       artwork:artBytes,source:{pageCount:art.numPages,
-        frontCount:separateFrontCount,backCount:separateBackCount},
+        frontCount:separateFrontCount,backCount:separateBackCount,
+        originalCardCount:deckEditor.originalCount()},
       settings,cards:current,template:savedTemplate,JSZip,CardPairs:PnPCardPairs
     });
     if(projectDownloadUrl)URL.revokeObjectURL(projectDownloadUrl);
@@ -971,7 +972,11 @@ $('projectOpen').addEventListener('change',async event=>{
     $('print_custom').hidden=$('print_size').value!=='custom';
     $('back').disabled=$('print_pairing').value!=='shared';
     $('make_digital').disabled=false;
-    deckEditor=PnPCardPairs.createEditor(originalPrintPairs(),art.numPages);
+    const initial=saved.source.originalCardCount===undefined?originalPrintPairs():
+      Array.from({length:saved.source.originalCardCount},()=>({
+        frontPage:0,backPage:null,copies:1
+      }));
+    deckEditor=PnPCardPairs.createEditor(initial,art.numPages);
     deckEditor.restore(saved.cards);
     deckListStart=0;idx=deckEditor.cards()[0].frontPage;
     sourcePicker={files:[normalized]};
