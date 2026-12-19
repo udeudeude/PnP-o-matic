@@ -279,7 +279,7 @@ function renderDeckEditor(){
     pageInput.dataset.slotInput='page';
     const copyInput=slotInput('Copy from card',i===0?Math.min(2,cards.length):i,cards.length,'Copy from card');
     copyInput.dataset.slotInput='from';
-    const throughInput=slotInput('Fill blank backs through card',
+    const throughInput=slotInput('Fill through card',
       i===cards.length-1?1:cards.length,cards.length,'Fill through card');
     throughInput.dataset.slotInput='through';
     // Keep typed selections visible when an edit redraws the list.
@@ -309,10 +309,10 @@ function renderDeckEditor(){
       checkedPosition(copyInput,cards.length,'Card'),i,'back'));
     slotAction('Copy both',false,()=>deckEditor.copy(
       checkedPosition(copyInput,cards.length,'Card'),i,'pair'));
-    slotAction('Fill blank backs',card.backPage===null,()=>deckEditor.copyFill(
+    slotAction('Copy back to blanks',card.backPage===null,()=>deckEditor.copyFill(
       i,checkedPosition(throughInput,cards.length,'Card'),'back'));
     const fillHint=document.createElement('small');
-    fillHint.textContent='Copies this card’s back into empty slots up to the chosen card. Assigned backs stay unchanged. Undo reverses the whole fill.';
+    fillHint.textContent='Copies this card’s back forward or backward. Existing backs stay unchanged. One Undo.';
     slotControls.append(fillHint);
     slot.append(slotTitle,slotControls);row.append(slot);
     row.addEventListener('dragstart',event=>{deckDragIndex=i;event.dataTransfer.effectAllowed='move';});
