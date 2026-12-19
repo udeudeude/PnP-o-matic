@@ -1690,7 +1690,8 @@ test('guided workflow and ZIP deck import preserve natural ordering, shared back
     archive.file('cards/card-2.png',generatedCard([40,180,70]));
     const bytes=await archive.generateAsync({type:'nodebuffer',compression:'DEFLATE'});
     await page.locator('#art').setInputFiles({name:'cards.zip',mimeType:'application/zip',buffer:bytes});
-    await page.waitForFunction(()=>document.querySelector('#export').disabled===false,{timeout:30000});
+    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('image cards loaded'),null,{timeout:30000});
+    assert.equal(await page.locator('#export').isDisabled(),false);
     assert.equal(await page.locator('#back').inputValue(),'last');
     assert.ok((await page.locator('#status').textContent()).includes('3 image cards'));
     assert.ok((await page.locator('#guided-status').textContent()).includes('Cards loaded'));
@@ -1722,12 +1723,16 @@ test('folder import and unsupported ZIP error remain recoverable', {timeout:9000
     await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('ZIP has no PNG or JPEG cards'));
     assert.equal(await page.locator('#export').isDisabled(),true);
     assert.equal(await page.locator('#guided-status').getAttribute('data-state'),'error');
-    await page.locator('#folder').setInputFiles([
-      {name:'card-10.png',mimeType:'image/png',buffer:generatedCard([10,10,100])},
-      {name:'card-2.png',mimeType:'image/png',buffer:generatedCard([10,100,10])},
-      {name:'back.png',mimeType:'image/png',buffer:generatedCard([100,10,10])}
-    ]);
-    await page.waitForFunction(()=>document.querySelector('#export').disabled===false,{timeout:30000});
+    // A webkitdirectory picker must receive a real directory path in Playwright.
+    const directory=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'pnp-cards-'));
+    try{
+      fs.writeFileSync(path.join(directory,'card-10.png'),generatedCard([10,10,100]));
+      fs.writeFileSync(path.join(directory,'card-2.png'),generatedCard([10,100,10]));
+      fs.writeFileSync(path.join(directory,'back.png'),generatedCard([100,10,10]));
+      await page.locator('#folder').setInputFiles(directory);
+    }finally{fs.rmSync(directory,{recursive:true,force:true});}
+    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('image cards loaded'),null,{timeout:30000});
+    assert.equal(await page.locator('#export').isDisabled(),false);
     assert.equal(await page.locator('#back').inputValue(),'last');
     assert.ok((await page.locator('#status').textContent()).includes('3 image cards'));
     assert.deepEqual(errors,[]);
