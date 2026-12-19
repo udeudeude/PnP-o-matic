@@ -29,6 +29,21 @@
       frontPage:i,backPage:i<backs?fronts+i:null,copies:1
     }));
   }
+  // Source files are imported as one logical deck: all front pages first,
+  // followed by a separate back document. One back repeats for every front;
+  // otherwise back N belongs to front N, leaving unmatched fronts unbacked.
+  function fromSeparate(frontCount,backCount){
+    if(!Number.isSafeInteger(frontCount)||frontCount<1||frontCount>10000||
+      !Number.isSafeInteger(backCount)||backCount<1||backCount>frontCount||
+      frontCount+backCount>10000)
+      throw new RangeError('Separate files need 1 to N backs for N fronts (10,000 pages maximum).');
+    return Array.from({length:frontCount},(_,i)=>({
+      frontPage:i,
+      backPage:backCount===1?frontCount:
+        i<backCount?frontCount+i:null,
+      copies:1
+    }));
+  }
   function fillMissingBacks(cards){
     if(!Array.isArray(cards))throw new TypeError('Expected card pairs.');
     let previous=null;
@@ -45,5 +60,5 @@
     const parsed=CardQuantities.parse(cards.length,copies,overrides||'');
     return cards.map((card,index)=>({...card,copies:parsed.quantities[index]}));
   }
-  return Object.freeze({modes,fromPages,fillMissingBacks,withQuantities});
+  return Object.freeze({modes,fromPages,fromSeparate,fillMissingBacks,withQuantities});
 });

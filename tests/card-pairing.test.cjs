@@ -36,3 +36,18 @@ test('invalid count, page order, and single-page back are rejected',()=>{
   assert.throws(()=>P.fromPages(1,'shared',{sharedBack:true}),/common back/);
   assert.throws(()=>P.withQuantities([],1,'',Q));
 });
+
+test('separate PDFs pair by page and repeat exactly one back',()=>{
+  assert.deepEqual(P.fromSeparate(3,1),[
+    {frontPage:0,backPage:3,copies:1},
+    {frontPage:1,backPage:3,copies:1},
+    {frontPage:2,backPage:3,copies:1}]);
+  assert.deepEqual(P.fromSeparate(3,2),[
+    {frontPage:0,backPage:3,copies:1},
+    {frontPage:1,backPage:4,copies:1},
+    {frontPage:2,backPage:null,copies:1}]);
+  assert.deepEqual(P.fromSeparate(2,2).map(c=>c.backPage),[2,3]);
+  for(const [f,b] of [[0,1],[1,0],[2,3],[1.5,1],[10000,1]]){
+    assert.throws(()=>P.fromSeparate(f,b),/Separate files/);
+  }
+});

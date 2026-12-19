@@ -17,8 +17,10 @@
 <div><label for="print_size">Card size</label><select id="print_size"><option value="poker" selected>Poker (2.5 × 3.5 in)</option><option value="source">Finished artwork size</option><option value="bridge">Bridge</option><option value="euro">Euro</option><option value="tarot">Tarot</option><option value="square">Square</option><option value="custom">Custom</option></select></div></div>
 <div class="grid" id="print_custom" hidden><div><label for="print_width">Card width (mm)</label><input type="number" id="print_width" min="1" step=".1" value="63.5"></div>
 <div><label for="print_height">Card height (mm)</label><input type="number" id="print_height" min="1" step=".1" value="88.9"></div></div>
-<label for="print_pairing">Front and back page order</label><select id="print_pairing"><option value="shared">Fronts only, or last page as a common back</option><option value="alternating">Alternating pages: front, back, front, back</option><option value="halves">First half fronts, second half backs</option></select>
-<small>Alternating and split front/back pages currently produce printable PDFs only. Selecting either switches outputs to print.</small>
+<label for="backArt">Separate backs PDF or images (optional)</label><input id="backArt" type="file" accept="application/pdf,image/png,image/jpeg,.pdf,.png,.jpg,.jpeg" multiple>
+<small>One back repeats on every card. Multiple backs pair with fronts in order; missing backs stay blank. For now, separate back files create printable PDFs only.</small>
+<label for="print_pairing">Front and back page order</label><select id="print_pairing"><option value="shared">Fronts only, or last page as a common back</option><option value="alternating">Alternating pages: front, back, front, back</option><option value="halves">First half fronts, second half backs</option><option value="separate" disabled>Separate fronts and backs (files above)</option></select>
+<small>Alternating, split and separate back files currently produce printable PDFs only. Selecting either switches outputs to print.</small>
 <small>For exact size, print at 100%. This initial printable exporter uses finished cards, without extending original artwork into bleed gutters.</small></fieldset>
 <button id="detect" class="secondary" type="button">Read PDF TrimBox</button><button id="detectOutline" class="secondary" type="button">Find colored cut line</button><p><small>Uses an explicit TrimBox from artwork, or a same-sized template. Otherwise enter measurements manually. Rounded corners are clipped with antialiasing.</small></p></div>
 <div class="panel"><h2>3. Deck export</h2>
@@ -45,6 +47,7 @@ pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/p
 const fields=['left','right','top','bottom','radius','dpi','copies'];
 let templateImage=null,templateImageUrl=null,downloadUrl=null,printPreviewUrl=null,firstPageSize=null;
 let exportController=null,sourceLoadSeq=0,templateLoadSeq=0,detectSeq=0,templatePending=false;
+let separateFrontCount=0,separateBackCount=0,sourcePicker=$('art');
 let manualGeometrySeq=0; // Only intentional trim edits suppress resumed calibration.
 // Each detection applies measurements only to the exact document selection
 // and geometry revision that started it. Slow PDF workers cannot win a race.
@@ -67,7 +70,7 @@ function invalidateDownload(){
   if(printPreviewUrl){URL.revokeObjectURL(printPreviewUrl);printPreviewUrl=null;}
   const preview=$('preview-print');preview.hidden=true;preview.removeAttribute('href');
 }
-const lockIds=['art','folder','template','make_print','make_digital','print_paper','print_orientation','print_flip','print_cut','print_size','print_width','print_height','print_pairing','profile','left','right','top','bottom','radius',
+const lockIds=['art','folder','backArt','template','make_print','make_digital','print_paper','print_orientation','print_flip','print_cut','print_size','print_width','print_height','print_pairing','profile','left','right','top','bottom','radius',
   'dpi','back','copies','overrides','detect','detectOutline','mode','prev','next',
   ...CardExporter.targetNames.map(name=>'target_'+name)];
 function lockInputs(locked){
@@ -101,6 +104,13 @@ function printSize(){
   return PnPPrintLayout.CARDS[preset];
 }
 function configuredPrintPairs(){
+  if($('print_pairing').value==='separate'){
+    if(!separateFrontCount||!separateBackCount)
+      throw Error('Choose a separate backs PDF or images first.');
+    return PnPCardPairs.fromSeparate(separateFrontCount,separateBackCount);
+  }
+  if(separateBackCount)
+    throw Error('Remove the separate backs file to choose another page order.');
   return PnPCardPairs.fromPages(art.numPages,$('print_pairing').value,
     {sharedBack:$('back').value==='last'});
 }
@@ -130,6 +140,7 @@ function updateBudgetPreview(){
   if(!art||!firstPageSize){el.textContent='Load artwork to estimate export resources.';return null;}
   try{
     const digital=$('make_digital').checked,printing=$('make_print').checked;
+    if(separateBackCount&&digital)throw Error('Separate back files currently support printable PDFs only.');
     if(!digital&&!printing)throw Error('Choose at least one output.');
     if(digital&&printing&&$('print_pairing').value!=='shared')
       throw Error('Per-card backs require printable PDF only. Uncheck Finished cards and online play.');
@@ -145,7 +156,7 @@ function updateBudgetPreview(){
         cutStyle:$('print_cut').value});
       if(!digital){
         el.textContent=quantities.total+' cards on '+Math.ceil(quantities.total/9)+
-          ' nine-up sheet(s)'+($('back').value==='last'?' plus matching back sheets':'')+
+          ' nine-up sheet(s)'+(configuredPrintPairs().some(card=>card.backPage!==null)?' plus matching back sheets':'')+
           '. '+(planned.scale<1?'Reduced to '+Math.round(planned.scale*100)+'% to fit the paper.':'Actual size (100%).');
         return {risk:'normal',uniqueRaw:0};
       }
@@ -356,15 +367,19 @@ async function loadArtwork(e){
   // even if converting hundreds of images takes time or the next file fails.
   invalidateDownload();
   const selected=Array.from(e.target.files||[]);
+  const backs=Array.from($('backArt').files||[]);
   const previousArt=art;
   art=null;artBytes=null;firstPageSize=null;
+  separateFrontCount=0;separateBackCount=0;
+  $('make_digital').disabled=false;
+  $('print_pairing').querySelector('option[value="separate"]').disabled=!backs.length;
   disposeDocument(previousArt);
   idx=0;previewMode=0;previewSeq++;
   $('export').disabled=true;$('prev').disabled=true;$('next').disabled=true;
   $('page').textContent='No file';
   $('canvas').width=0;$('canvas').height=0;
   updateModeButton();updateQuantityPreview();updateBudgetPreview();
-  if(!selected.length){$('status').textContent='Choose a PDF or card images to begin.';return;}
+  if(!selected.length){$('status').textContent=backs.length?'Choose your front artwork to pair with the selected backs.':'Choose a PDF or card images to begin.';return;}
   try{
     // ZIP archives are unpacked locally. Never extract paths or non-image files.
     // Cap entry counts and expanded bytes before creating File objects.
@@ -406,6 +421,49 @@ async function loadArtwork(e){
       throw Error('Select one PDF, or a collection containing only PNG/JPEG images.');
     }
     if(token!==sourceLoadSeq)return;
+    if(backs.length){
+      // Convert the optional back file through the same image/PDF adapters,
+      // then append its pages. The pair map retains the source boundary.
+      let backBytes;
+      if(backs.length===1&&CardImageSource.isPdfFile(backs[0])){
+        backBytes=await backs[0].arrayBuffer();
+      }else if(backs.every(CardImageSource.isImageFile)){
+        const convertedBacks=await CardImageSource.toPdf(backs,PDFLib,{
+          isCancelled:()=>token!==sourceLoadSeq,
+          onProgress:(n,total,name)=>{
+            if(token===sourceLoadSeq)$('status').textContent='Importing back '+n+' / '+total+': '+name;
+          }
+        });
+        backBytes=convertedBacks.bytes;
+      }else{
+        throw Error('Separate backs must be one PDF or a selection of PNG/JPEG images.');
+      }
+      if(token!==sourceLoadSeq)return;
+      const frontDoc=await PDFLib.PDFDocument.load(bytes);
+      const backDoc=await PDFLib.PDFDocument.load(backBytes);
+      const fronts=frontDoc.getPageCount(),backCount=backDoc.getPageCount();
+      PnPCardPairs.fromSeparate(fronts,backCount);
+      const joined=await PDFLib.PDFDocument.create();
+      for(const doc of [frontDoc,backDoc]){
+        const numbers=Array.from({length:doc.getPageCount()},(_,i)=>i);
+        const copies=await joined.copyPages(doc,numbers);
+        for(const copy of copies)joined.addPage(copy);
+        if(token!==sourceLoadSeq)return;
+      }
+      bytes=await joined.save();
+      if(token!==sourceLoadSeq)return;
+      separateFrontCount=fronts;separateBackCount=backCount;
+      $('print_pairing').value='separate';
+      $('back').value='none';$('back').disabled=true;
+      $('make_print').checked=true;
+      $('make_digital').checked=false;
+      $('make_digital').disabled=true;
+      $('make_print').dispatchEvent(new Event('change'));
+      $('make_digital').dispatchEvent(new Event('change'));
+    }else if($('print_pairing').value==='separate'){
+      $('print_pairing').value='shared';
+      $('back').disabled=false;
+    }
     if(!bytes.byteLength)throw Error('The source document is empty.');
     const loaded=await pdfjsLib.getDocument({data:new Uint8Array(bytes.slice(0))}).promise;
     if(token!==sourceLoadSeq){await loaded.destroy();return;}
@@ -413,7 +471,7 @@ async function loadArtwork(e){
     const firstPage=await loaded.getPage(1),vp=firstPage.getViewport({scale:1});
     if(token!==sourceLoadSeq){await loaded.destroy();return;}
     if(converted){
-      $('back').value=converted.backLast?'last':'none';
+      if(!separateBackCount)$('back').value=converted.backLast?'last':'none';
       if(converted.tgcPokerSize&&['left','right','top','bottom'].every(id=>num(id)===3)){
         for(const id of ['left','right','top','bottom'])$(id).value='3.175';
         $('profile').value='tgc';
@@ -422,7 +480,9 @@ async function loadArtwork(e){
     artBytes=bytes;art=loaded;
     firstPageSize={width:vp.width,height:vp.height};
     updateQuantityPreview();$('prev').disabled=false;$('next').disabled=false;
-    $('status').textContent=converted
+    $('status').textContent=separateBackCount
+      ?separateFrontCount+' fronts and '+separateBackCount+' back page(s) loaded. '+(separateBackCount===1?'The back repeats on all cards.':'Unmatched fronts print without backs.')
+      :converted
       ?loaded.numPages+' image cards loaded at 300 pixels/inch.'+
         (converted.tgcPokerSize?' Detected an 825 × 1125 pixel canvas compatible with The Game Crafter poker cards; inspect the proposed bleed and radius.':'')
       :loaded.numPages+' PDF pages loaded.';
@@ -445,7 +505,7 @@ async function loadArtwork(e){
     }
     if(!check())return;
     await refresh();
-    if(token===sourceLoadSeq&&converted&&!found&&!(template||templateImage)){
+    if(token===sourceLoadSeq&&converted&&!separateBackCount&&!found&&!(template||templateImage)){
       $('status').textContent=converted.filenames.length+' image cards loaded in numeric filename order'+
         (converted.backLast?', with the shared back placed last':'')+'. '+
         (converted.tgcPokerSize?'825 × 1125 pixels matches The Game Crafter poker image dimensions. Check 3.175 mm bleed and the corner radius.':'Verify bleed, dimensions and corner radius.');
@@ -453,6 +513,8 @@ async function loadArtwork(e){
   }catch(e){
     if(token!==sourceLoadSeq)return;
     art=null;artBytes=null;firstPageSize=null;
+    separateFrontCount=0;separateBackCount=0;
+    $('make_digital').disabled=false;
     $('export').disabled=true;$('prev').disabled=true;$('next').disabled=true;
     $('page').textContent='No file';
     $('canvas').width=0;$('canvas').height=0;
@@ -460,8 +522,19 @@ async function loadArtwork(e){
     $('status').textContent='Cannot load artwork: '+e.message;
   }
 }
-$('art').addEventListener('change',loadArtwork);
-$('folder').addEventListener('change',loadArtwork);
+$('art').addEventListener('change',e=>{sourcePicker=e.target;loadArtwork(e);});
+$('folder').addEventListener('change',e=>{sourcePicker=e.target;loadArtwork(e);});
+$('backArt').addEventListener('change',()=>{
+  if($('backArt').files.length){
+    $('print_pairing').value='separate';
+    $('make_print').checked=true;$('make_digital').checked=false;
+  }else if($('print_pairing').value==='separate'){
+    $('print_pairing').value='shared';
+  }
+  $('make_print').dispatchEvent(new Event('change'));
+  $('make_digital').dispatchEvent(new Event('change'));
+  loadArtwork({target:sourcePicker});
+});
 $('template').addEventListener('change',async e=>{
   const token=++templateLoadSeq,geometryVersion=++detectSeq;
   templatePending=true;
@@ -597,6 +670,10 @@ for(const id of ['make_print','make_digital','print_paper','print_orientation','
     if(id==='make_print')
       $('back').disabled=$('make_print').checked&&$('print_pairing').value!=='shared';
     if(id==='print_pairing'){
+      if(separateBackCount&&$('print_pairing').value!=='separate'){
+        $('print_pairing').value='separate';
+        $('status').textContent='Remove the separate backs file before choosing another page order.';
+      }
       const paired=$('print_pairing').value!=='shared';
       $('back').disabled=paired&&$('make_print').checked;
       if(paired){

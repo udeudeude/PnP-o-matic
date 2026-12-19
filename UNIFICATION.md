@@ -41,7 +41,7 @@ This is an **inventory of code and documented behavior**, not evidence that ever
 
 ## Current engineering status (19 December 2026)
 
-- The shared browser/Mac WebKit print surface now maps alternating front/back pages and first-half/second-half pages into paired cards, leaving odd final fronts unbacked. These modes currently support print-only output. Separate front/back PDFs, digital per-card backs and editable card rearrangement remain pending.
+- The shared browser/Mac WebKit print surface maps alternating, half-deck and separately selected front/back PDFs or image collections into duplex pairs. One separate back repeats on all fronts; multiple backs pair in order and missing backs remain blank. These modes currently support print-only output. Digital per-card backs and editable card rearrangement remain pending.
 - The browser now exports vector-preserving nine-up PDF sheets using a portable JavaScript layout/print module. Letter/A4, portrait/landscape, long/short-edge duplex mirroring, quantity expansion and margin/full-sheet cut guides have source tests and browser acceptance tests. This is distinct from the existing small contact-sheet export.
 - The browser's nine-up exporter currently uses **finished/trimmed card faces**, not extended original source bleed. The native editor's 0/3 mm bleed gutters, PDF page-box choices, separate/alternating/halves import, fully editable slot grid, and editable project files must still be migrated. Do not claim print parity from geometry tests alone.
 - A separate, **non-replacing preview target** `PnPUnifiedMacHost` has been introduced. It hosts the exact browser HTML and JavaScript modules inside a native Mac WebKit window, with file selection, preview windows and native save dialogs. The original Mac executable and installer remain intact; this preview is not a replacement until on-device WebKit behavior and missing native-editor features are verified.
@@ -53,6 +53,6 @@ This is an **inventory of code and documented behavior**, not evidence that ever
 ## Next integration priorities
 
 1. Verify and harden the new Mac WebKit build and actual file import, PDF preview, Blob download and ZIP export; never remove the original Mac editor to make this milestone look complete.
-2. Move native front/back association modes and editable card-pair deck model into the portable processing pipeline used by both access paths.
+2. Extend the portable card-pair deck model to editable per-card arrangement and expose per-card backs for digital exports; separate front/back PDF and image pairing is now supported for printing.
 3. Carry over editable project save/reopen/relink, slot rearrangement/Undo/Redo and source-bleed printing; add browser and native regression tests for the same fixtures.
 4. Consolidate user-facing controls only after the corresponding capabilities really work in both environments.

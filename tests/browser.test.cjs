@@ -1877,3 +1877,54 @@ test('half-deck and alternating page imports produce distinct duplex backs', {ti
     assert.deepEqual(errors,[]);
   }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
 });
+
+test('separate front and back PDFs print correctly and preserve blank unmatched backs', {timeout:90000},async()=>{
+  const server=await serve(),browser=await browserType.launch({headless:true,...(browserType===chromium?{args:['--no-sandbox']}:{})});
+  try{
+    const page=await browser.newPage({acceptDownloads:true}),errors=[];
+    page.on('pageerror',e=>errors.push(String(e)));
+    await openImportPage(page,server);
+    const makePdf=async colors=>{
+      const doc=await PDFLib.PDFDocument.create();
+      for(const rgb of colors){
+        const sheet=doc.addPage([180,252]);
+        sheet.drawRectangle({x:0,y:0,width:180,height:252,color:PDFLib.rgb(...rgb)});
+      }
+      return Buffer.from(await doc.save());
+    };
+    await page.locator('#art').setInputFiles({name:'fronts.pdf',mimeType:'application/pdf',
+      buffer:await makePdf([[.2,.3,.7],[.3,.8,.2],[.7,.2,.2]])});
+    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('PDF pages loaded'),null,{timeout:20000});
+    await page.locator('#guided-advanced').evaluate(el=>{el.open=true;});
+    await page.locator('#backArt').setInputFiles({name:'backs.pdf',mimeType:'application/pdf',
+      buffer:await makePdf([[.9,.8,.1],[.6,.2,.8]])});
+    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('3 fronts and 2 back page(s) loaded'),null,{timeout:20000});
+    assert.equal(await page.locator('#print_pairing').inputValue(),'separate');
+    assert.equal(await page.locator('#make_print').isChecked(),true);
+    assert.equal(await page.locator('#make_digital').isChecked(),false);
+    assert.equal(await page.locator('#make_digital').isDisabled(),true);
+    assert.match(await page.locator('#quantitySummary').textContent(),/3 cards across 3 faces/);
+    assert.equal(await page.locator('#export').isDisabled(),false);
+    const dl=page.waitForEvent('download',{timeout:50000});
+    await page.locator('#export').click();
+    const data=fs.readFileSync(await (await dl).path());
+    assert.equal((await PDFLib.PDFDocument.load(data)).getPageCount(),2);
+    const colors=await page.evaluate(async bytes=>{
+      const doc=await pdfjsLib.getDocument({data:new Uint8Array(bytes)}).promise;
+      const sheet=await doc.getPage(2),vp=sheet.getViewport({scale:1});
+      const cv=document.createElement('canvas');cv.width=Math.ceil(vp.width);cv.height=Math.ceil(vp.height);
+      const ctx=cv.getContext('2d');await sheet.render({canvasContext:ctx,viewport:vp}).promise;
+      const sample=x=>Array.from(ctx.getImageData(x,144,1,1).data);
+      const out=[sample(486),sample(306),sample(126)];
+      cv.width=0;cv.height=0;await doc.destroy();return out;
+    },Array.from(data));
+    assert.ok(colors[0][0]>200&&colors[0][1]>170&&colors[0][2]<80,'First back lost its artwork: '+colors[0]);
+    assert.ok(colors[1][0]>120&&colors[1][2]>150,'Second back lost its artwork: '+colors[1]);
+    assert.ok(colors[2][0]>245&&colors[2][1]>245&&colors[2][2]>245,'Unmatched back should be blank: '+colors[2]);
+    await page.locator('#backArt').setInputFiles([]);
+    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('PDF pages loaded'),null,{timeout:20000});
+    assert.equal(await page.locator('#make_digital').isDisabled(),false);
+    assert.equal(await page.locator('#print_pairing').inputValue(),'shared');
+    assert.deepEqual(errors,[]);
+  }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
+});
