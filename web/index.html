@@ -35,7 +35,14 @@
 </style></head>
 <body><header><h1>PnP-o-matic</h1><p>Make printable sheets, finished cards, and online tabletop assets from one deck. Processing stays on this device.</p></header>
 <main><section>
-<div class="panel"><h2>1. Source files</h2><label for="art">Add a PDF, ZIP, or card images</label><input id="art" type="file" accept="application/pdf,image/png,image/jpeg,application/zip,.pdf,.png,.jpg,.jpeg,.zip" multiple><p><small>Choose one PDF, or select all card images together. Images use natural filename order (card-2 before card-10); back.png or shared-back.png goes last. Image files are interpreted at 300 pixels per inch. JPEG camera rotation and mirroring are handled automatically.</small></p><label for="folder">Or choose a folder of card images</label><input id="folder" type="file" webkitdirectory multiple><label for="projectOpen">Or reopen an editable project</label><input id="projectOpen" type="file" accept=".zip,application/zip"><p id="project-name" hidden></p><label for="template">Manufacturer template (PDF or PNG/JPEG)</label><input id="template" type="file" accept="application/pdf,image/png,image/jpeg,.pdf,.png,.jpg,.jpeg"><p><small>A matching template PDF, PNG or JPEG can provide the colored cut line. Inspect suggested cuts before exporting.</small></p><p><small><strong>Official manufacturer templates:</strong> <a href="https://s3.amazonaws.com/www.thegamecrafter.com/templates/poker-card.png" target="_blank" rel="noopener noreferrer" style="color:#81d4b0">The Game Crafter poker PNG</a> · <a href="https://pandagm.com/tools/" target="_blank" rel="noopener noreferrer" style="color:#81d4b0">Panda templates and PDF generator</a> · <a href="MANUFACTURER-TEMPLATES.md" style="color:#81d4b0">Sizes and instructions</a>. Download a template, then select it above. Presets are starting measurements, not verified die lines.</small></p></div>
+<div class="panel"><h2>1. Source files</h2><label for="art">Add a PDF, ZIP, or card images</label><input id="art" type="file" accept="application/pdf,image/png,image/jpeg,application/zip,.pdf,.png,.jpg,.jpeg,.zip" multiple><p><small>Choose one PDF, or select all card images together. Images use natural filename order (card-2 before card-10); back.png or shared-back.png goes last. Image files are interpreted at 300 pixels per inch. JPEG camera rotation and mirroring are handled automatically.</small></p><label for="folder">Or choose a folder of card images</label><input id="folder" type="file" webkitdirectory multiple><label for="projectOpen">Or reopen an editable project</label><input id="projectOpen" type="file" accept=".zip,application/zip">
+<details id="legacy-import"><summary>Open a project from the original Mac app (.pnpomatic)</summary>
+<label for="legacyFile">1. Choose the Mac project</label><input id="legacyFile" type="file" accept=".pnpomatic">
+<label for="legacyArtwork">2. Choose its referenced PDFs and card images</label><input id="legacyArtwork" type="file" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" multiple>
+<label for="legacyFolder">Or choose their folder</label><input id="legacyFolder" type="file" webkitdirectory multiple>
+<button id="legacyLoad" class="secondary" type="button" disabled>Open Mac project</button>
+<small>Original Mac project files refer to artwork stored elsewhere. Select those source files too. Duplicate filenames and missing sources are not guessed. Unsupported Mac-specific settings are identified before export.</small></details>
+<p id="project-name" hidden></p><label for="template">Manufacturer template (PDF or PNG/JPEG)</label><input id="template" type="file" accept="application/pdf,image/png,image/jpeg,.pdf,.png,.jpg,.jpeg"><p><small>A matching template PDF, PNG or JPEG can provide the colored cut line. Inspect suggested cuts before exporting.</small></p><p><small><strong>Official manufacturer templates:</strong> <a href="https://s3.amazonaws.com/www.thegamecrafter.com/templates/poker-card.png" target="_blank" rel="noopener noreferrer" style="color:#81d4b0">The Game Crafter poker PNG</a> · <a href="https://pandagm.com/tools/" target="_blank" rel="noopener noreferrer" style="color:#81d4b0">Panda templates and PDF generator</a> · <a href="MANUFACTURER-TEMPLATES.md" style="color:#81d4b0">Sizes and instructions</a>. Download a template, then select it above. Presets are starting measurements, not verified die lines.</small></p></div>
 <div class="panel"><h2>2. Trim geometry</h2><label for="profile">Manufacturer preset</label><select id="profile"><option value="manual">Custom / manual measurements</option><option value="panda">Panda standard cards (3 mm bleed, 2.5 mm radius)</option><option value="tgc">The Game Crafter cards (1/8 inch bleed; verify radius)</option></select><div class="grid"><div><label>Left bleed (mm)</label><input id="left" type="number" step=".1" value="3"></div><div><label>Right bleed (mm)</label><input id="right" type="number" step=".1" value="3"></div><div><label>Top bleed (mm)</label><input id="top" type="number" step=".1" value="3"></div><div><label>Bottom bleed (mm)</label><input id="bottom" type="number" step=".1" value="3"></div><div><label>Corner radius (mm)</label><input id="radius" type="number" min="0" step=".1" value="3"></div><div><label>PNG resolution (pixels/in)</label><input id="dpi" type="number" min="72" max="600" step="1" value="300"></div></div><fieldset class="targets" id="print-settings"><legend>Printable sheets</legend>
 <div class="grid"><div><label for="print_paper">Paper</label><select id="print_paper"><option value="letter">US Letter</option><option value="a4">A4</option></select></div>
 <div><label for="print_orientation">Orientation</label><select id="print_orientation"><option value="portrait">Portrait</option><option value="landscape">Landscape</option></select></div>
@@ -54,7 +61,7 @@
 <div id="outputKinds" class="outputs"><strong>What do you want to make?</strong>
 <label><input id="make_print" type="checkbox"> Printable 9-up sheets (PDF)</label>
 <label><input id="make_digital" type="checkbox" checked> Finished cards and online play (ZIP)</label></div>
-<label>Card back</label><select id="back"><option value="none">No back</option><option value="last">Last PDF page or image is the common back</option></select><label for="copies">Default copies per face</label><input id="copies" type="number" min="1" max="99" value="1"><label for="overrides">Per-face quantity overrides (optional)</label><input id="overrides" type="text" spellcheck="false" placeholder="e.g. 1:3, 5:2" aria-describedby="quantitySummary"><p><small>Use face number:copies, separated by commas. For example 1:3, 5:2 makes three copies of face 1 and two of face 5; other faces use the default.</small></p><p id="quantitySummary" aria-live="polite"><small>Load artwork to calculate deck size.</small></p><fieldset class="targets"><legend>Include in ZIP</legend><div class="target-grid"><label><input type="checkbox" id="target_core" checked> Finished cards (PNGs and PDFs)</label><label><input type="checkbox" id="target_tabletop_simulator" checked> Tabletop Simulator</label><label><input type="checkbox" id="target_tabletop_playground" checked> Tabletop Playground</label><label><input type="checkbox" id="target_tabletopia" checked> Tabletopia</label><label><input type="checkbox" id="target_playingcards_io" checked> PlayingCards.io</label><label><input type="checkbox" id="target_screentop" checked> Screentop.gg</label><label><input type="checkbox" id="target_board_game_arena" checked> Board Game Arena</label><label><input type="checkbox" id="target_virtualtabletop_io" checked> VirtualTabletop.io</label></div><small>All outputs are selected by default. Uncheck unused services to reduce download size and processing.</small></fieldset><p id="budgetSummary" aria-live="polite"><small>Export resource estimate appears after loading artwork.</small></p><p><small>Every ZIP includes a manifest and card quantity map. Finished cards adds transparent PNGs, vector PDF and contact sheet; each tabletop option adds only its selected platform assets.</small></p><button id="export" disabled>Make cards</button><div class="project-save"><button id="saveProject" class="secondary" type="button" disabled>Save editable project</button><a id="projectDownload" hidden download="pnp-o-matic-project.zip">Download saved project</a><small>Stores the artwork, card order, and settings in one ZIP. Reopens here and in the unified Mac preview. The original Mac .pnpomatic format is not yet supported.</small></div><button id="cancel" class="secondary" type="button" hidden>Cancel export</button><a id="download" hidden download="pnp-o-matic-outputs.zip">Download files</a><a id="preview-print" hidden target="_blank" rel="noopener">Preview printable PDF</a><p id="status" role="status">Choose a PDF or card images to begin.</p></div>
+<label>Card back</label><select id="back"><option value="none">No back</option><option value="last">Last PDF page or image is the common back</option></select><label for="copies">Default copies per face</label><input id="copies" type="number" min="1" max="99" value="1"><label for="overrides">Per-face quantity overrides (optional)</label><input id="overrides" type="text" spellcheck="false" placeholder="e.g. 1:3, 5:2" aria-describedby="quantitySummary"><p><small>Use face number:copies, separated by commas. For example 1:3, 5:2 makes three copies of face 1 and two of face 5; other faces use the default.</small></p><p id="quantitySummary" aria-live="polite"><small>Load artwork to calculate deck size.</small></p><fieldset class="targets"><legend>Include in ZIP</legend><div class="target-grid"><label><input type="checkbox" id="target_core" checked> Finished cards (PNGs and PDFs)</label><label><input type="checkbox" id="target_tabletop_simulator" checked> Tabletop Simulator</label><label><input type="checkbox" id="target_tabletop_playground" checked> Tabletop Playground</label><label><input type="checkbox" id="target_tabletopia" checked> Tabletopia</label><label><input type="checkbox" id="target_playingcards_io" checked> PlayingCards.io</label><label><input type="checkbox" id="target_screentop" checked> Screentop.gg</label><label><input type="checkbox" id="target_board_game_arena" checked> Board Game Arena</label><label><input type="checkbox" id="target_virtualtabletop_io" checked> VirtualTabletop.io</label></div><small>All outputs are selected by default. Uncheck unused services to reduce download size and processing.</small></fieldset><p id="budgetSummary" aria-live="polite"><small>Export resource estimate appears after loading artwork.</small></p><p><small>Every ZIP includes a manifest and card quantity map. Finished cards adds transparent PNGs, vector PDF and contact sheet; each tabletop option adds only its selected platform assets.</small></p><button id="export" disabled>Make cards</button><div class="project-save"><button id="saveProject" class="secondary" type="button" disabled>Save editable project</button><a id="projectDownload" hidden download="pnp-o-matic-project.zip">Download saved project</a><small>Stores the artwork, card order, and settings in one ZIP. Reopens here and in the unified Mac preview. The original Mac .pnpomatic projects can be opened above with their source artwork; saving creates a portable ZIP.</small></div><button id="cancel" class="secondary" type="button" hidden>Cancel export</button><a id="download" hidden download="pnp-o-matic-outputs.zip">Download files</a><a id="preview-print" hidden target="_blank" rel="noopener">Preview printable PDF</a><p id="status" role="status">Choose a PDF or card images to begin.</p></div>
 </section><section><div class="panel"><h2>Live preview</h2><div id="preview-controls"><button id="prev" class="secondary" disabled>Previous</button><span id="page">No file</span><button id="next" class="secondary" disabled>Next</button><button id="mode" class="secondary">View source + cut line</button></div><div class="preview"><canvas id="canvas"></canvas></div><p><small>The preview shows the finished shape. Transparent corners appear over the checkerboard. The PDF export uses a vector clipping path where supported.</small></p>
 <details id="deck-edit" hidden><summary>Arrange cards (<span id="deck-count">0</span>)</summary>
 <div class="deck-toolbar"><label for="deck-side">Move <select id="deck-side"><option value="pair">Front and back together</option><option value="front">Fronts only</option><option value="back">Backs only</option></select></label>
@@ -69,6 +76,7 @@
 <script src="print-export.js"></script>
 <script src="card-pairing.js"></script>
 <script src="project-file.js"></script>
+<script src="legacy-project.js"></script>
 <script src="card-quantities.js"></script>
 <script src="image-source.js"></script>
 <script src="template-detect.js"></script>
@@ -109,7 +117,7 @@ function invalidateDownload(){
   if(projectDownloadUrl){URL.revokeObjectURL(projectDownloadUrl);projectDownloadUrl=null;}
   const project=$('projectDownload');project.hidden=true;project.removeAttribute('href');
 }
-const lockIds=['art','folder','projectOpen','saveProject','backArt','template','make_print','make_digital','print_paper','print_orientation','print_flip','print_cut','print_size','print_width','print_height','print_pairing','profile','left','right','top','bottom','radius',
+const lockIds=['art','folder','projectOpen','legacyFile','legacyArtwork','legacyFolder','legacyLoad','saveProject','backArt','template','make_print','make_digital','print_paper','print_orientation','print_flip','print_cut','print_size','print_width','print_height','print_pairing','profile','left','right','top','bottom','radius',
   'dpi','back','copies','overrides','detect','detectOutline','mode','prev','next',
   ...CardExporter.targetNames.map(name=>'target_'+name)];
 function lockInputs(locked){
@@ -905,7 +913,8 @@ $('saveProject').onclick=async()=>{
     }
     const output=await PnPProjectFile.save({
       artwork:artBytes,source:{pageCount:art.numPages,
-        frontCount:separateFrontCount,backCount:separateBackCount},
+        frontCount:separateFrontCount,backCount:separateBackCount,
+        originalCardCount:deckEditor.originalCount()},
       settings,cards:current,template:savedTemplate,JSZip,CardPairs:PnPCardPairs
     });
     if(projectDownloadUrl)URL.revokeObjectURL(projectDownloadUrl);
@@ -963,8 +972,13 @@ $('projectOpen').addEventListener('change',async event=>{
     $('print_custom').hidden=$('print_size').value!=='custom';
     $('back').disabled=$('print_pairing').value!=='shared';
     $('make_digital').disabled=false;
-    deckEditor=PnPCardPairs.createEditor(originalPrintPairs(),art.numPages);
+    const initial=saved.source.originalCardCount===undefined?originalPrintPairs():
+      Array.from({length:saved.source.originalCardCount},()=>({
+        frontPage:0,backPage:null,copies:1
+      }));
+    deckEditor=PnPCardPairs.createEditor(initial,art.numPages);
     deckEditor.restore(saved.cards);
+    deckEditor.markClean();
     deckListStart=0;idx=deckEditor.cards()[0].frontPage;
     sourcePicker={files:[normalized]};
     restoredSeparateProject=!!separateBackCount;
@@ -984,6 +998,70 @@ $('projectOpen').addEventListener('change',async event=>{
     updateQuantityPreview();
   }
 });
+
+
+function legacyFiles(){
+  return [...Array.from($('legacyArtwork').files||[]),
+    ...Array.from($('legacyFolder').files||[])];
+}
+function updateLegacyReady(){
+  $('legacyLoad').disabled=busy||openingProject||!$('legacyFile').files.length||!legacyFiles().length;
+}
+for(const id of ['legacyFile','legacyArtwork','legacyFolder'])
+  $(id).addEventListener('change',updateLegacyReady);
+$('legacyLoad').onclick=async()=>{
+  const file=$('legacyFile').files[0],files=legacyFiles();
+  if(!file||!files.length||busy||openingProject)return;
+  openingProject=true;
+  $('status').textContent='Reconnecting artwork from the original Mac project…';
+  lockInputs(true);
+  try{
+    const original=await file.text();
+    const imported=await PnPLegacyProject.convert(original,files,{PDFLib,CardImageSource});
+    const sourcePdf=await PDFLib.PDFDocument.load(imported.artwork);
+    if(sourcePdf.getPageCount()!==imported.source.pageCount)
+      throw Error('Imported source page count does not match the Mac project.');
+    await loadTemplate({target:{files:[]}});
+    $('art').value='';$('folder').value='';$('backArt').value='';
+    $('print_pairing').value='shared';$('back').value='none';
+    const normalized=new File([imported.artwork],'legacy-project-artwork.pdf',
+      {type:'application/pdf'});
+    await loadArtwork({target:{files:[normalized]}});
+    if(!art||art.numPages!==imported.source.pageCount)
+      throw Error('Could not load the converted Mac project artwork.');
+    ++detectSeq;++manualGeometrySeq;
+    for(const [id,value] of Object.entries(imported.settings)){
+      const el=$(id);
+      if(el.type==='checkbox')el.checked=value;
+      else el.value=value;
+    }
+    $('profile').value='manual';$('copies').value='1';$('overrides').value='';
+    $('print_custom').hidden=$('print_size').value!=='custom';
+    $('back').disabled=false;
+    $('make_digital').disabled=false;
+    deckEditor=PnPCardPairs.createEditor(imported.cards,art.numPages);
+    deckListStart=0;idx=imported.cards[0].frontPage;
+    sourcePicker={files:[normalized]};
+    $('project-name').textContent='Opened original Mac project: '+file.name;
+    $('project-name').hidden=false;
+    invalidateDownload();
+    updateModeButton();renderDeckEditor();updateQuantityPreview();await refresh();
+    $('make_print').dispatchEvent(new Event('change'));
+    $('make_digital').dispatchEvent(new Event('change'));
+    $('status').textContent='Opened '+imported.cards.length+
+      ' cards from '+imported.importedAssets+' source file(s). '+
+      (imported.warnings.length
+        ?'Check before printing: '+imported.warnings.join(' ')
+        :'Card order and supported print settings restored.');
+  }catch(error){
+    $('status').textContent='Cannot open Mac project: '+error.message;
+  }finally{
+    openingProject=false;
+    lockInputs(false);
+    $('saveProject').disabled=!art||busy;
+    updateLegacyReady();updateQuantityPreview();
+  }
+};
 
 function currentPdf(){return previewMode===2&&template?template:art;}
 function pageCount(){return previewMode===2&&templateImage?1:(currentPdf()?.numPages||1);}

@@ -206,3 +206,26 @@ test('native-style range fill copies only into blank backs and is one Undo step'
   assert.equal(editor.copyFill(0,4,'front'),false,'Occupied fronts are protected');
   assert.equal(editor.canRedo(),true,'No-op must preserve redo history');
 });
+
+test('restored project becomes a clean Undo checkpoint without exposing synthetic slots',()=>{
+  const placeholders=Array.from({length:4},()=>({frontPage:0,backPage:null,copies:1}));
+  const editor=P.createEditor(placeholders,3);
+  const saved=[
+    {sourceFace:1,frontPage:0,backPage:1},
+    {sourceFace:2,frontPage:2,backPage:1},
+    {sourceFace:3,frontPage:0,backPage:1},
+    {sourceFace:4,frontPage:2,backPage:null}
+  ];
+  assert.equal(editor.restore(saved),true);
+  assert.equal(editor.canUndo(),true);
+  editor.markClean();
+  assert.equal(editor.isDirty(),false);
+  assert.equal(editor.canUndo(),false);
+  assert.equal(editor.undo(),false);
+  assert.deepEqual(editor.cards().map(c=>[c.frontPage,c.backPage]),
+    [[0,1],[2,1],[0,1],[2,null]]);
+  editor.move(0,2);
+  assert.equal(editor.isDirty(),true);
+  assert.equal(editor.undo(),true);
+  assert.equal(editor.isDirty(),false);
+});

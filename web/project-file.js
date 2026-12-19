@@ -72,10 +72,21 @@
     }else if(s.frontCount!==0||s.backCount!==0){
       throw new RangeError('Unexpected separate artwork in the project.');
     }
-    const original=meta.settings.print_pairing==='separate'?
-      CardPairs.fromSeparate(s.frontCount,s.backCount):
-      CardPairs.fromPages(s.pageCount,meta.settings.print_pairing,
-        {sharedBack:meta.settings.back==='last'});
+    // Original Mac decks may reuse one source page in many independent slots.
+    // Keep source-page count separate from editable card identity count, while
+    // retaining the old default for portable projects saved before this field.
+    if(s.originalCardCount!==undefined&&
+      (!Number.isSafeInteger(s.originalCardCount)||
+       s.originalCardCount<1||s.originalCardCount>10000))
+      throw new RangeError('Invalid original card count.');
+    const original=s.originalCardCount===undefined?
+      (meta.settings.print_pairing==='separate'?
+        CardPairs.fromSeparate(s.frontCount,s.backCount):
+        CardPairs.fromPages(s.pageCount,meta.settings.print_pairing,
+          {sharedBack:meta.settings.back==='last'})):
+      Array.from({length:s.originalCardCount},()=>({
+        frontPage:0,backPage:null,copies:1
+      }));
     // Slot edits can reuse any page in the imported PDF. Restore validates
     // page bounds and unique card identities, including independent front moves.
     const editor=CardPairs.createEditor(original,s.pageCount);

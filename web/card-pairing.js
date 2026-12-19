@@ -77,6 +77,7 @@
     const original=initialCards.map((card,i)=>({...card,sourceFace:i+1}));
     let current=original.map(card=>({...card})),past=[],future=[];
     const snapshot=()=>current.map(card=>({...card}));
+    let clean=JSON.stringify(current);
     function commit(next){
       if(JSON.stringify(next)===JSON.stringify(current))return false;
       past.push(snapshot());
@@ -183,6 +184,12 @@
     function fillMissingBacksFromPrevious(){
       return commit(fillMissingBacks(snapshot()));
     }
+    // Opening a project is not an edit. Keep its restored state as the new
+    // clean checkpoint so Undo never exposes synthetic validation placeholders.
+    function markClean(){
+      past=[];future=[];
+      clean=JSON.stringify(current);
+    }
     function undo(){
       if(!past.length)return false;
       future.push(snapshot());current=past.pop();return true;
@@ -192,10 +199,10 @@
       past.push(snapshot());current=future.pop();return true;
     }
     return Object.freeze({
-      cards:snapshot,move,remove,replace,copy,copyFill,fillMissingBacksFromPrevious,undo,redo,restore,
+      cards:snapshot,move,remove,replace,copy,copyFill,fillMissingBacksFromPrevious,undo,redo,restore,markClean,
       originalCount:()=>original.length,
       canUndo:()=>past.length>0,canRedo:()=>future.length>0,
-      isDirty:()=>JSON.stringify(current)!==JSON.stringify(original)
+      isDirty:()=>JSON.stringify(current)!==clean
     });
   }
   return Object.freeze({modes,fromPages,fromSeparate,fillMissingBacks,withQuantities,createEditor});
