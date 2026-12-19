@@ -697,10 +697,15 @@ header p,footer{display:none}
    const hasArt=(art.files&&art.files.length>0)||(folder.files&&folder.files.length>0);
    const error=/failed|invalid|error|cannot|mismatch|no unambiguous|unusable/i.test(message);
    const complete=!download.hidden&&!!download.getAttribute('href');
-   const working=!exportButton.disabled&&/rendering|compressing|exporting/i.test(message);
-   const state=error?'error':complete?'ready':hasArt?'loaded':'empty';
+   const working=busy;
+   const state=error?'error':complete?'ready':working?'working':art?'loaded':'empty';
    banner.dataset.state=state;
-   banner.textContent=error?'Check settings: '+message:complete?'✓ Cards ready to download':working?'Preparing cards…':hasArt?'✓ Cards selected. Check the preview, then download.':'Choose your card PDF or images to begin.';
+   banner.textContent=error?'Check settings: '+message
+     :complete?'✓ Cards ready to download'
+     :working?'Preparing cards… '+message
+     :art?'✓ Cards loaded. Check the preview, then export.'
+     :hasArt?'Reading cards…'
+     :'Choose a card PDF, ZIP, folder, or images to begin.';
  };
  const observer=new MutationObserver(render);
  observer.observe(status,{childList:true,characterData:true,subtree:true});
