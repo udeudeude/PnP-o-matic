@@ -1872,8 +1872,11 @@ test('half-deck and alternating page imports produce distinct duplex backs', {ti
     }
     await page.locator('#make_print').uncheck();
     await page.locator('#make_digital').check();
+    assert.equal(await page.locator('#back').isDisabled(),true,
+      'A paired digital deck must not offer an unrelated shared-back selector.');
+    await page.locator('#print_pairing').selectOption('shared');
     assert.equal(await page.locator('#back').isDisabled(),false,
-      'Returning to digital-only must restore the common-back selector.');
+      'Returning to shared page order must restore the common-back selector.');
     assert.deepEqual(errors,[]);
   }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
 });
@@ -2026,6 +2029,40 @@ test('alternating front and back page order supports digital-only export', {time
     const back=PNG.sync.read(await archive.file('individual-backs/back-001.png').async('nodebuffer'));
     assert.ok(Math.abs(pixel(back,Math.floor(back.width/2),Math.floor(back.height/2))[0]-60)<15);
     assert.equal(archive.file('individual-backs/back-003.png'),null);
+  }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
+});
+
+test('online tabletop assets retain real individual backs instead of silently using the placeholder', {timeout:120000},async()=>{
+  const server=await serve(),browser=await browserType.launch({headless:true,
+    ...(browserType===chromium?{args:['--no-sandbox']}:{})});
+  try{
+    const page=await browser.newPage({acceptDownloads:true});
+    await openImportPage(page,server);
+    await page.locator('#art').setInputFiles([
+      {name:'front-1.png',mimeType:'image/png',buffer:generatedCard([210,30,40])},
+      {name:'back-1.png',mimeType:'image/png',buffer:generatedCard([30,50,210])},
+      {name:'front-2.png',mimeType:'image/png',buffer:generatedCard([50,210,40])}
+    ]);
+    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('image cards loaded'),
+      null,{timeout:30000});
+    await page.locator('#guided-advanced').evaluate(el=>el.open=true);
+    await page.locator('#print_pairing').selectOption('alternating');
+    await page.locator('#make_digital').check();
+    await page.locator('#make_print').uncheck();
+    const dl=page.waitForEvent('download',{timeout:90000});
+    await page.locator('#export').click();
+    const zip=await JSZip.loadAsync(fs.readFileSync(await (await dl).path()));
+    const meta=JSON.parse(await zip.file('manifest.json').async('string'));
+    assert.equal(meta.has_individual_backs,true);
+    assert.deepEqual(meta.source_page_by_back,[2,null]);
+    assert.ok(zip.file('individual-backs/back-001.png'));
+    assert.equal(zip.file('individual-backs/back-002.png'),null);
+    for(const platform of ['tabletop-simulator','screentop','tabletop-playground',
+      'tabletopia','playingcards-io','board-game-arena','virtualtabletop-io']){
+      assert.ok(zip.file(platform+'/back.png'),platform+' must retain a grid placeholder');
+      assert.match(await zip.file(platform+'/README.txt').async('string'),/PLACEHOLDER/);
+    }
+    assert.match(await zip.file('README.txt').async('string'),/manual deck grouping or separate decks/);
   }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
 });
 

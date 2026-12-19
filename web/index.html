@@ -821,7 +821,7 @@ $('projectOpen').addEventListener('change',async event=>{
     }
     $('print_pairing').querySelector('option[value="separate"]').disabled=!separateBackCount;
     $('print_custom').hidden=$('print_size').value!=='custom';
-    $('back').disabled=$('print_pairing').value!=='shared'&&$('make_print').checked;
+    $('back').disabled=$('print_pairing').value!=='shared';
     $('make_digital').disabled=false;
     deckEditor=PnPCardPairs.createEditor(originalPrintPairs());
     deckEditor.restore(saved.cards);
