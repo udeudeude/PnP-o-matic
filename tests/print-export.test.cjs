@@ -195,3 +195,62 @@ test('Fit and Fill retain independent print placement, including actual source b
   assert.notDeepEqual(Buffer.from(noBleedFit.bytes),Buffer.from(noBleedFill.bytes),
     'Fit and Fill must produce different vector placements');
 });
+
+test('explicit PDF page boxes bypass a restrictive CropBox without rasterizing',async()=>{
+  const CardLayout=require('../web/deck-layout.js');
+  const source=await PDFLib.PDFDocument.create();
+  const page=source.addPage([220,292]);
+  page.drawRectangle({x:0,y:0,width:220,height:292,color:PDFLib.rgb(1,0,0)});
+  page.drawRectangle({x:30,y:30,width:160,height:232,color:PDFLib.rgb(0,1,0)});
+  page.setCropBox(30,30,160,232);
+  page.setTrimBox(40,40,140,212);
+  page.setBleedBox(20,20,180,252);
+  const frame={x:0,y:0,width:180,height:252};
+  const crop=PrintExport.sourceBounds(page,'crop',null,CardLayout);
+  assert.deepEqual(crop.visible,page.getMediaBox());
+  assert.deepEqual(crop.insets,{left:30,right:30,top:30,bottom:30});
+  const trim=PrintExport.sourceBounds(page,'trim',null,CardLayout);
+  assert.deepEqual(trim.insets,{left:40,right:40,top:40,bottom:40});
+  const bleed=PrintExport.sourceBounds(page,'bleed',null,CardLayout);
+  assert.deepEqual(bleed.insets,{left:20,right:20,top:20,bottom:20});
+  const media=PrintExport.sourceBounds(page,'media',null,CardLayout);
+  assert.deepEqual(media.insets,{left:0,right:0,top:0,bottom:0});
+  assert.ok(PrintExport.originalPlacement({...crop,frame,bleed:8,
+    fit:'fit',CardLayout}).reach.left>8);
+  const options={source,PDFLib,PrintLayout,CardLayout,
+    cards:[{frontPage:0,backPage:null}],cardWidth:180,cardHeight:252};
+  for(const pageBox of ['trim','crop','bleed','media']){
+    const pdf=await PrintExport.build({...options,pageBox});
+    assert.equal((await PDFLib.PDFDocument.load(pdf.bytes)).getPageCount(),1);
+    assert.ok(pdf.bytes.length>100);
+  }
+  const sourceBleed=await PrintExport.build({...options,pageBox:'crop',
+    bleed:3*PrintLayout.MM});
+  assert.ok(sourceBleed.bytes.length>100);
+  // With automatic measured trim, the CropBox can be identical to the
+  // finished face: usable gutter artwork still exists in the MediaBox.
+  const autoBleed=await PrintExport.build({...options,bleed:3*PrintLayout.MM,
+    trimInsets:{left:0,right:0,top:0,bottom:0}});
+  assert.ok(autoBleed.bytes.length>100);
+  await assert.rejects(()=>PrintExport.build({...options,pageBox:'unknown'}),
+    /Unknown PDF artwork page box/);
+  await assert.rejects(()=>PrintExport.build({...options,pageBox:'trim',CardLayout:null}),
+    /requires CardLayout/);
+  await assert.rejects(()=>PrintExport.build({...options,pageBox:'media',
+    bleed:3*PrintLayout.MM}),/does not extend far enough/);
+});
+
+test('PDF page-box insets remain display-relative for rotated, offset pages',()=>{
+  const CardLayout=require('../web/deck-layout.js');
+  const source={getMediaBox:()=>({x:10,y:20,width:200,height:280}),
+    getCropBox:()=>({x:20,y:40,width:170,height:250}),
+    getRotation:()=>({angle:90})};
+  const bounds=PrintExport.sourceBounds(source,'crop',null,CardLayout);
+  assert.deepEqual(bounds.visible,source.getMediaBox());
+  assert.deepEqual(bounds.insets,{left:20,right:10,top:10,bottom:20});
+  const placement=PrintExport.originalPlacement({...bounds,CardLayout,
+    frame:{x:5,y:15,width:250,height:170},fit:'fill',bleed:0});
+  assert.equal(placement.embedBox.left,10);
+  assert.equal(placement.embedBox.bottom,20);
+  assert.equal(placement.draw.angle,-90);
+});
