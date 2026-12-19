@@ -982,7 +982,7 @@ $('export').onclick=async()=>{
       faceQuantities:quantityPlan.quantities,renderCard,dimensions,PDFLib,JSZip,CardLayout,
        dpi:num('dpi'),copies:num('copies'),quantityOverrides:$('overrides').value,
       CardQuantities,signal:exportController.signal,targets:selectedTargets(),
-      useLastPageAsBack:$('back').value==='last',
+      useLastPageAsBack:$('print_pairing').value==='shared'&&$('back').value==='last',
       trimMm:{left:num('left'),right:num('right'),top:num('top'),
         bottom:num('bottom'),corner_radius:num('radius')},
       onProgress:message=>{$('status').textContent=message;}
