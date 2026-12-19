@@ -188,7 +188,7 @@
   async function exportDeck(options) {
     const {
       art,trimmedPdf,renderCard,dimensions,PDFLib,JSZip,CardLayout,
-      dpi,copies,quantityOverrides,CardQuantities,useLastPageAsBack,faceOrder,trimMm,onProgress,signal,targets:requestedTargets
+      dpi,copies,quantityOverrides,CardQuantities,useLastPageAsBack,faceOrder,faceQuantities,trimMm,onProgress,signal,targets:requestedTargets
     }=options;
     function checkCancelled() {
       if(signal?.aborted) {
@@ -217,8 +217,17 @@
       new Set(selectedPages).size!==selectedPages.length)
       throw Error('Invalid ordered face pages. Each front may appear once, and the shared back is not a front.');
     const faceCount=selectedPages.length;
-    const parsed=CardQuantities.parse(faceCount,copies,quantityOverrides||'');
-    const copiesByFace=parsed.quantities,totalCards=parsed.total;
+    const parsed=faceQuantities===undefined?
+      CardQuantities.parse(faceCount,copies,quantityOverrides||''):null;
+    if(faceQuantities!==undefined&&(!Array.isArray(faceQuantities)||
+      faceQuantities.length!==faceCount||faceQuantities.some(n=>
+        !Number.isSafeInteger(n)||n<1||n>99)))
+      throw Error('Edited deck quantities must contain 1 to 99 copies for every card face.');
+    const copiesByFace=parsed?parsed.quantities:faceQuantities;
+    const totalCards=parsed?parsed.total:copiesByFace.reduce((sum,n)=>sum+n,0);
+    if(totalCards>100000)throw Error('A deck may contain at most 100,000 card instances.');
+    const overrideCount=parsed?parsed.overrides:
+      (typeof quantityOverrides==='string'?quantityOverrides.trim().split(/[\\s,;]+/).filter(Boolean).length:0);
     const report=(message)=>{if(typeof onProgress==='function')onProgress(message);};
     const first=await art.getPage(selectedPages[0]+1);
     checkCancelled();
@@ -250,7 +259,7 @@
     checkCancelled();
     const manifest={
       version:5,trim_mm:trimMm,dpi,copies,faces:faceCount,
-      face_quantities:copiesByFace,deck_cards:totalCards,quantity_overrides:parsed.overrides,
+      face_quantities:copiesByFace,deck_cards:totalCards,quantity_overrides:overrideCount,
       has_shared_back:!!useLastPageAsBack,generated_placeholder_back:!useLastPageAsBack,
       selected_targets:targetNames.filter(name=>targets[name]),
       platforms:targetNames.filter(name=>name!=='core'&&targets[name]).map(name=>targetLabels[name]),
