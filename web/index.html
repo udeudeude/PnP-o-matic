@@ -751,6 +751,7 @@ function projectSettings(){
 $('saveProject').onclick=async()=>{
   if(busy||openingProject||!art||!artBytes||templatePending)return;
   busy=true;
+  lockInputs(true);
   $('saveProject').disabled=true;
   $('status').textContent='Saving editable project…';
   try{
@@ -778,7 +779,8 @@ $('saveProject').onclick=async()=>{
   }catch(error){
     $('status').textContent='Cannot save project: '+error.message;
   }finally{
-    busy=false;$('saveProject').disabled=!art||openingProject;
+    busy=false;lockInputs(false);
+    $('saveProject').disabled=!art||openingProject;
     updateQuantityPreview();
   }
 };
