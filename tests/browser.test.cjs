@@ -739,7 +739,7 @@ test('cancel after rendering begins, then retry a completed export', {timeout:18
     await page.locator('#export').click();
     assert.equal(await page.locator('#cancel').isVisible(),true);
     await page.locator('#cancel').click();
-    await page.waitForFunction(()=>document.querySelector('#status').textContent==='Export cancelled. No ZIP was created.');
+    await page.waitForFunction(()=>document.querySelector('#status').textContent==='Export cancelled. No file was created.');
     assert.equal(await page.locator('#cancel').isVisible(),false);
     assert.equal(await page.locator('#export').isEnabled(),true);
     assert.equal(await page.locator('#download').isVisible(),false);
@@ -1716,7 +1716,7 @@ test('guided workflow and ZIP deck import preserve natural ordering, shared back
     assert.equal(await page.locator('#guided-advanced').evaluate(el=>el.open),false);
     assert.equal(await page.locator('#guided-source h2').textContent(),'1. Add your cards');
     assert.equal(await page.locator('#guided-preview h2').textContent(),'2. Check the cut');
-    assert.equal(await page.locator('#guided-export h2').textContent(),'3. Download');
+    assert.equal(await page.locator('#guided-export h2').textContent(),'3. Make your cards');
     const archive=new JSZip();
     archive.file('cards/card-10.png',generatedCard([20,50,180]));
     archive.file('cards/back.png',generatedCard([190,30,50]));
