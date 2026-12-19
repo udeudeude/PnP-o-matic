@@ -214,7 +214,8 @@ test('portable projects preserve PDF print page box and old archives default saf
   assert.equal(previous.settings.print_box,'automatic');
   meta.settings.print_box='not-a-PDF-box';
   zip.file('project.json',JSON.stringify(meta));
+  const invalidBytes=await zip.generateAsync({type:'uint8array'});
   await assert.rejects(()=>Project.open(
-    archiveFile(await zip.generateAsync({type:'uint8array'})),{JSZip,CardPairs:Pair}),
+    archiveFile(invalidBytes),{JSZip,CardPairs:Pair}),
     /Invalid project setting: print_box/);
 });
