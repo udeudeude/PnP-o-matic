@@ -52,6 +52,8 @@ This is an **inventory of code and documented behavior**, not evidence that ever
 - The browser loads JavaScript libraries from an external content delivery network; no claim of fully offline usage on either access path is warranted.
 - Manufacturer templates are suggestions rather than guaranteed trim geometry. Actual third-party platform imports, physical duplex registration, complete native project editing on the shared surface and Mac WebKit download/file-picker behavior require hands-on verification.
 
+- **Native pair-lock interoperability (cycle 19):** The shared Arrange cards **Move** selector now survives portable project saving and reopening (paired, fronts only, or backs only). Original Mac `.pnpomatic` projects restore their `lockPairs` preference: locked maps to paired movement and unlocked to independent front movement, from which either side can be selected. Exporting back to the original Mac project stores `lockPairs=false` for either independent mode and `true` for paired mode. Older portable projects default to paired movement. Source regression tests and browser round-trips guard the mapping; this is an editing preference, not a change to existing front/back artwork positions. Real Mac interaction remains unverified.
+
 ## Next integration priorities
 
 1. Verify and harden the new Mac WebKit build and actual file import, PDF preview, Blob download and ZIP export; never remove the original Mac editor to make this milestone look complete.
