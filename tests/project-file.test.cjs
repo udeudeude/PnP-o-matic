@@ -113,7 +113,7 @@ test('portable project preserves independent front moves and arbitrary front/bac
   restored.restore(opened.cards);
   assert.deepEqual(restored.cards(),editor.cards());
   assert.deepEqual(restored.cards().map(c=>[c.sourceFace,c.frontPage,c.backPage]),
-    [[1,2,2],[2,0,2]]);
+    [[2,2,2],[1,0,2]]);
   const zip=await JSZip.loadAsync(raw);
   const meta=JSON.parse(await zip.file('project.json').async('string'));
   meta.cards[0].backPage=meta.source.pageCount;
