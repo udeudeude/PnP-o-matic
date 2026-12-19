@@ -1,0 +1,57 @@
+name: Unified Mac Preview
+on:
+  push:
+    paths:
+      - 'Sources/PnPUnifiedMacHost/**'
+      - 'web/**'
+      - 'Package.swift'
+      - 'Resources/UnifiedHost-Info.plist'
+      - '.github/workflows/unified-mac-preview.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: unified-mac-preview-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  mac:
+    runs-on: macos-15-intel
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify preview metadata
+        run: plutil -lint Resources/UnifiedHost-Info.plist
+      - name: Build shared-interface host for Intel and Apple Silicon
+        shell: bash
+        run: |
+          set -euo pipefail
+          MACOSX_DEPLOYMENT_TARGET=11.3 swift build -c release --arch x86_64 --product PnPUnifiedMacHost --build-path .build-preview-x86 -Xswiftc -warnings-as-errors
+          MACOSX_DEPLOYMENT_TARGET=11.3 swift build -c release --arch arm64 --product PnPUnifiedMacHost --build-path .build-preview-arm -Xswiftc -warnings-as-errors
+          X86="$(swift build -c release --arch x86_64 --build-path .build-preview-x86 --show-bin-path)/PnPUnifiedMacHost"
+          ARM="$(swift build -c release --arch arm64 --build-path .build-preview-arm --show-bin-path)/PnPUnifiedMacHost"
+          lipo -create "$X86" "$ARM" -output "$RUNNER_TEMP/PnPUnifiedMacHost"
+          lipo -archs "$RUNNER_TEMP/PnPUnifiedMacHost" | grep -q x86_64
+          lipo -archs "$RUNNER_TEMP/PnPUnifiedMacHost" | grep -q arm64
+      - name: Package same interface and JavaScript engine as web
+        shell: bash
+        run: |
+          set -euo pipefail
+          APP="$RUNNER_TEMP/PnP-o-matic Unified Preview.app"
+          mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+          cp "$RUNNER_TEMP/PnPUnifiedMacHost" "$APP/Contents/MacOS/PnPUnifiedMacHost"
+          cp Resources/UnifiedHost-Info.plist "$APP/Contents/Info.plist"
+          cp -R web "$APP/Contents/Resources/web"
+          test -f "$APP/Contents/Resources/web/index.html"
+          test -f "$APP/Contents/Resources/web/print-layout.js"
+          test -f "$APP/Contents/Resources/web/print-export.js"
+          test -f "$APP/Contents/Resources/web/export-pipeline.js"
+          codesign --force --deep --sign - "$APP"
+          codesign --verify --deep --strict "$APP"
+          ditto -c -k --keepParent "$APP" "$GITHUB_WORKSPACE/PnP-o-matic-Unified-Mac-Preview.zip"
+          ditto -x -k "$GITHUB_WORKSPACE/PnP-o-matic-Unified-Mac-Preview.zip" "$RUNNER_TEMP/verify-preview"
+          test -x "$RUNNER_TEMP/verify-preview/PnP-o-matic Unified Preview.app/Contents/MacOS/PnPUnifiedMacHost"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PnP-o-matic-Unified-Mac-Preview
+          path: PnP-o-matic-Unified-Mac-Preview.zip
+          retention-days: 14
