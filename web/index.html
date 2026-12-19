@@ -219,8 +219,11 @@ function renderDeckEditor(){
   $('deck-next').disabled=deckListStart+max>=cards.length;
   $('deck-range').textContent=(deckListStart+1)+'–'+Math.min(cards.length,deckListStart+max)+' of '+cards.length;
   const list=$('deck-list');
-  const expandedSlots=new Set(Array.from(list.querySelectorAll('.deck-slot-edit[open]'),
-    el=>el.dataset.position));
+  const expandedSlots=new Map(Array.from(list.querySelectorAll('.deck-slot-edit[open]'),
+    el=>[el.dataset.position,{
+      page:el.querySelector('[data-slot-input="page"]')?.value,
+      from:el.querySelector('[data-slot-input="from"]')?.value
+    }]));
   list.replaceChildren();
   for(let i=deckListStart;i<Math.min(cards.length,deckListStart+max);i++){
     const card=cards[i],row=document.createElement('li');row.draggable=true;
@@ -272,7 +275,13 @@ function renderDeckEditor(){
       labelElement.append(input);slotControls.append(labelElement);return input;
     };
     const pageInput=slotInput('Use source page',card.frontPage+1,art.numPages,'Source page');
+    pageInput.dataset.slotInput='page';
     const copyInput=slotInput('Copy from card',i===0?Math.min(2,cards.length):i,cards.length,'Copy from card');
+    copyInput.dataset.slotInput='from';
+    // Keep typed selections visible when an edit redraws the list.
+    const previous=expandedSlots.get(String(i));
+    if(previous){if(previous.page!==undefined)pageInput.value=previous.page;
+      if(previous.from!==undefined)copyInput.value=previous.from;}
     const checkedPosition=(input,max,label)=>{
       const value=input.value.trim(),number=Number(value);
       if(!value||!Number.isSafeInteger(number)||number<1||number>max)
