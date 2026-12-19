@@ -2039,9 +2039,9 @@ test('online tabletop assets retain real individual backs instead of silently us
     const page=await browser.newPage({acceptDownloads:true});
     await openImportPage(page,server);
     await page.locator('#art').setInputFiles([
-      {name:'front-1.png',mimeType:'image/png',buffer:generatedCard([210,30,40])},
-      {name:'back-1.png',mimeType:'image/png',buffer:generatedCard([30,50,210])},
-      {name:'front-2.png',mimeType:'image/png',buffer:generatedCard([50,210,40])}
+      {name:'card-1.png',mimeType:'image/png',buffer:generatedCard([210,30,40])},
+      {name:'card-2.png',mimeType:'image/png',buffer:generatedCard([30,50,210])},
+      {name:'card-3.png',mimeType:'image/png',buffer:generatedCard([50,210,40])}
     ]);
     await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('image cards loaded'),
       null,{timeout:30000});
