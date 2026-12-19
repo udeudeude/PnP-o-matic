@@ -2585,7 +2585,10 @@ test('original Mac project opens with selected artwork, retains pairs and saves 
     assert.match(await page.locator('#budgetSummary').textContent(),
       /Digital cards need front artwork in every slot/);
     assert.equal(await page.locator('#export').isDisabled(),true);
+    assert.equal(await page.locator('#blank-front-warning').isVisible(),true,
+      'Digital incompatibility must be explained beside the output choice');
     await page.locator('#make_digital').uncheck();
+    assert.equal(await page.locator('#blank-front-warning').isVisible(),false);
     const printed=page.waitForEvent('download',{timeout:60000});
     await page.locator('#export').click();
     const printPdf=await PDFLib.PDFDocument.load(fs.readFileSync(await (await printed).path()));
