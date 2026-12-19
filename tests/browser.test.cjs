@@ -2714,7 +2714,7 @@ test('drag artwork between front/back slots, including empty positions, while ro
     await page.locator('#deck-redo').click();
     assert.match(await meta(3),/Back page 4/);
     // Row dragging must still rearrange cards, rather than copying artwork.
-    await drag(row(3).locator('.deck-card-jump'),row(0).locator('.deck-card-jump'));
+    await drag(row(3).locator('.deck-drag-grip'),row(0).locator('.deck-drag-grip'));
     assert.match(await meta(0),/Original face 4/);
     await page.locator('#deck-undo').click();
     assert.match(await meta(0),/Original face 1/);
