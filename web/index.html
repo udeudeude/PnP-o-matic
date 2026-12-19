@@ -23,6 +23,13 @@
 #deck-list .deck-thumb-wrap:focus-visible{outline:2px solid #81d4b0;outline-offset:1px}
 #deck-list .deck-thumb{display:block;width:38px;height:54px;object-fit:contain;border:1px solid #66798d;border-radius:3px;background:#fff}
 @media(max-width:480px){#deck-list .deck-thumb{width:30px;height:43px}#deck-list li{gap:3px}#deck-edit button{padding:7px 8px}}
+#deck-list li{flex-wrap:wrap}
+#deck-list .deck-slot-edit{flex:0 0 100%;padding:3px 4px;margin:1px 0}
+#deck-list .deck-slot-edit summary{font-size:.79rem;color:#abdcca;cursor:pointer}
+#deck-list .deck-slot-controls{display:flex;align-items:end;flex-wrap:wrap;gap:5px;margin-top:8px}
+#deck-list .deck-slot-controls label{flex:1 1 100px;margin:0;font-size:.75rem}
+#deck-list .deck-slot-controls input{width:100%;padding:6px}
+#deck-list .deck-slot-controls button{flex:0 0 auto}
 #deck-edit .deck-nav{display:flex;align-items:center;justify-content:space-between;gap:10px}
 #deck-edit small{display:block;margin:8px 0}.project-save{margin-top:14px;display:grid;gap:8px}.project-save small{font-size:.78rem}.project-save a{color:#a6e9ff}.project-save [hidden]{display:none}#project-name:not([hidden]){color:#a7d9c6;font-weight:600}
 </style></head>
@@ -148,7 +155,7 @@ function originalPrintPairs(){
     {sharedBack:$('back').value==='last'});
 }
 function configuredPrintPairs(){
-  if(!deckEditor)deckEditor=PnPCardPairs.createEditor(originalPrintPairs());
+  if(!deckEditor)deckEditor=PnPCardPairs.createEditor(originalPrintPairs(),art.numPages);
   return deckEditor.cards();
 }
 function configuredFaceCount(){return configuredPrintPairs().length;}
@@ -211,7 +218,10 @@ function renderDeckEditor(){
   $('deck-prev').disabled=deckListStart===0;
   $('deck-next').disabled=deckListStart+max>=cards.length;
   $('deck-range').textContent=(deckListStart+1)+'–'+Math.min(cards.length,deckListStart+max)+' of '+cards.length;
-  const list=$('deck-list');list.replaceChildren();
+  const list=$('deck-list');
+  const expandedSlots=new Set(Array.from(list.querySelectorAll('.deck-slot-edit[open]'),
+    el=>el.dataset.position));
+  list.replaceChildren();
   for(let i=deckListStart;i<Math.min(cards.length,deckListStart+max);i++){
     const card=cards[i],row=document.createElement('li');row.draggable=true;
     const view=document.createElement('button');view.type='button';view.className='deck-card-jump';
@@ -248,6 +258,44 @@ function renderDeckEditor(){
     control('↑','Move card '+(i+1)+' up',i===0,()=>editDeck(()=>deckEditor.move(i,i-1,$('deck-side').value)));
     control('↓','Move card '+(i+1)+' down',i===cards.length-1,()=>editDeck(()=>deckEditor.move(i,i+1,$('deck-side').value)));
     control('×','Remove card '+(i+1),cards.length===1,()=>editDeck(()=>deckEditor.remove(i)));
+    // Advanced slot editing stays collapsed until requested. Both the browser
+    // and unified Mac host use these exact controls and the same deck model.
+    const slot=document.createElement('details');slot.className='deck-slot-edit';
+    slot.dataset.position=String(i);slot.open=expandedSlots.has(String(i));
+    const slotTitle=document.createElement('summary');slotTitle.textContent='Edit artwork';
+    const slotControls=document.createElement('div');slotControls.className='deck-slot-controls';
+    const slotInput=(labelText,initial,max,label)=>{
+      const labelElement=document.createElement('label');labelElement.textContent=labelText;
+      const input=document.createElement('input');input.type='number';input.min='1';
+      input.max=String(max);input.step='1';input.value=String(initial);
+      input.setAttribute('aria-label',label+' for card '+(i+1));
+      labelElement.append(input);slotControls.append(labelElement);return input;
+    };
+    const pageInput=slotInput('Use source page',card.frontPage+1,art.numPages,'Source page');
+    const copyInput=slotInput('Copy from card',Math.min(i+2,cards.length),cards.length,'Copy from card');
+    const checkedPosition=(input,max,label)=>{
+      const value=input.value.trim(),number=Number(value);
+      if(!value||!Number.isSafeInteger(number)||number<1||number>max)
+        throw new RangeError(label+' must be between 1 and '+max+'.');
+      return number-1;
+    };
+    const slotAction=(title,disabled,action)=>{
+      const button=document.createElement('button');button.type='button';
+      button.className='secondary';button.textContent=title;button.disabled=disabled;
+      button.onclick=()=>editDeck(action);slotControls.append(button);
+    };
+    slotAction('Set front',false,()=>deckEditor.replace(i,'front',
+      checkedPosition(pageInput,art.numPages,'Source page')));
+    slotAction('Set back',false,()=>deckEditor.replace(i,'back',
+      checkedPosition(pageInput,art.numPages,'Source page')));
+    slotAction('Clear back',card.backPage===null,()=>deckEditor.replace(i,'back',null));
+    slotAction('Copy front',false,()=>deckEditor.copy(
+      checkedPosition(copyInput,cards.length,'Card'),i,'front'));
+    slotAction('Copy back',false,()=>deckEditor.copy(
+      checkedPosition(copyInput,cards.length,'Card'),i,'back'));
+    slotAction('Copy both',false,()=>deckEditor.copy(
+      checkedPosition(copyInput,cards.length,'Card'),i,'pair'));
+    slot.append(slotTitle,slotControls);row.append(slot);
     row.addEventListener('dragstart',event=>{deckDragIndex=i;event.dataTransfer.effectAllowed='move';});
     row.addEventListener('dragover',event=>event.preventDefault());
     row.addEventListener('drop',event=>{event.preventDefault();
@@ -267,7 +315,7 @@ function editDeck(action){
   try{
     if(!action())return;
     invalidateDownload();renderDeckEditor();updateQuantityPreview();
-    $('status').textContent='Deck arrangement updated. Review the order, then export.';
+    $('status').textContent='Deck updated. Preview, export, or save your project.';
   }catch(error){$('status').textContent='Cannot edit deck: '+error.message;}
 }
 $('deck-fill-backs').onclick=()=>editDeck(()=>deckEditor?.fillMissingBacksFromPrevious());
@@ -896,7 +944,7 @@ $('projectOpen').addEventListener('change',async event=>{
     $('print_custom').hidden=$('print_size').value!=='custom';
     $('back').disabled=$('print_pairing').value!=='shared';
     $('make_digital').disabled=false;
-    deckEditor=PnPCardPairs.createEditor(originalPrintPairs());
+    deckEditor=PnPCardPairs.createEditor(originalPrintPairs(),art.numPages);
     deckEditor.restore(saved.cards);
     deckListStart=0;idx=deckEditor.cards()[0].frontPage;
     sourcePicker={files:[normalized]};
