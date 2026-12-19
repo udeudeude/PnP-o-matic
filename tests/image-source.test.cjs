@@ -40,7 +40,7 @@ test('image filename ordering is numeric and puts common back last',()=>{
     picture('back.png',1),picture('card-2.jpg',2)]).map(f=>f.name),
     ['card-2.jpg','card-10.png','back.png']);
   assert.throws(()=>ImageSource.orderedFiles([picture('a.png',1),picture('A.png',1)]),/Duplicate/);
-  assert.throws(()=>ImageSource.orderedFiles([picture('a.pdf',1)]),/Choose PNG/);
+  assert.throws(()=>ImageSource.orderedFiles([picture('a.pdf',1)]),/Choose supported card images/);
 });
 test('images embed at original resolution into a 300-pixel-per-inch PDF',async()=>{
   const mock=fakePDF(),seen=[];
