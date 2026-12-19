@@ -264,7 +264,9 @@
       checkCancelled();
       const measured=verifyCardSize(page,dimensions,dpi,i);
       if(!matchesSize(measured)){
-        if(uniqueBackPages.includes(i-1)||i-1===sharedBackPage)
+        if(i-1===sharedBackPage)
+          throw Error('Shared back has different finished dimensions from the card faces.');
+        if(uniqueBackPages.includes(i-1))
           throw Error('Back page '+i+' has different finished dimensions from the card faces.');
         throw Error('Card '+i+' has different finished dimensions. Split or normalize the deck; stretching is not permitted.');
       }
