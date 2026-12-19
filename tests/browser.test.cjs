@@ -73,6 +73,8 @@ test('full PDF-to-ZIP workflow with true-alpha corners and TTS-friendly texture'
     };
     for(const [url,file] of Object.entries(libs))await page.route(url,route=>route.fulfill({path:path.join(root,file)}));
     await page.goto('http://127.0.0.1:'+server.address().port+'/',{waitUntil:'load'});
+    // Legacy acceptance scenarios exercise advanced controls explicitly.
+    await page.locator('#guided-advanced').evaluate(el=>{el.open=true;});
     await page.locator('#art').setInputFiles({name:'example.pdf',mimeType:'application/pdf',buffer:await fixture(true)});
     try{
       await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Applied explicit artwork TrimBox'),null,{timeout:12000});
@@ -148,6 +150,8 @@ test('detects a red template trim rectangle on same-sized card artwork', {timeou
     };
     for(const [url,file] of Object.entries(libs))await page.route(url,route=>route.fulfill({path:path.join(root,file)}));
     await page.goto('http://127.0.0.1:'+server.address().port+'/',{waitUntil:'load'});
+    // Legacy acceptance scenarios exercise advanced controls explicitly.
+    await page.locator('#guided-advanced').evaluate(el=>{el.open=true;});
     await page.locator('#art').setInputFiles({name:'art.pdf',mimeType:'application/pdf',buffer:await fixture(false)});
     const template=await PDFLib.PDFDocument.create(),p=template.addPage([240,340]);
     p.drawRectangle({x:0,y:0,width:240,height:340,color:PDFLib.rgb(1,1,1)});
@@ -191,6 +195,8 @@ test('repeated cards cross the 69-card sheet boundary without duplicating PNG fa
     };
     for(const [url,file] of Object.entries(libs))await page.route(url,route=>route.fulfill({path:path.join(root,file)}));
     await page.goto('http://127.0.0.1:'+server.address().port+'/',{waitUntil:'load'});
+    // Legacy acceptance scenarios exercise advanced controls explicitly.
+    await page.locator('#guided-advanced').evaluate(el=>{el.open=true;});
     await page.locator('#art').setInputFiles({
       name:'72-card-test.pdf',mimeType:'application/pdf',buffer:await fixture(true)
     });
@@ -279,6 +285,8 @@ test('detects trim from matching PNG template, previews it, and rejects mismatch
     };
     for(const [url,file] of Object.entries(libs))await page.route(url,route=>route.fulfill({path:path.join(root,file)}));
     await page.goto('http://127.0.0.1:'+server.address().port+'/',{waitUntil:'load'});
+    // Legacy acceptance scenarios exercise advanced controls explicitly.
+    await page.locator('#guided-advanced').evaluate(el=>{el.open=true;});
     await page.locator('#art').setInputFiles({
       name:'art.pdf',mimeType:'application/pdf',buffer:await fixture(false)
     });
@@ -337,6 +345,8 @@ test('touch-first narrow viewport keeps controls accessible and previews respons
     };
     for(const [url,file] of Object.entries(libs))await page.route(url,route=>route.fulfill({path:path.join(root,file)}));
     await page.goto('http://127.0.0.1:'+server.address().port+'/',{waitUntil:'load'});
+    // Legacy acceptance scenarios exercise advanced controls explicitly.
+    await page.locator('#guided-advanced').evaluate(el=>{el.open=true;});
     await page.locator('#art').setInputFiles({
       name:'touch-art.pdf',mimeType:'application/pdf',buffer:await fixture(true)
     });
@@ -370,6 +380,8 @@ test('non-uniform per-face quantities expand in PDF face order, with validation'
     };
     for(const [url,file] of Object.entries(libs))await page.route(url,route=>route.fulfill({path:path.join(root,file)}));
     await page.goto('http://127.0.0.1:'+server.address().port+'/',{waitUntil:'load'});
+    // Legacy acceptance scenarios exercise advanced controls explicitly.
+    await page.locator('#guided-advanced').evaluate(el=>{el.open=true;});
     await page.locator('#art').setInputFiles({
       name:'quantities.pdf',mimeType:'application/pdf',buffer:await fixture(true)
     });
@@ -414,6 +426,8 @@ test('a PDF CropBox nested inside MediaBox preserves image and vector trim align
     };
     for(const [url,file] of Object.entries(libs))await page.route(url,route=>route.fulfill({path:path.join(root,file)}));
     await page.goto('http://127.0.0.1:'+server.address().port+'/',{waitUntil:'load'});
+    // Legacy acceptance scenarios exercise advanced controls explicitly.
+    await page.locator('#guided-advanced').evaluate(el=>{el.open=true;});
     const pdf=await PDFLib.PDFDocument.create(),p=pdf.addPage([300,400]);
     p.drawRectangle({x:0,y:0,width:300,height:400,color:PDFLib.rgb(1,0,0)});
     p.drawRectangle({x:50,y:60,width:200,height:280,color:PDFLib.rgb(0,.7,.2)});
@@ -492,6 +506,8 @@ test('rotated PDF pages keep PNG and vector PDF pixels aligned in all four orien
     for(const [url,file] of Object.entries(libs))
       await page.route(url,route=>route.fulfill({path:path.join(root,file)}));
     await page.goto('http://127.0.0.1:'+server.address().port+'/',{waitUntil:'load'});
+    // Legacy acceptance scenarios exercise advanced controls explicitly.
+    await page.locator('#guided-advanced').evaluate(el=>{el.open=true;});
     await page.locator('#art').setInputFiles({
       name:'rotations.pdf',mimeType:'application/pdf',buffer:Buffer.from(await pdf.save())
     });
@@ -573,6 +589,8 @@ test('210 distinct cards export without retaining all full-resolution canvases',
     for(const [url,file] of Object.entries(libs))
       await page.route(url,route=>route.fulfill({path:path.join(root,file)}));
     await page.goto('http://127.0.0.1:'+server.address().port+'/',{waitUntil:'load'});
+    // Legacy acceptance scenarios exercise advanced controls explicitly.
+    await page.locator('#guided-advanced').evaluate(el=>{el.open=true;});
     await page.locator('#art').setInputFiles({
       name:'210-real-pdf-pages.pdf',mimeType:'application/pdf',
       buffer:Buffer.from(await source.save())
@@ -624,6 +642,8 @@ test('high-risk exports require explicit confirmation before allocating card can
     for(const [url,file] of Object.entries(libs))
       await page.route(url,route=>route.fulfill({path:path.join(root,file)}));
     await page.goto('http://127.0.0.1:'+server.address().port+'/',{waitUntil:'load'});
+    // Legacy acceptance scenarios exercise advanced controls explicitly.
+    await page.locator('#guided-advanced').evaluate(el=>{el.open=true;});
     await page.locator('#art').setInputFiles({
       name:'large-artwork.pdf',mimeType:'application/pdf',buffer:Buffer.from(await pdf.save())
     });
@@ -661,6 +681,8 @@ test('cancel after rendering begins, then retry a completed export', {timeout:18
     for(const [url,file] of Object.entries(libs))
       await page.route(url,route=>route.fulfill({path:path.join(root,file)}));
     await page.goto('http://127.0.0.1:'+server.address().port+'/',{waitUntil:'load'});
+    // Legacy acceptance scenarios exercise advanced controls explicitly.
+    await page.locator('#guided-advanced').evaluate(el=>{el.open=true;});
 
     // Exercise the actual exporter, with cancellation issued during card 4.
     // This is deterministic and verifies cleanup rather than relying on timing.
@@ -743,6 +765,8 @@ test('replacing valid artwork with a corrupt PDF clears stale export and recover
     for(const [url,file] of Object.entries(libs))
       await page.route(url,route=>route.fulfill({path:path.join(root,file)}));
     await page.goto('http://127.0.0.1:'+server.address().port+'/',{waitUntil:'load'});
+    // Legacy acceptance scenarios exercise advanced controls explicitly.
+    await page.locator('#guided-advanced').evaluate(el=>{el.open=true;});
     await page.locator('#art').setInputFiles({
       name:'valid.pdf',mimeType:'application/pdf',buffer:await fixture(true)
     });
@@ -788,6 +812,8 @@ test('selective exports omit unselected platform payloads and recover after chan
     for(const [url,file] of Object.entries(libs))
       await page.route(url,route=>route.fulfill({path:path.join(root,file)}));
     await page.goto('http://127.0.0.1:'+server.address().port+'/',{waitUntil:'load'});
+    // Legacy acceptance scenarios exercise advanced controls explicitly.
+    await page.locator('#guided-advanced').evaluate(el=>{el.open=true;});
     await page.locator('#art').setInputFiles({
       name:'selective.pdf',mimeType:'application/pdf',buffer:await fixture(true)
     });
@@ -869,6 +895,8 @@ test('imports a numbered PNG deck with named shared back and accurate 300-pixel 
     for(const [url,file] of Object.entries(libs))
       await page.route(url,route=>route.fulfill({path:path.join(root,file)}));
     await page.goto('http://127.0.0.1:'+server.address().port+'/',{waitUntil:'load'});
+    // Legacy acceptance scenarios exercise advanced controls explicitly.
+    await page.locator('#guided-advanced').evaluate(el=>{el.open=true;});
     function png(color){
       const img=new PNG({width:825,height:1125});
       for(let i=0;i<img.data.length;i+=4)img.data.set([...color,255],i);
@@ -930,6 +958,8 @@ test('JPEG EXIF orientation 6 rotates image pixels and accepts an upright common
     for(const [url,file] of Object.entries(libs))
       await page.route(url,route=>route.fulfill({path:path.join(root,file)}));
     await page.goto('http://127.0.0.1:'+server.address().port+'/',{waitUntil:'load'});
+    // Legacy acceptance scenarios exercise advanced controls explicitly.
+    await page.locator('#guided-advanced').evaluate(el=>{el.open=true;});
     async function jpeg(width,height,quadrants){
       const encoded=await page.evaluate(({width,height,quadrants})=>{
         const c=document.createElement('canvas');c.width=width;c.height=height;
@@ -1007,6 +1037,8 @@ test('calibrates a template chosen during a slow artwork load, but respects inte
     for(const [url,file] of Object.entries(libs))
       await page.route(url,route=>route.fulfill({path:path.join(root,file)}));
     await page.goto('http://127.0.0.1:'+server.address().port+'/',{waitUntil:'load'});
+    // Legacy acceptance scenarios exercise advanced controls explicitly.
+    await page.locator('#guided-advanced').evaluate(el=>{el.open=true;});
     await page.evaluate(()=>{
       const original=File.prototype.arrayBuffer;
       File.prototype.arrayBuffer=function(...args){
@@ -1066,6 +1098,8 @@ test('rapid template replacement ignores a late PDF file read', {timeout:90000},
     for(const [url,file] of Object.entries(libs))
       await page.route(url,route=>route.fulfill({path:path.join(root,file)}));
     await page.goto('http://127.0.0.1:'+server.address().port+'/',{waitUntil:'load'});
+    // Legacy acceptance scenarios exercise advanced controls explicitly.
+    await page.locator('#guided-advanced').evaluate(el=>{el.open=true;});
     await page.locator('#art').setInputFiles({
       name:'art-no-trim.pdf',mimeType:'application/pdf',buffer:await fixture(false)
     });
@@ -1131,6 +1165,8 @@ test('obsolete cutline detection cannot overwrite a newer template or manual adj
     for(const [url,file] of Object.entries(libs))
       await page.route(url,route=>route.fulfill({path:path.join(root,file)}));
     await page.goto('http://127.0.0.1:'+server.address().port+'/',{waitUntil:'load'});
+    // Legacy acceptance scenarios exercise advanced controls explicitly.
+    await page.locator('#guided-advanced').evaluate(el=>{el.open=true;});
     await page.locator('#art').setInputFiles({
       name:'no-trim.pdf',mimeType:'application/pdf',buffer:await fixture(false)
     });
@@ -1243,6 +1279,8 @@ test('repository PDF fixtures validate real page boxes and reject mixed deck siz
     for(const [url,file] of Object.entries(libs))
       await page.route(url,route=>route.fulfill({path:path.join(root,file)}));
     await page.goto('http://127.0.0.1:'+server.address().port+'/',{waitUntil:'load'});
+    // Legacy acceptance scenarios exercise advanced controls explicitly.
+    await page.locator('#guided-advanced').evaluate(el=>{el.open=true;});
     await page.locator('#dpi').fill('72');
     for(const option of await page.locator('.target-grid input').all())
       if(await option.getAttribute('id')!=='target_core')await option.uncheck();
@@ -1364,6 +1402,8 @@ test('oversized manufacturer image is rejected before Image decoding or object U
     for(const [url,file] of Object.entries(libs))
       await page.route(url,route=>route.fulfill({path:path.join(root,file)}));
     await page.goto('http://127.0.0.1:'+server.address().port+'/',{waitUntil:'load'});
+    // Legacy acceptance scenarios exercise advanced controls explicitly.
+    await page.locator('#guided-advanced').evaluate(el=>{el.open=true;});
     await page.evaluate(()=>{
       window.__templateUrls=0;
       const original=URL.createObjectURL.bind(URL);
@@ -1409,6 +1449,8 @@ test('blank trim fields must not become zero or leave a stale finished export',
     for(const [url,file] of Object.entries(libs))
       await page.route(url,route=>route.fulfill({path:path.join(root,file)}));
     await page.goto('http://127.0.0.1:'+server.address().port+'/',{waitUntil:'load'});
+    // Legacy acceptance scenarios exercise advanced controls explicitly.
+    await page.locator('#guided-advanced').evaluate(el=>{el.open=true;});
     await page.locator('#art').setInputFiles({
       name:'trimmed.pdf',mimeType:'application/pdf',buffer:await fixture(true)
     });
@@ -1469,6 +1511,8 @@ test('tall PDF never allocates an unbounded Safari preview in either view mode',
     for(const [url,file] of Object.entries(libs))
       await page.route(url,route=>route.fulfill({path:path.join(root,file)}));
     await page.goto('http://127.0.0.1:'+server.address().port+'/',{waitUntil:'load'});
+    // Legacy acceptance scenarios exercise advanced controls explicitly.
+    await page.locator('#guided-advanced').evaluate(el=>{el.open=true;});
     const doc=await PDFLib.PDFDocument.create(),tall=doc.addPage([180,14000]);
     tall.drawRectangle({x:0,y:0,width:180,height:14000,color:PDFLib.rgb(.1,.4,.7)});
     const failures=[];
@@ -1506,6 +1550,8 @@ test('Board Game Arena export falls back to PNG when Safari-style WebP encoding 
     for(const [url,file] of Object.entries(libraries))
       await page.route(url,route=>route.fulfill({path:path.join(root,file)}));
     await page.goto('http://127.0.0.1:'+server.address().port+'/');
+    // Legacy acceptance scenarios exercise advanced controls explicitly.
+    await page.locator('#guided-advanced').evaluate(el=>{el.open=true;});
     await page.evaluate(()=>{
       const original=HTMLCanvasElement.prototype.toBlob;
       HTMLCanvasElement.prototype.toBlob=function(done,type,...args){
@@ -1562,6 +1608,8 @@ test('600-dpi shared back is bounded for platform-only decks without a redundant
     for(const [url,file] of Object.entries(libraries))
       await page.route(url,route=>route.fulfill({path:path.join(root,file)}));
     await page.goto('http://127.0.0.1:'+server.address().port+'/');
+    // Legacy acceptance scenarios exercise advanced controls explicitly.
+    await page.locator('#guided-advanced').evaluate(el=>{el.open=true;});
     await page.locator('#art').setInputFiles({
       name:'high-resolution-backs.pdf',mimeType:'application/pdf',buffer:await fixture(true)
     });
