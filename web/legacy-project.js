@@ -87,7 +87,11 @@
       if(!candidates.length)
         throw new Error('Missing artwork: '+wanted+'. Select the source PDF or image files, or their folder.');
       let file;
-      if(candidates.length===1)file=candidates[0];
+      // Distinct native paths with the same filename must remain distinct.
+      // A lone uploaded `cards.pdf` is not evidence it satisfies two files
+      // from different Mac directories.
+      const collision=project.paths.filter(other=>basename(other.path)===wanted).length>1;
+      if(candidates.length===1&&!collision)file=candidates[0];
       else{
         const sourceParts=segments(source.path),scores=candidates.map(candidate=>{
           const parts=segments(candidate.webkitRelativePath||candidate.name);
@@ -104,6 +108,13 @@
       if(!Number.isFinite(file.size)||file.size<=0||file.size>MAX_FILE)
         throw new RangeError('The selected source is empty or too large: '+wanted);
       matched.set(source.path,file);
+    }
+    const unique=new Set(matched.values());
+    let total=0;
+    for(const file of unique){
+      total+=file.size;
+      if(total>MAX_FILE)
+        throw new RangeError('Selected artwork exceeds 300 MB; split the project before importing.');
     }
     return matched;
   }
@@ -166,7 +177,10 @@
       cards.push({frontPage,backPage,copies:1});
     }
     const mapped=mapSettings(project.settings);
-    return {artwork:new Uint8Array(await normalized.save()),cards,
+    const artwork=new Uint8Array(await normalized.save());
+    if(artwork.byteLength>MAX_FILE)
+      throw new RangeError('Converted artwork exceeds the portable project 300 MB limit.');
+    return {artwork,cards,
       source:{pageCount:normalized.getPageCount(),frontCount:0,backCount:0},
       settings:mapped.settings,warnings:mapped.warnings,
       importedAssets:project.paths.length};
