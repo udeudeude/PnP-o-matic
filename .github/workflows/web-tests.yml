@@ -41,7 +41,7 @@ jobs:
         run: node --check web/export-budget.js
       - name: Parse inline browser application JavaScript
         run: |
-          node -e "const fs=require('fs');const s=fs.readFileSync('web/index.html','utf8');const m=s.match(/<script>\\s*([\\s\\S]*?)<\\/script><\\/body>/);if(!m)throw Error('No inline application script');new Function(m[1]);"
+          node --test tests/inline-scripts.test.cjs
 
   browser:
     runs-on: ubuntu-latest
