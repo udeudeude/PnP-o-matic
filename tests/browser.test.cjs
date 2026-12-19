@@ -19,7 +19,7 @@ const root = path.resolve(__dirname,'..');
 function serve() {
   const server=http.createServer((req,res)=>{
     const name=(req.url==='/'?'index.html':req.url.slice(1));
-    if(!['index.html','deck-layout.js','print-layout.js','print-export.js','card-pairing.js','project-file.js','card-quantities.js','template-detect.js','export-pipeline.js','export-budget.js','image-source.js'].includes(name)){res.writeHead(404);res.end();return;}
+    if(!['index.html','deck-layout.js','print-layout.js','print-export.js','card-pairing.js','project-file.js','legacy-project.js','card-quantities.js','template-detect.js','export-pipeline.js','export-budget.js','image-source.js'].includes(name)){res.writeHead(404);res.end();return;}
     const data=fs.readFileSync(path.join(root,'web',name));
     res.writeHead(200,{'content-type':name.endsWith('.js')?'text/javascript':'text/html'});
     res.end(data);
@@ -2490,4 +2490,89 @@ test('range back fill skips assigned artwork, is undoable, and survives project 
       'Rendered duplex backs must show protected green and copied yellow: '+JSON.stringify(colors));
     assert.deepEqual(errors,[]);
   }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
+});
+
+test('original Mac project opens with selected artwork, retains pairs and saves portably',
+  {timeout:120000},async()=>{
+  const server=await serve(),browser=await browserType.launch({headless:true,
+    ...(browserType===chromium?{args:['--no-sandbox']}:{})});
+  try{
+    const page=await browser.newPage({acceptDownloads:true});
+    const errors=[];
+    page.on('pageerror',e=>errors.push(String(e)));
+    const libs={
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js':'node_modules/pdfjs-dist/build/pdf.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js':'node_modules/pdfjs-dist/build/pdf.worker.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js':'node_modules/pdf-lib/dist/pdf-lib.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js':'node_modules/jszip/dist/jszip.min.js'
+    };
+    for(const [url,file] of Object.entries(libs))
+      await page.route(url,route=>route.fulfill({path:path.join(root,file)}));
+    await page.goto('http://127.0.0.1:'+server.address().port+'/',{waitUntil:'load'});
+    await page.locator('#legacy-import').evaluate(el=>{el.open=true;});
+    const fronts=await PDFLib.PDFDocument.create();
+    for(const color of [PDFLib.rgb(.9,.15,.15),PDFLib.rgb(.15,.25,.9)]){
+      const side=fronts.addPage([240,340]);
+      side.drawRectangle({x:0,y:0,width:240,height:340,color});
+    }
+    const backs=await PDFLib.PDFDocument.create();
+    backs.addPage([240,340]).drawRectangle({
+      x:0,y:0,width:240,height:340,color:PDFLib.rgb(.15,.9,.25)
+    });
+    const legacy={
+      formatVersion:1,settings:{
+        cardSize:'poker',customWidth:'2.5',customHeight:'3.5',customUnit:'in',
+        paper:'a4',orientation:'landscape',cutStyle:'fullLines',
+        duplexFlip:'shortEdge',artworkFit:'fit',artworkBounds:'automatic',
+        bleed:'none',lockPairs:true
+      },
+      cards:[
+        {front:{kind:'pdfPage',path:'art/fronts.pdf',pageIndex:1},
+          back:{kind:'pdfPage',path:'art/backs.pdf',pageIndex:0}},
+        {front:{kind:'pdfPage',path:'art/fronts.pdf',pageIndex:0},
+          back:{kind:'pdfPage',path:'art/backs.pdf',pageIndex:0}}
+      ]
+    };
+    await page.locator('#legacyFile').setInputFiles({
+      name:'Cards.pnpomatic',mimeType:'application/json',
+      buffer:Buffer.from(JSON.stringify(legacy))
+    });
+    await page.locator('#legacyArtwork').setInputFiles([
+      {name:'fronts.pdf',mimeType:'application/pdf',buffer:Buffer.from(await fronts.save())},
+      {name:'backs.pdf',mimeType:'application/pdf',buffer:Buffer.from(await backs.save())}
+    ]);
+    await page.locator('#legacyLoad').click();
+    await page.waitForFunction(()=>{
+      const status=document.querySelector('#status').textContent;
+      return status.startsWith('Opened 2 cards')||status.startsWith('Cannot open Mac project');
+    },null,{timeout:60000});
+    const status=await page.locator('#status').textContent();
+    assert.match(status,/^Opened 2 cards/,status);
+    assert.equal(await page.locator('#print_paper').inputValue(),'a4');
+    assert.equal(await page.locator('#print_flip').inputValue(),'shortEdge');
+    assert.equal(await page.locator('#print_cut').inputValue(),'fullLines');
+    assert.equal(await page.locator('#make_print').isChecked(),true);
+    assert.equal(await page.locator('#make_digital').isChecked(),false);
+    await page.locator('#deck-edit').evaluate(el=>{el.open=true;});
+    assert.equal(await page.locator('#deck-count').textContent(),'2');
+    const savedDownload=page.waitForEvent('download',{timeout:60000});
+    await page.locator('#saveProject').click();
+    const saved=fs.readFileSync(await (await savedDownload).path());
+    const zip=await JSZip.loadAsync(saved);
+    const metadata=JSON.parse(await zip.file('project.json').async('string'));
+    assert.equal(metadata.cards.length,2);
+    assert.deepEqual(metadata.cards.map(c=>[c.frontPage,c.backPage]),[[0,1],[2,1]]);
+    const normalized=await PDFLib.PDFDocument.load(await zip.file('artwork.pdf').async('uint8array'));
+    assert.equal(normalized.getPageCount(),3);
+    await page.locator('#projectOpen').setInputFiles({
+      name:'converted.zip',mimeType:'application/zip',buffer:saved
+    });
+    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Project reopened'),
+      null,{timeout:60000});
+    assert.equal(await page.locator('#deck-count').textContent(),'2');
+    assert.deepEqual(errors,[],'Browser errors: '+errors.join(' | '));
+  }finally{
+    await browser.close();
+    await new Promise(resolve=>server.close(resolve));
+  }
 });
