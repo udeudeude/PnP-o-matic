@@ -188,7 +188,7 @@ test('blank-front and back-only slots can be edited, moved and restored without 
   const restored=P.createEditor(original,2);
   restored.restore(saved);
   assert.deepEqual(restored.cards(),saved);
-  assert.equal(restored.replace(0,'front',null),true);
+  assert.equal(restored.replace(1,'front',null),true);
   assert.equal(restored.replace(0,'back',null),false);
   assert.throws(()=>restored.replace(0,'front',2),/outside the imported artwork/);
   assert.equal(P.createEditor([{frontPage:null,backPage:null,copies:1}],2).cards()[0].frontPage,null);
