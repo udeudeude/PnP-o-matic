@@ -11,7 +11,7 @@ function settings(overrides={}){
     dpi:'300',print_paper:'letter',print_orientation:'portrait',
     print_flip:'longEdge',print_cut:'edgeMarks',print_size:'poker',
     print_width:'63.5',print_height:'88.9',print_pairing:'shared',
-    print_bleed:'none',print_fit:'fit',print_box:'automatic',
+    print_bleed:'none',print_fit:'fit',print_box:'automatic',deck_side:'pair',
     back:'none',copies:'1',overrides:'1:3',make_print:true,make_digital:true,
     target_core:true,target_tabletop_simulator:true,target_tabletop_playground:true,
     target_tabletopia:true,target_playingcards_io:true,target_screentop:true,
@@ -46,6 +46,7 @@ test('editable project roundtrip retains reordered card identities and quantitie
   assert.equal(result.settings.print_flip,'longEdge');
   assert.equal(result.settings.print_bleed,'none');
   assert.equal(result.settings.print_fit,'fit');
+  assert.equal(result.settings.deck_side,'pair');
   assert.equal(Buffer.compare(Buffer.from(result.artwork),artwork),0);
   const restored=Pair.createEditor(initial);
   restored.restore(result.cards);
@@ -101,6 +102,29 @@ test('project rejects bogus format, malformed archives and out-of-range referenc
     JSZip,CardPairs:Pair,outputType:'uint8array'
   }),/Invalid project setting/);
   assert.equal(Project.settingIds.length,Object.keys(settings()).length);
+});
+
+test('portable project preserves card-move preference and migrates earlier projects',async()=>{
+  const source={pageCount:2,frontCount:0,backCount:0};
+  const cards=Pair.createEditor(Pair.fromPages(2)).cards();
+  for(const side of ['front','back']){
+    const raw=await save(source,cards,{settings:{deck_side:side}});
+    const opened=await Project.open(archiveFile(raw),{JSZip,CardPairs:Pair});
+    assert.equal(opened.settings.deck_side,side);
+  }
+  const raw=await save(source,cards);
+  const zip=await JSZip.loadAsync(raw);
+  const meta=JSON.parse(await zip.file('project.json').async('string'));
+  delete meta.settings.deck_side;
+  zip.file('project.json',JSON.stringify(meta));
+  const old=await Project.open(archiveFile(await zip.generateAsync({type:'uint8array'})),
+    {JSZip,CardPairs:Pair});
+  assert.equal(old.settings.deck_side,'pair');
+  meta.settings.deck_side='invalid';
+  zip.file('project.json',JSON.stringify(meta));
+  await assert.rejects(()=>Project.open(
+    archiveFile(await zip.generateAsync({type:'uint8array'})),{JSZip,CardPairs:Pair}),
+    /Invalid project setting: deck_side/);
 });
 
 test('portable project preserves independent front moves and arbitrary front/back slot edits',async()=>{
