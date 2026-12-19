@@ -123,7 +123,7 @@
     if(!['fit','fill'].includes(fit))throw new RangeError('Fit must be fit or fill.');
     if(!Number.isFinite(bleed)||bleed<0||bleed>36)
       throw new RangeError('Print bleed must be between 0 and 36 PDF points.');
-    if(pageBox!=='automatic'&&!Object.hasOwn(BOX_GETTERS,pageBox))
+    if(pageBox!=='automatic'&&!Object.prototype.hasOwnProperty.call(BOX_GETTERS,pageBox))
       throw new RangeError('Unknown PDF artwork page box.');
     if(bleed>0&&pageBox==='automatic'&&!trimInsets)
       throw new TypeError('Source bleed requires the original PDF and trim measurements.');
