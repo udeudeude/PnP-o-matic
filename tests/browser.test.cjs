@@ -1730,9 +1730,9 @@ test('a print-only ZIP contains real nine-up duplex PDF sheets without digital e
     assert.equal(await page.locator('#guided-advanced').evaluate(el=>el.open),false);
     const download=page.waitForEvent('download',{timeout:50000});
     await page.locator('#export').click();
-    const zip=await JSZip.loadAsync(fs.readFileSync(await (await download).path()));
-    const pdfBytes=await zip.file('print/duplex-nine-up.pdf').async('uint8array');
-    assert.equal(zip.file('individual-cards/card-001.png'),null);
+    const actualDownload=await download;
+    assert.match(actualDownload.suggestedFilename(),/nine-up\\.pdf$/);
+    const pdfBytes=fs.readFileSync(await actualDownload.path());
     const result=await PDFLib.PDFDocument.load(pdfBytes);
     assert.equal(result.getPageCount(),4); // 2 front sheets + 2 mirrored back sheets
     for(const sheet of result.getPages()){
