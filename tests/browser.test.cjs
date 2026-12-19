@@ -1894,12 +1894,17 @@ test('separate front and back PDFs print correctly and preserve blank unmatched 
     };
     await page.locator('#art').setInputFiles({name:'fronts.pdf',mimeType:'application/pdf',
       buffer:await makePdf([[.2,.3,.7],[.3,.8,.2],[.7,.2,.2]])});
-    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('PDF pages loaded'),null,{timeout:20000});
+    await page.waitForFunction(()=>document.querySelector('#page').textContent.includes('/ 3'),null,{timeout:20000});
     await page.locator('#guided-advanced').evaluate(el=>{el.open=true;});
     await page.locator('#backArt').setInputFiles({name:'backs.pdf',mimeType:'application/pdf',
       buffer:await makePdf([[.9,.8,.1],[.6,.2,.8]])});
     await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('3 fronts and 2 back page(s) loaded'),null,{timeout:20000});
     assert.equal(await page.locator('#print_pairing').inputValue(),'separate');
+    assert.equal(await page.locator('#page').textContent(),'Front 1 / 3');
+    await page.locator('#next').click();
+    await page.locator('#next').click();
+    await page.locator('#next').click();
+    await page.waitForFunction(()=>document.querySelector('#page').textContent==='Back 1 / 2');
     assert.equal(await page.locator('#make_print').isChecked(),true);
     assert.equal(await page.locator('#make_digital').isChecked(),false);
     assert.equal(await page.locator('#make_digital').isDisabled(),true);
@@ -1922,7 +1927,7 @@ test('separate front and back PDFs print correctly and preserve blank unmatched 
     assert.ok(colors[1][0]>120&&colors[1][2]>150,'Second back lost its artwork: '+colors[1]);
     assert.ok(colors[2][0]>245&&colors[2][1]>245&&colors[2][2]>245,'Unmatched back should be blank: '+colors[2]);
     await page.locator('#backArt').setInputFiles([]);
-    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('PDF pages loaded'),null,{timeout:20000});
+    await page.waitForFunction(()=>document.querySelector('#page').textContent.includes('/ 3')&&document.querySelector('#make_digital').disabled===false,null,{timeout:20000});
     assert.equal(await page.locator('#make_digital').isDisabled(),false);
     assert.equal(await page.locator('#print_pairing').inputValue(),'shared');
     assert.deepEqual(errors,[]);

@@ -351,8 +351,11 @@ async function refresh(){
     const out=$('canvas');out.width=cv.width;out.height=cv.height;
     out.getContext('2d').drawImage(cv,0,0);
     const total=showTemplate?(templateImage?1:template.numPages):art.numPages;
-    $('page').textContent=(showTemplate?'Template ':previewMode===1?'Source ': 'Finished card ')+
-      (showTemplate&&templateImage?1:n+1)+' / '+total;
+    $('page').textContent=separateBackCount&&!showTemplate
+      ?(n<separateFrontCount?'Front '+(n+1)+' / '+separateFrontCount:
+          'Back '+(n-separateFrontCount+1)+' / '+separateBackCount)
+      :(showTemplate?'Template ':previewMode===1?'Source ': 'Finished card ')+
+        (showTemplate&&templateImage?1:n+1)+' / '+total;
   }catch(e){if(sequence===previewSeq)$('status').textContent='Preview: '+e.message;}
   finally{
     // A preview renders into a second, persistent visible canvas. Release its
@@ -505,6 +508,12 @@ async function loadArtwork(e){
     }
     if(!check())return;
     await refresh();
+    // TrimBox probing reports a missing box as the final status. For separately
+    // imported backs, keep the more useful front/back pairing confirmation.
+    if(token===sourceLoadSeq&&separateBackCount&&!found&&!(template||templateImage))
+      $('status').textContent=separateFrontCount+' fronts and '+separateBackCount+
+        ' back page(s) loaded. '+(separateBackCount===1?'The back repeats on all cards.':
+          'Unmatched fronts print without backs.')+' Check the trim settings.';
     if(token===sourceLoadSeq&&converted&&!separateBackCount&&!found&&!(template||templateImage)){
       $('status').textContent=converted.filenames.length+' image cards loaded in numeric filename order'+
         (converted.backLast?', with the shared back placed last':'')+'. '+
