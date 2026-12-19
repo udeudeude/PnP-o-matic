@@ -2636,7 +2636,12 @@ test('drag artwork between front/back slots, including empty positions, while ro
       await page.mouse.move(sx,sy);
       await page.mouse.down();
       await page.mouse.move(sx+8,sy+8,{steps:5});
-      await page.mouse.move(b.x+b.width/2,b.y+b.height/2,{steps:18});
+      const tx=b.x+b.width/2,ty=b.y+b.height/2;
+      await page.mouse.move(tx,ty,{steps:18});
+      // WebKit may dispatch only dragenter when a gesture ends immediately.
+      // Continue moving inside the target so dragover can authorize the drop.
+      await page.mouse.move(tx+3,ty+3,{steps:4});
+      await page.mouse.move(tx,ty,{steps:4});
       await page.mouse.up();
     };
     await page.evaluate(()=>{
