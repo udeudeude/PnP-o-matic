@@ -72,6 +72,18 @@ test('front-only, back-only, missing individual backs, and nonuniform card art a
   assert.equal(mixed.pages[1].placements.length,2);
   const pdf=await PDFLib.PDFDocument.load(mixed.bytes);
   assert.equal(pdf.getPageCount(),2);
+  const blanks=await PrintExport.build({source,PDFLib,PrintLayout,cards:[
+    {frontPage:0,backPage:2},
+    {frontPage:null,backPage:2},
+    {frontPage:null,backPage:null},
+    {frontPage:1,backPage:null}
+  ]});
+  assert.deepEqual(blanks.pages.map(p=>p.side),['front','back']);
+  assert.equal(blanks.pages[0].placements.length,4,
+    'Completely empty positions still occupy physical slots');
+  assert.equal(blanks.pages[1].placements[1].physicalSlot,1,
+    'Back-only positions retain duplex mirroring');
+  assert.equal((await PDFLib.PDFDocument.load(blanks.bytes)).getPageCount(),2);
 });
 
 test('invalid pairings are rejected and abort propagates without yielding a partial PDF',async()=>{
