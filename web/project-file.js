@@ -16,7 +16,7 @@
   const settingIds=Object.freeze([
     'profile','left','right','top','bottom','radius','dpi',
     'print_paper','print_orientation','print_flip','print_cut',
-    'print_size','print_width','print_height','print_pairing','print_bleed','print_fit',
+    'print_size','print_width','print_height','print_pairing','print_bleed','print_fit','print_box',
     'back','copies','overrides','make_print','make_digital',
     'target_core','target_tabletop_simulator','target_tabletop_playground',
     'target_tabletopia','target_playingcards_io','target_screentop',
@@ -31,6 +31,7 @@
     print_size:['poker','source','bridge','euro','tarot','square','custom'],
     print_pairing:['shared','alternating','halves','separate'],
     print_bleed:['none','threeMillimeters'],print_fit:['fit','fill'],
+    print_box:['automatic','pdfAuto','trim','crop','bleed','media'],
     back:['none','last']
   };
   function bytes(value,limit,label){
@@ -46,7 +47,7 @@
     // Version-1 projects made before bleed and print fitting controls still open.
     if(!settings||typeof settings!=='object'||Array.isArray(settings))
       throw new TypeError('Project settings are incomplete or unsupported.');
-    const normalized={print_bleed:'none',print_fit:'fit',...settings};
+    const normalized={print_bleed:'none',print_fit:'fit',print_box:'automatic',...settings};
     if(Object.keys(normalized).length!==settingIds.length||
       Object.keys(normalized).some(id=>!settingIds.includes(id)))
       throw new TypeError('Project settings are incomplete or unsupported.');

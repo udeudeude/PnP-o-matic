@@ -11,7 +11,7 @@ function settings(overrides={}){
     dpi:'300',print_paper:'letter',print_orientation:'portrait',
     print_flip:'longEdge',print_cut:'edgeMarks',print_size:'poker',
     print_width:'63.5',print_height:'88.9',print_pairing:'shared',
-    print_bleed:'none',print_fit:'fit',
+    print_bleed:'none',print_fit:'fit',print_box:'automatic',
     back:'none',copies:'1',overrides:'1:3',make_print:true,make_digital:true,
     target_core:true,target_tabletop_simulator:true,target_tabletop_playground:true,
     target_tabletopia:true,target_playingcards_io:true,target_screentop:true,
@@ -196,4 +196,26 @@ test('portable projects remember bleed and print fitting, migrating old archives
   const invalidFit=await zip.generateAsync({type:'uint8array'});
   await assert.rejects(()=>Project.open(archiveFile(invalidFit),
     {JSZip,CardPairs:Pair}),/Invalid project setting: print_fit/);
+});
+
+test('portable projects preserve PDF print page box and old archives default safely',async()=>{
+  const source={pageCount:2,frontCount:0,backCount:0};
+  const cards=Pair.createEditor(Pair.fromPages(2)).cards();
+  const raw=await save(source,cards,{settings:{print_box:'trim'}});
+  const opened=await Project.open(archiveFile(raw),{JSZip,CardPairs:Pair});
+  assert.equal(opened.settings.print_box,'trim');
+  const autoSettings=Project.validSettings({...settings(),print_box:'pdfAuto'});
+  assert.equal(autoSettings.print_box,'pdfAuto');
+  const zip=await JSZip.loadAsync(raw),meta=JSON.parse(await zip.file('project.json').async('string'));
+  delete meta.settings.print_box;
+  zip.file('project.json',JSON.stringify(meta));
+  const previous=await Project.open(archiveFile(await zip.generateAsync({type:'uint8array'})),
+    {JSZip,CardPairs:Pair});
+  assert.equal(previous.settings.print_box,'automatic');
+  meta.settings.print_box='not-a-PDF-box';
+  zip.file('project.json',JSON.stringify(meta));
+  const invalidBytes=await zip.generateAsync({type:'uint8array'});
+  await assert.rejects(()=>Project.open(
+    archiveFile(invalidBytes),{JSZip,CardPairs:Pair}),
+    /Invalid project setting: print_box/);
 });

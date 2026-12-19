@@ -66,6 +66,7 @@ test('maps source pages and repeated backs into one editable shared PDF',async()
   assert.equal(output.settings.make_print,true);
   assert.equal(output.settings.make_digital,false);
   assert.equal(output.settings.print_fit,'fit');
+  assert.equal(output.settings.print_box,'pdfAuto');
   assert.equal(output.settings.left,'0');
   assert.equal(output.importedAssets,2);
 });
@@ -139,6 +140,7 @@ test('restores supported geometry and explicitly flags unsupported native behavi
   assert.equal(converted.settings.print_flip,'shortEdge');
   assert.equal(converted.settings.print_cut,'fullLines');
   assert.equal(converted.settings.print_fit,'fill');
-  assert.equal(converted.warnings.length,3);
+  assert.equal(converted.settings.print_box,'trim');
+  assert.equal(converted.warnings.length,2);
   assert.ok(converted.warnings.every(warning=>!warning.includes('Fill artwork')));
 });

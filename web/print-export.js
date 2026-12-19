@@ -66,7 +66,7 @@
     // insufficient bleed instead of exporting a deceptively white seam.
     const reach={left:insets.left*scale-dx,right:insets.right*scale-dx,
       bottom:insets.bottom*scale-dy,top:insets.top*scale-dy};
-    if(Object.values(reach).some(value=>value+0.001<bleed))
+    if(bleed>0&&Object.values(reach).some(value=>value+0.001<bleed))
       throw new RangeError('Source artwork does not extend far enough for the requested print bleed. Increase the source trim margin, use smaller bleed, or print without bleed.');
     const placement=CardLayout.rotatedFormPlacement(visible.width,visible.height,angle);
     return {
@@ -79,9 +79,50 @@
       reach
     };
   }
+  // In an explicit page-box mode, the selected box is the *cut* boundary.
+  // Embed the entire MediaBox, not the CropBox: artwork outside a restrictive
+  // CropBox may be needed for genuine bleed. This also keeps /Rotate correct.
+  const BOX_GETTERS=Object.freeze({
+    trim:'getTrimBox',crop:'getCropBox',bleed:'getBleedBox',media:'getMediaBox'
+  });
+  function sourceBounds(page,choice,trimInsets,CardLayout){
+    if(!CardLayout?.visibleBox||!CardLayout?.trimSourceBox||
+      !CardLayout?.sourceInsetsToDisplay)
+      throw new TypeError('Page-box printing requires CardLayout.');
+    const media=page.getMediaBox(),angle=page.getRotation().angle;
+    let selected;
+    if(choice==='automatic'){
+      const visible=CardLayout.visibleBox(media,page.getCropBox());
+      selected=CardLayout.trimSourceBox(visible,trimInsets,angle);
+    }else{
+      let box;
+      if(choice==='pdfAuto'){
+        const trim=page.getTrimBox(),crop=page.getCropBox();
+        // Match the original Mac automatic choice: PDFKit may synthesize
+        // TrimBox, so use it only when smaller than the effective CropBox.
+        const distinct=trim.width>0&&trim.height>0&&
+          trim.width<=crop.width&&trim.height<=crop.height&&
+          (Math.abs(trim.width-crop.width)>0.5||Math.abs(trim.height-crop.height)>0.5);
+        box=distinct?trim:crop;
+      }else box=page[BOX_GETTERS[choice]]();
+      // Explicit boxes follow PDF defaults (Trim/Bleed => Crop => Media).
+      // The MediaBox is the ultimate boundary for physical source artwork.
+      const rect=CardLayout.visibleBox(media,box);
+      selected={left:rect.x,bottom:rect.y,
+        right:rect.x+rect.width,top:rect.y+rect.height};
+    }
+    const raw={left:selected.left-media.x,
+      right:media.x+media.width-selected.right,
+      bottom:selected.bottom-media.y,
+      top:media.y+media.height-selected.top};
+    if(Object.values(raw).some(v=>v< -0.001))
+      throw new RangeError('Selected PDF page box extends beyond its MediaBox.');
+    return {visible:media,angle,
+      insets:CardLayout.sourceInsetsToDisplay(raw,angle)};
+  }
   async function build({source,PDFLib,PrintLayout,cards,paper='letter',
     orientation='portrait',flip='longEdge',cutStyle='edgeMarks',
-    cardWidth,cardHeight,fit='fit',bleed=0,trimInsets=null,CardLayout,
+    cardWidth,cardHeight,fit='fit',bleed=0,trimInsets=null,pageBox='automatic',CardLayout,
     signal,onProgress}){
     abortIfNeeded(signal);
     if(!source||typeof source.getPageCount!=='function'||
@@ -91,14 +132,28 @@
     if(!['fit','fill'].includes(fit))throw new RangeError('Fit must be fit or fill.');
     if(!Number.isFinite(bleed)||bleed<0||bleed>36)
       throw new RangeError('Print bleed must be between 0 and 36 PDF points.');
-    if(bleed>0&&(!trimInsets||!CardLayout))
-      throw new TypeError('Source bleed requires the original PDF, trim measurements and CardLayout.');
+    if(pageBox!=='automatic'&&pageBox!=='pdfAuto'&&
+      !Object.prototype.hasOwnProperty.call(BOX_GETTERS,pageBox))
+      throw new RangeError('Unknown PDF artwork page box.');
+    if(bleed>0&&pageBox==='automatic'&&!trimInsets)
+      throw new TypeError('Source bleed requires the original PDF and trim measurements.');
+    if((bleed>0||pageBox!=='automatic')&&!CardLayout)
+      throw new TypeError('Page-box printing requires CardLayout.');
     const pageCount=source.getPageCount();
     const meta=checkCards(cards,pageCount);
     // The first nonempty face is a safe default for custom card dimensions.
     const first=cards.find(c=>c.frontPage!==null||c.backPage!==null);
     const firstSource=source.getPage(first.frontPage??first.backPage);
-    const size={width:cardWidth??firstSource.getWidth(),height:cardHeight??firstSource.getHeight()};
+    // Native "PDF page size" means the chosen artwork boundary, not the
+    // MediaBox. Respect it when a source-sized print omits custom dimensions.
+    let sourceSize={width:firstSource.getWidth(),height:firstSource.getHeight()};
+    if(pageBox!=='automatic'){
+      const bounds=sourceBounds(firstSource,pageBox,null,CardLayout);
+      const trim=CardLayout.trimSourceBox(bounds.visible,bounds.insets,bounds.angle);
+      sourceSize=CardLayout.displaySize(trim.right-trim.left,
+        trim.top-trim.bottom,bounds.angle);
+    }
+    const size={width:cardWidth??sourceSize.width,height:cardHeight??sourceSize.height};
     const layout=PrintLayout.layout({cardWidth:size.width,cardHeight:size.height,
       paper,orientation,cutStyle,bleed});
     const pages=PrintLayout.pagePlan(meta.total,{fronts:meta.fronts,backs:meta.backs,flip,orientation});
@@ -124,11 +179,11 @@
         const sourceIndex=plan.side==='front'?card.frontPage:card.backPage;
         if(sourceIndex===null)continue;
         const frame=layout.frames[placement.physicalSlot];
-        if(bleed>0){
+        if(bleed>0||pageBox!=='automatic'){
           const original=source.getPage(sourceIndex);
-          const visible=CardLayout.visibleBox(original.getMediaBox(),original.getCropBox());
-          const geometry=originalPlacement({visible,angle:original.getRotation().angle,
-            insets:trimInsets,frame,bleed:layout.bleed,fit,CardLayout});
+          const bounds=sourceBounds(original,pageBox,trimInsets,CardLayout);
+          const geometry=originalPlacement({...bounds,
+            frame,bleed:layout.bleed,fit,CardLayout});
           // Page embedding preserves PDF vectors and rotation metadata is
           // handled explicitly. Clip each enlarged rectangle to its own gutter.
           if(!originalEmbeds.has(sourceIndex))
@@ -174,5 +229,5 @@
     return {bytes,cardCount:meta.total,sheetCount:Math.ceil(meta.total/9),
       pageCount:pages.length,scale:layout.scale,layout,pages};
   }
-  return Object.freeze({build,checkCards,originalPlacement});
+  return Object.freeze({build,checkCards,originalPlacement,sourceBounds});
 });
