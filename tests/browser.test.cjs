@@ -1810,7 +1810,7 @@ test('folder import and unsupported ZIP error remain recoverable', {timeout:9000
     await openImportPage(page,server);
     const invalid=new JSZip();invalid.file('README.txt','not a card');
     await page.locator('#art').setInputFiles({name:'invalid.zip',mimeType:'application/zip',buffer:await invalid.generateAsync({type:'nodebuffer'})});
-    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('ZIP has no PNG or JPEG cards'));
+    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('ZIP has no supported card images'));
     assert.equal(await page.locator('#export').isDisabled(),true);
     assert.equal(await page.locator('#guided-status').getAttribute('data-state'),'error');
     // A webkitdirectory picker must receive a real directory path in Playwright.
