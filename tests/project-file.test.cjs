@@ -1,0 +1,100 @@
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const JSZip=require('jszip');
+const Pair=require('../web/card-pairing.js');
+const Project=require('../web/project-file.js');
+
+function settings(overrides={}){
+  const values={
+    profile:'manual',left:'3',right:'3',top:'3',bottom:'3',radius:'3',
+    dpi:'300',print_paper:'letter',print_orientation:'portrait',
+    print_flip:'longEdge',print_cut:'edgeMarks',print_size:'poker',
+    print_width:'63.5',print_height:'88.9',print_pairing:'shared',
+    back:'none',copies:'1',overrides:'1:3',make_print:true,make_digital:true,
+    target_core:true,target_tabletop_simulator:true,target_tabletop_playground:true,
+    target_tabletopia:true,target_playingcards_io:true,target_screentop:true,
+    target_board_game_arena:true,target_virtualtabletop_io:true
+  };
+  return {...values,...overrides};
+}
+function archiveFile(binary){
+  const file=Buffer.from(binary);
+  file.size=file.byteLength;
+  return file;
+}
+const artwork=Buffer.from('%PDF-1.7\nA dummy test document, not rendered.\n');
+async function save(source,cards,opts={}){
+  return Project.save({artwork,source,cards,settings:settings(opts.settings),
+    template:opts.template??null,JSZip,CardPairs:Pair,outputType:'uint8array'});
+}
+test('editable project roundtrip retains reordered card identities and quantities',async()=>{
+  const initial=Pair.fromPages(3);
+  const editor=Pair.createEditor(initial);
+  editor.move(0,2);
+  editor.remove(1);
+  const bytes=await save({pageCount:3,frontCount:0,backCount:0},editor.cards());
+  const zip=await JSZip.loadAsync(bytes);
+  assert.ok(zip.file('artwork.pdf'));
+  assert.ok(zip.file('project.json'));
+  assert.equal(Object.keys(zip.files).length,2);
+  const result=await Project.open(archiveFile(bytes),{JSZip,CardPairs:Pair});
+  assert.deepEqual(result.cards.map(c=>c.sourceFace),[2,1]);
+  assert.deepEqual(result.cards.map(c=>c.frontPage),[1,0]);
+  assert.equal(result.settings.overrides,'1:3');
+  assert.equal(result.settings.print_flip,'longEdge');
+  assert.equal(Buffer.compare(Buffer.from(result.artwork),artwork),0);
+  const restored=Pair.createEditor(initial);
+  restored.restore(result.cards);
+  assert.deepEqual(restored.cards(),editor.cards());
+  restored.undo();
+  assert.deepEqual(restored.cards().map(c=>c.frontPage),[0,1,2]);
+});
+test('alternating, halves and separate print decks survive editing and reopen',async()=>{
+  const modes=[
+    {mode:'alternating',front:0,back:0,total:5},
+    {mode:'halves',front:0,back:0,total:5},
+    {mode:'separate',front:3,back:2,total:5}
+  ];
+  for(const item of modes){
+    const original=item.mode==='separate'?
+      Pair.fromSeparate(item.front,item.back):Pair.fromPages(item.total,item.mode);
+    const editor=Pair.createEditor(original);
+    editor.move(0,1,'back');
+    const raw=await save({pageCount:item.total,frontCount:item.front,backCount:item.back},
+      editor.cards(),{settings:{print_pairing:item.mode,make_digital:false}});
+    const opened=await Project.open(archiveFile(raw),{JSZip,CardPairs:Pair});
+    assert.deepEqual(opened.cards,editor.cards());
+    assert.equal(opened.source.backCount,item.back);
+  }
+});
+test('reopen embeds a manufacturer template, including binary artwork',async()=>{
+  const template={name:'die-line.png',type:'image/png',bytes:new Uint8Array([137,80,78,71])};
+  const binary=await save({pageCount:3,frontCount:0,backCount:0},
+    Pair.createEditor(Pair.fromPages(3)).cards(),{template});
+  const opened=await Project.open(archiveFile(binary),{JSZip,CardPairs:Pair});
+  assert.equal(opened.template.name,template.name);
+  assert.equal(opened.template.type,template.type);
+  assert.deepEqual([...opened.template.bytes],[137,80,78,71]);
+});
+test('project rejects bogus format, malformed archives and out-of-range references',async()=>{
+  const cards=Pair.createEditor(Pair.fromPages(3)).cards();
+  const source={pageCount:3,frontCount:0,backCount:0};
+  const raw=await save(source,cards);
+  const broken=await JSZip.loadAsync(raw);
+  const manifest=JSON.parse(await broken.file('project.json').async('string'));
+  manifest.cards[0].frontPage=999;
+  broken.file('project.json',JSON.stringify(manifest));
+  await assert.rejects(()=>Project.open(archiveFile(await broken.generateAsync({type:'uint8array'})),
+    {JSZip,CardPairs:Pair}),/outside the original deck/);
+  assert.throws(()=>Pair.createEditor(Pair.fromPages(3)).restore([...cards,cards[0]]),
+    /original cards/);
+  assert.throws(()=>Pair.createEditor(Pair.fromPages(3)).restore([cards[0],cards[0]]),
+    /duplicate/);
+  await assert.rejects(()=>Project.open({size:0},{JSZip,CardPairs:Pair}),/empty or too large/);
+  await assert.rejects(()=>Project.save({
+    artwork,source,cards,settings:{...settings(),print_size:'invalid'},
+    JSZip,CardPairs:Pair,outputType:'uint8array'
+  }),/Invalid project setting/);
+  assert.equal(Project.settingIds.length,Object.keys(settings()).length);
+});
