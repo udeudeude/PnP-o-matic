@@ -1872,8 +1872,11 @@ test('half-deck and alternating page imports produce distinct duplex backs', {ti
     }
     await page.locator('#make_print').uncheck();
     await page.locator('#make_digital').check();
+    assert.equal(await page.locator('#back').isDisabled(),true,
+      'A paired digital deck must not offer an unrelated shared-back selector.');
+    await page.locator('#print_pairing').selectOption('shared');
     assert.equal(await page.locator('#back').isDisabled(),false,
-      'Returning to digital-only must restore the common-back selector.');
+      'Returning to shared page order must restore the common-back selector.');
     assert.deepEqual(errors,[]);
   }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
 });
@@ -1908,7 +1911,7 @@ test('separate front and back PDFs print correctly and preserve blank unmatched 
     await page.waitForFunction(()=>document.querySelector('#page').textContent==='Back 1 / 2');
     assert.equal(await page.locator('#make_print').isChecked(),true);
     assert.equal(await page.locator('#make_digital').isChecked(),false);
-    assert.equal(await page.locator('#make_digital').isDisabled(),true);
+    assert.equal(await page.locator('#make_digital').isDisabled(),false);
     assert.match(await page.locator('#quantitySummary').textContent(),/3 cards across 3 faces/);
     assert.equal(await page.locator('#export').isDisabled(),false);
     const dl=page.waitForEvent('download',{timeout:50000});
@@ -1933,6 +1936,133 @@ test('separate front and back PDFs print correctly and preserve blank unmatched 
     assert.equal(await page.locator('#back').isDisabled(),false);
     assert.equal(await page.locator('#print_pairing').inputValue(),'shared');
     assert.deepEqual(errors,[]);
+  }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
+});
+
+test('distinct and missing backs survive a combined print and digital export', {timeout:120000},async()=>{
+  const server=await serve(),browser=await browserType.launch({headless:true,
+    ...(browserType===chromium?{args:['--no-sandbox']}:{})});
+  try{
+    const page=await browser.newPage({acceptDownloads:true}),errors=[];
+    page.on('pageerror',err=>errors.push(String(err)));
+    await openImportPage(page,server);
+    const makePdf=async colors=>{
+      const pdf=await PDFLib.PDFDocument.create();
+      for(const c of colors){
+        const p=pdf.addPage([180,252]);
+        p.drawRectangle({x:0,y:0,width:180,height:252,color:PDFLib.rgb(...c)});
+      }
+      return Buffer.from(await pdf.save());
+    };
+    await page.locator('#art').setInputFiles({name:'fronts.pdf',mimeType:'application/pdf',
+      buffer:await makePdf([[.9,.1,.1],[.1,.9,.1],[.1,.1,.9]])});
+    await page.waitForFunction(()=>!document.querySelector('#saveProject').disabled);
+    await page.locator('#backArt').setInputFiles({name:'backs.pdf',mimeType:'application/pdf',
+      buffer:await makePdf([[.95,.8,.1],[.6,.2,.8]])});
+    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('3 fronts and 2 back page(s) loaded'),
+      null,{timeout:25000});
+    await page.locator('#guided-advanced').evaluate(el=>el.open=true);
+    assert.equal(await page.locator('#make_digital').isDisabled(),false);
+    await page.locator('#make_digital').check();
+    for(const name of ['tabletop_simulator','tabletop_playground','tabletopia','playingcards_io',
+      'screentop','board_game_arena','virtualtabletop_io'])
+      await page.locator('#target_'+name).uncheck();
+    const dl=page.waitForEvent('download',{timeout:90000});
+    await page.locator('#export').click();
+    const download=await dl;
+    assert.match(download.suggestedFilename(),/outputs\.zip$/);
+    const zip=await JSZip.loadAsync(fs.readFileSync(await download.path()));
+    const manifest=JSON.parse(await zip.file('manifest.json').async('string'));
+    assert.equal(manifest.has_individual_backs,true);
+    assert.equal(manifest.has_shared_back,false);
+    assert.deepEqual(manifest.source_page_by_face,[1,2,3]);
+    assert.deepEqual(manifest.source_page_by_back,[4,5,null]);
+    assert.deepEqual(manifest.trimmed_pdf_source_pages,[1,2,3,4,5]);
+    assert.ok(zip.file('individual-backs/back-001.png'));
+    assert.ok(zip.file('individual-backs/back-002.png'));
+    assert.equal(zip.file('individual-backs/back-003.png'),null);
+    assert.equal(zip.file('individual-cards/shared-back.png'),null);
+    const map=await zip.file('card-map.csv').async('string');
+    assert.match(map,/face,front_png,back_png,copies,first_instance,last_instance/);
+    assert.match(map,/3,card-003.png,,1,3,3/);
+    const one=PNG.sync.read(await zip.file('individual-backs/back-001.png').async('nodebuffer'));
+    const two=PNG.sync.read(await zip.file('individual-backs/back-002.png').async('nodebuffer'));
+    const center=image=>pixel(image,Math.floor(image.width/2),Math.floor(image.height/2));
+    assert.ok(center(one)[0]>200&&center(one)[1]>160&&center(one)[2]<100,
+      'First back lost its artwork: '+center(one));
+    assert.ok(center(two)[0]>130&&center(two)[2]>160,'Second back lost its artwork: '+center(two));
+    assert.equal((await PDFLib.PDFDocument.load(await zip.file('trimmed-cards.pdf').async('nodebuffer'))).getPageCount(),5);
+    assert.ok(zip.file('print/duplex-nine-up.pdf'));
+    assert.match(await zip.file('README.txt').async('string'),/different backs for different cards/);
+    assert.deepEqual(errors,[]);
+  }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
+});
+
+test('alternating front and back page order supports digital-only export', {timeout:120000},async()=>{
+  const server=await serve(),browser=await browserType.launch({headless:true,
+    ...(browserType===chromium?{args:['--no-sandbox']}:{})});
+  try{
+    const page=await browser.newPage({acceptDownloads:true});
+    await openImportPage(page,server);
+    await page.locator('#art').setInputFiles(Array.from({length:5},(_,i)=>({
+      name:'card-'+(i+1)+'.png',mimeType:'image/png',
+      buffer:generatedCard([25+i*35,60,150])
+    })));
+    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('image cards loaded'),
+      null,{timeout:30000});
+    await page.locator('#guided-advanced').evaluate(el=>el.open=true);
+    await page.locator('#print_pairing').selectOption('alternating');
+    await page.locator('#make_digital').check();
+    await page.locator('#make_print').uncheck();
+    for(const name of ['tabletop_simulator','tabletop_playground','tabletopia','playingcards_io',
+      'screentop','board_game_arena','virtualtabletop_io'])
+      await page.locator('#target_'+name).uncheck();
+    assert.equal(await page.locator('#export').isDisabled(),false);
+    const dl=page.waitForEvent('download',{timeout:90000});
+    await page.locator('#export').click();
+    const download=await dl;
+    assert.match(download.suggestedFilename(),/digital-cards\.zip$/);
+    const archive=await JSZip.loadAsync(fs.readFileSync(await download.path()));
+    const manifest=JSON.parse(await archive.file('manifest.json').async('string'));
+    assert.deepEqual(manifest.source_page_by_face,[1,3,5]);
+    assert.deepEqual(manifest.source_page_by_back,[2,4,null]);
+    const back=PNG.sync.read(await archive.file('individual-backs/back-001.png').async('nodebuffer'));
+    assert.ok(Math.abs(pixel(back,Math.floor(back.width/2),Math.floor(back.height/2))[0]-60)<15);
+    assert.equal(archive.file('individual-backs/back-003.png'),null);
+  }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
+});
+
+test('online tabletop assets retain real individual backs instead of silently using the placeholder', {timeout:120000},async()=>{
+  const server=await serve(),browser=await browserType.launch({headless:true,
+    ...(browserType===chromium?{args:['--no-sandbox']}:{})});
+  try{
+    const page=await browser.newPage({acceptDownloads:true});
+    await openImportPage(page,server);
+    await page.locator('#art').setInputFiles([
+      {name:'card-1.png',mimeType:'image/png',buffer:generatedCard([210,30,40])},
+      {name:'card-2.png',mimeType:'image/png',buffer:generatedCard([30,50,210])},
+      {name:'card-3.png',mimeType:'image/png',buffer:generatedCard([50,210,40])}
+    ]);
+    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('image cards loaded'),
+      null,{timeout:30000});
+    await page.locator('#guided-advanced').evaluate(el=>el.open=true);
+    await page.locator('#print_pairing').selectOption('alternating');
+    await page.locator('#make_digital').check();
+    await page.locator('#make_print').uncheck();
+    const dl=page.waitForEvent('download',{timeout:90000});
+    await page.locator('#export').click();
+    const zip=await JSZip.loadAsync(fs.readFileSync(await (await dl).path()));
+    const meta=JSON.parse(await zip.file('manifest.json').async('string'));
+    assert.equal(meta.has_individual_backs,true);
+    assert.deepEqual(meta.source_page_by_back,[2,null]);
+    assert.ok(zip.file('individual-backs/back-001.png'));
+    assert.equal(zip.file('individual-backs/back-002.png'),null);
+    for(const platform of ['tabletop-simulator','screentop','tabletop-playground',
+      'tabletopia','playingcards-io','board-game-arena','virtualtabletop-io']){
+      assert.ok(zip.file(platform+'/back.png'),platform+' must retain a grid placeholder');
+      assert.match(await zip.file(platform+'/README.txt').async('string'),/PLACEHOLDER/);
+    }
+    assert.match(await zip.file('README.txt').async('string'),/manual deck grouping or separate decks/);
   }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
 });
 
