@@ -201,3 +201,98 @@ test('manufacturer image preflight rejects dimension bombs before any browser de
   const info=ImageSource.inspectImageHeader(new Uint8Array(await image.arrayBuffer()),image);
   assert.deepEqual([info.displayWidth,info.displayHeight],[1125,825]);
 });
+
+
+function alternatePicture(name,id){
+  const [width,height]=images[id],ext=name.slice(name.lastIndexOf('.')+1);
+  let bytes;
+  if(ext==='bmp'){
+    bytes=new Uint8Array(54);bytes.set([66,77],0);
+    const v=new DataView(bytes.buffer);v.setUint32(14,40,true);
+    v.setInt32(18,width,true);v.setInt32(22,height,true);
+  }else if(ext==='webp'){
+    bytes=new Uint8Array(30);
+    bytes.set(Buffer.from('RIFF'),0);bytes.set(Buffer.from('WEBPVP8X'),8);
+    const w=width-1,h=height-1;
+    bytes.set([w&255,w>>8&255,w>>16,h&255,h>>8&255,h>>16],24);
+  }else if(ext==='tiff'){
+    bytes=new Uint8Array(38);bytes.set([73,73,42,0,8,0,0,0,2,0],0);
+    const v=new DataView(bytes.buffer);
+    for(const [n,value] of [[0,width],[1,height]]){
+      const pos=10+n*12;
+      v.setUint16(pos,256+n,true);v.setUint16(pos+2,4,true);
+      v.setUint32(pos+4,1,true);v.setUint32(pos+8,value,true);
+    }
+  }else if(ext==='heic'){
+    bytes=new Uint8Array(48);
+    bytes.set(Buffer.from('ftyp'),4);
+    bytes.set(Buffer.from('ispe'),24);
+    const v=new DataView(bytes.buffer);
+    v.setUint32(20,20);v.setUint32(32,width);v.setUint32(36,height);
+  }else throw Error('Unexpected test format '+ext);
+  return {name,size:bytes.length,type:'',arrayBuffer:async()=>bytes.buffer};
+}
+
+test('BMP, WebP, TIFF and HEIC decode to lossless PNG in the same card order',async()=>{
+  const mock=fakePDF(),seen=[];
+  const convert=async(raw,file)=>{
+    seen.push(file.name);
+    assert.deepEqual(ImageSource.rasterHeader(raw,ImageSource.kind(file)),
+      {width:825,height:1125});
+    return new Uint8Array(await picture('normalized.png',1).arrayBuffer());
+  };
+  const files=[
+    alternatePicture('card-10.webp',1),alternatePicture('card-2.bmp',1),
+    alternatePicture('back.heic',1),alternatePicture('card-3.tiff',1)
+  ];
+  const result=await ImageSource.toPdf(files,mock,{decodeRaster:convert});
+  assert.deepEqual(result.filenames,
+    ['card-2.bmp','card-3.tiff','card-10.webp','back.heic']);
+  assert.deepEqual(seen,result.filenames);
+  assert.equal(result.backLast,true);
+  assert.equal(mock.pages.length,4);
+  assert.deepEqual(mock.inputs,[['png',1],['png',1],['png',1],['png',1]]);
+  assert.equal(result.width,825);assert.equal(result.height,1125);
+  assert.equal(ImageSource.kind({name:'photo.HEIF',type:'application/octet-stream'}),'heic');
+  assert.equal(ImageSource.kind({name:'art.pdf',type:'image/tiff'}),'pdf');
+});
+
+test('alternate raster preflight blocks implausible pixels and corrupt headers before decode',async()=>{
+  for(const name of ['bad.bmp','bad.webp','bad.tiff','bad.heic']){
+    const f=alternatePicture(name,1),bytes=new Uint8Array(await f.arrayBuffer());
+    bytes[0]=0; // BMP, TIFF and WebP broken; HEIC ftyp is checked separately
+    if(name.endsWith('heic'))bytes[4]=0;
+    let called=0;
+    await assert.rejects(()=>ImageSource.toPdf([{
+      ...f,arrayBuffer:async()=>bytes.buffer
+    }],fakePDF(),{decodeRaster:async()=>{called++;return []}}),/Invalid/);
+    assert.equal(called,0);
+  }
+  for(const name of ['huge.bmp','huge.webp','huge.tiff','huge.heic']){
+    const f=alternatePicture(name,1),bytes=new Uint8Array(await f.arrayBuffer());
+    const view=new DataView(bytes.buffer);
+    if(name.endsWith('.bmp'))view.setInt32(18,60000,true);
+    if(name.endsWith('.webp'))bytes.set([255,255,0],24);
+    if(name.endsWith('.tiff'))view.setUint32(18,60000,true);
+    if(name.endsWith('.heic'))view.setUint32(32,60000);
+    await assert.rejects(()=>ImageSource.toPdf([{
+      ...f,arrayBuffer:async()=>bytes.buffer
+    }],fakePDF(),{decodeRaster:async()=>{throw Error('Should not decode');}}),
+      /50-million-pixel limit/);
+  }
+});
+
+test('alternate image conversion checks actual decoded size, cancellation and format failures',async()=>{
+  const source=alternatePicture('front.webp',1);
+  await assert.rejects(()=>ImageSource.toPdf([source],fakePDF(),{
+    decodeRaster:async()=>new Uint8Array(await picture('wrong.png',3).arrayBuffer())
+  }),/Decoded image dimensions differ/);
+  await assert.rejects(()=>ImageSource.toPdf([source],fakePDF(),{
+    decodeRaster:async()=>{throw Error('Decoder does not support WebP');}
+  }),/Decoder does not support WebP/);
+  await assert.rejects(()=>ImageSource.toPdf([source],fakePDF(),{
+    isCancelled:()=>true,decodeRaster:async()=>{throw Error('Must not be called');}
+  }),{name:'AbortError'});
+  assert.throws(()=>ImageSource.orderedFiles([source,picture('front.webp',1)]),/Duplicate/);
+  assert.equal(ImageSource.isImageFile({name:'source.svg'}),false);
+});
