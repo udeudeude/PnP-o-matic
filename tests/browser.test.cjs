@@ -2272,6 +2272,9 @@ test('card editor thumbnails show actual paired fronts and backs after reorder a
     approximately(colors[0][1],palette[1]);
     approximately(colors[1][0],palette[2]);
     approximately(colors[1][1],palette[3]);
+    await page.getByRole('button',{name:'Inspect card 1 back'}).click();
+    await page.waitForFunction(()=>document.querySelector('#page').textContent.includes('Finished card 2 / 4'),
+      null,{timeout:12000});
     await page.getByRole('button',{name:'Move card 1 down'}).click();
     await ready();
     colors=await actual();
