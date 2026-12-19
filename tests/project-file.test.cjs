@@ -122,3 +122,23 @@ test('portable project preserves independent front moves and arbitrary front/bac
   await assert.rejects(()=>Project.open(archiveFile(broken),
     {JSZip,CardPairs:Pair}),/outside the imported source/);
 });
+
+test('portable project preserves more editable native slots than unique artwork pages',async()=>{
+  const cards=Pair.createEditor([
+    {frontPage:0,backPage:1,copies:1},
+    {frontPage:0,backPage:1,copies:1},
+    {frontPage:0,backPage:null,copies:1}
+  ],2).cards();
+  const source={pageCount:2,frontCount:0,backCount:0,originalCardCount:3};
+  const bytes=await save(source,cards);
+  const restored=await Project.open(archiveFile(bytes),{JSZip,CardPairs:Pair});
+  const editor=Pair.createEditor(Array.from({length:3},()=>({
+    frontPage:0,backPage:null,copies:1
+  })),2);
+  editor.restore(restored.cards);
+  assert.equal(editor.cards().length,3);
+  assert.deepEqual(editor.cards(),cards);
+  assert.equal(restored.source.originalCardCount,3);
+  await assert.rejects(()=>save({...source,originalCardCount:2},cards),/original cards/);
+  await assert.rejects(()=>save({...source,originalCardCount:10001},cards),/Invalid original card count/);
+});
