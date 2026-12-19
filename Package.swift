@@ -8,6 +8,7 @@ let package = Package(
     products: [
         .library(name: "PnPCore", targets: ["PnPCore"]),
         .executable(name: "PnPOMaticApp", targets: ["PnPOMaticApp"]),
+        .executable(name: "PnPUnifiedMacHost", targets: ["PnPUnifiedMacHost"]),
     ],
     targets: [
         .target(name: "PnPCore"),
@@ -15,6 +16,7 @@ let package = Package(
             name: "PnPOMaticApp",
             dependencies: ["PnPCore"]
         ),
+        .executableTarget(name: "PnPUnifiedMacHost"),
         .testTarget(
             name: "PnPCoreTests",
             dependencies: ["PnPCore"]
