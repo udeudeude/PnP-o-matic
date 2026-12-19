@@ -156,7 +156,7 @@ test('source page bounds and saved card identity remain validated after slot edi
   const reopened=P.createEditor(initial,4);
   assert.equal(reopened.restore(saved),true,'Front-only move must remain saveable');
   assert.deepEqual(reopened.cards(),saved);
-  assert.throws(()=>editor.replace(0,'front',null),/outside the imported artwork/);
+  assert.equal(editor.replace(0,'front',null),true,'Clearing a front creates a real blank slot');
   assert.throws(()=>editor.replace(0,'front',4),/outside the imported artwork/);
   assert.throws(()=>editor.replace(0,'back',-1),/outside the imported artwork/);
   assert.throws(()=>editor.replace(0,'left',1),/Choose a front or back/);
@@ -170,6 +170,29 @@ test('source page bounds and saved card identity remain validated after slot edi
   assert.deepEqual(reopened.cards(),saved,'Rejected edits leave current deck unchanged');
 });
 
+
+test('blank-front and back-only slots can be edited, moved and restored without artwork invention',()=>{
+  const original=[
+    {frontPage:null,backPage:1,copies:1},
+    {frontPage:null,backPage:null,copies:1},
+    {frontPage:0,backPage:null,copies:1}
+  ];
+  const editor=P.createEditor(original,2);
+  assert.deepEqual(editor.cards().map(c=>c.frontPage),[null,null,0]);
+  assert.equal(editor.copyFill(2,0,'front'),true);
+  assert.deepEqual(editor.cards().map(c=>c.frontPage),[0,0,0]);
+  assert.equal(editor.undo(),true);
+  assert.deepEqual(editor.cards().map(c=>c.frontPage),[null,null,0]);
+  assert.equal(editor.move(0,2,'pair'),true);
+  const saved=editor.cards();
+  const restored=P.createEditor(original,2);
+  restored.restore(saved);
+  assert.deepEqual(restored.cards(),saved);
+  assert.equal(restored.replace(0,'front',null),true);
+  assert.equal(restored.replace(0,'back',null),false);
+  assert.throws(()=>restored.replace(0,'front',2),/outside the imported artwork/);
+  assert.equal(P.createEditor([{frontPage:null,backPage:null,copies:1}],2).cards()[0].frontPage,null);
+});
 
 test('native-style range fill copies only into blank backs and is one Undo step',()=>{
   const initial=[
