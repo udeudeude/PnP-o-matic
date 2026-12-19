@@ -228,6 +228,16 @@ test('explicit PDF page boxes bypass a restrictive CropBox without rasterizing',
     assert.equal((await PDFLib.PDFDocument.load(pdf.bytes)).getPageCount(),1);
     assert.ok(pdf.bytes.length>100);
   }
+  // The native "PDF page size" preset must use the chosen boundary, not
+  // the document MediaBox or the digital trim size.
+  const nativeSize=await PrintExport.build({...options,pageBox:'trim',
+    cardWidth:undefined,cardHeight:undefined});
+  assert.deepEqual(nativeSize.layout.requestedCardSize,{width:140,height:212});
+  page.setRotation(PDFLib.degrees(90));
+  const rotatedSize=await PrintExport.build({...options,pageBox:'trim',
+    cardWidth:undefined,cardHeight:undefined});
+  assert.deepEqual(rotatedSize.layout.requestedCardSize,{width:212,height:140});
+  page.setRotation(PDFLib.degrees(0));
   const sourceBleed=await PrintExport.build({...options,pageBox:'crop',
     bleed:3*PrintLayout.MM});
   assert.ok(sourceBleed.bytes.length>100);
