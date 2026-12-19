@@ -1651,3 +1651,85 @@ test('600-dpi shared back is bounded for platform-only decks without a redundant
     await new Promise(resolve=>server.close(resolve));
   }
 });
+
+
+function generatedCard(color) {
+  const width=300,height=420,image=new PNG({width,height});
+  for(let i=0;i<width*height;i++){
+    const offset=i*4;
+    image.data[offset]=color[0];
+    image.data[offset+1]=color[1];
+    image.data[offset+2]=color[2];
+    image.data[offset+3]=255;
+  }
+  return PNG.sync.write(image);
+}
+async function openImportPage(page,server) {
+  const libs={
+    'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js':'node_modules/pdfjs-dist/build/pdf.min.js',
+    'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js':'node_modules/pdfjs-dist/build/pdf.worker.min.js',
+    'https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js':'node_modules/pdf-lib/dist/pdf-lib.min.js',
+    'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js':'node_modules/jszip/dist/jszip.min.js'
+  };
+  for(const [url,file] of Object.entries(libs))await page.route(url,route=>route.fulfill({path:path.join(root,file)}));
+  await page.goto('http://127.0.0.1:'+server.address().port+'/',{waitUntil:'load'});
+}
+test('guided workflow and ZIP deck import preserve natural ordering, shared back, and download', {timeout:90000},async()=>{
+  const server=await serve(),browser=await browserType.launch({headless:true,...(browserType===chromium?{args:['--no-sandbox']}:{})});
+  try{
+    const page=await browser.newPage({acceptDownloads:true});
+    const errors=[];page.on('pageerror',err=>errors.push(String(err)));
+    await openImportPage(page,server);
+    assert.equal(await page.locator('#guided-advanced').evaluate(el=>el.open),false);
+    assert.equal(await page.locator('#guided-source h2').textContent(),'1. Add your cards');
+    assert.equal(await page.locator('#guided-preview h2').textContent(),'2. Check the cut');
+    assert.equal(await page.locator('#guided-export h2').textContent(),'3. Download');
+    const archive=new JSZip();
+    archive.file('cards/card-10.png',generatedCard([20,50,180]));
+    archive.file('cards/back.png',generatedCard([190,30,50]));
+    archive.file('cards/card-2.png',generatedCard([40,180,70]));
+    const bytes=await archive.generateAsync({type:'nodebuffer',compression:'DEFLATE'});
+    await page.locator('#art').setInputFiles({name:'cards.zip',mimeType:'application/zip',buffer:bytes});
+    await page.waitForFunction(()=>document.querySelector('#export').disabled===false,{timeout:30000});
+    assert.equal(await page.locator('#back').inputValue(),'last');
+    assert.ok((await page.locator('#status').textContent()).includes('3 image cards'));
+    assert.ok((await page.locator('#guided-status').textContent()).includes('Cards selected'));
+    // Explicitly use the advanced controls, without making the ordinary workflow noisy.
+    await page.locator('#guided-advanced').evaluate(el=>{el.open=true;});
+    await page.locator('#dpi').fill('72');
+    await page.locator('#dpi').dispatchEvent('change');
+    for(const name of ['tabletop_simulator','tabletop_playground','tabletopia','playingcards_io','screentop','board_game_arena','virtualtabletop_io'])
+      await page.locator('#target_'+name).uncheck();
+    const waiting=page.waitForEvent('download',{timeout:50000});
+    await page.locator('#export').click();
+    const actual=await JSZip.loadAsync(fs.readFileSync(await (await waiting).path()));
+    const manifest=JSON.parse(await actual.file('manifest.json').async('string'));
+    assert.equal(manifest.faces,2);
+    assert.equal(manifest.has_common_back,true);
+    assert.ok(actual.file('individual-cards/card-001.png'));
+    assert.ok(actual.file('individual-cards/shared-back.png'));
+    assert.deepEqual(errors,[]);
+  }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
+});
+test('folder import and unsupported ZIP error remain recoverable', {timeout:90000},async()=>{
+  const server=await serve(),browser=await browserType.launch({headless:true,...(browserType===chromium?{args:['--no-sandbox']}:{})});
+  try{
+    const page=await browser.newPage();
+    const errors=[];page.on('pageerror',err=>errors.push(String(err)));
+    await openImportPage(page,server);
+    const invalid=new JSZip();invalid.file('README.txt','not a card');
+    await page.locator('#art').setInputFiles({name:'invalid.zip',mimeType:'application/zip',buffer:await invalid.generateAsync({type:'nodebuffer'})});
+    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('ZIP has no PNG or JPEG cards'));
+    assert.equal(await page.locator('#export').isDisabled(),true);
+    assert.equal(await page.locator('#guided-status').getAttribute('data-state'),'error');
+    await page.locator('#folder').setInputFiles([
+      {name:'card-10.png',mimeType:'image/png',buffer:generatedCard([10,10,100])},
+      {name:'card-2.png',mimeType:'image/png',buffer:generatedCard([10,100,10])},
+      {name:'back.png',mimeType:'image/png',buffer:generatedCard([100,10,10])}
+    ]);
+    await page.waitForFunction(()=>document.querySelector('#export').disabled===false,{timeout:30000});
+    assert.equal(await page.locator('#back').inputValue(),'last');
+    assert.ok((await page.locator('#status').textContent()).includes('3 image cards'));
+    assert.deepEqual(errors,[]);
+  }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
+});
