@@ -73,6 +73,10 @@ test('full PDF-to-ZIP workflow with true-alpha corners and TTS-friendly texture'
     };
     for(const [url,file] of Object.entries(libs))await page.route(url,route=>route.fulfill({path:path.join(root,file)}));
     await page.goto('http://127.0.0.1:'+server.address().port+'/',{waitUntil:'load'});
+    assert.equal(await page.locator('#export').textContent(),'Make digital cards');
+    await page.locator('#make_print').check();
+    assert.equal(await page.locator('#export').textContent(),'Make printable and digital files');
+    await page.locator('#make_print').uncheck();
     // Legacy acceptance scenarios exercise advanced controls explicitly.
     await page.locator('#guided-advanced').evaluate(el=>{el.open=true;});
     await page.locator('#art').setInputFiles({name:'example.pdf',mimeType:'application/pdf',buffer:await fixture(true)});
@@ -1749,6 +1753,7 @@ test('a print-only ZIP contains real nine-up duplex PDF sheets without digital e
     await openImportPage(page,server);
     await page.locator('#make_digital').uncheck();
     await page.locator('#make_print').check();
+    assert.equal(await page.locator('#export').textContent(),'Make printable PDF');
     const archive=new JSZip();
     for(let i=1;i<=10;i++)archive.file('card-'+i+'.png',generatedCard([10+i*13,80,140]));
     archive.file('back.png',generatedCard([190,40,25]));
