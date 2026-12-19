@@ -104,7 +104,9 @@
     if(!JSZip||!CardPairs)throw new TypeError('Project ZIP and pair editor are required.');
     if(!file||!Number.isFinite(file.size)||file.size<=0||file.size>MAX_ARCHIVE)
       throw new RangeError('Project archive is empty or too large (350 MB maximum).');
-    const zip=await JSZip.loadAsync(file,{checkCRC32:true});
+    // Check advertised expanded sizes before extracting archive members. JSZip's
+    // CRC pass would decompress untrusted oversized input before these checks.
+    const zip=await JSZip.loadAsync(file,{checkCRC32:false});
     const names=Object.keys(zip.files);
     if(names.length<2||names.length>3||names.some(name=>
       !['project.json','artwork.pdf','template'].includes(name)||zip.files[name].dir))
