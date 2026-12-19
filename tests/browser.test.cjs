@@ -1870,6 +1870,10 @@ test('half-deck and alternating page imports produce distinct duplex backs', {ti
       assert.ok(Math.abs(pixel[0]-red)<15,mode+' back was incorrect: '+pixel);
       assert.ok(Math.abs(pixel[1]-80)<12,mode+' back was incorrect: '+pixel);
     }
+    await page.locator('#make_print').uncheck();
+    await page.locator('#make_digital').check();
+    assert.equal(await page.locator('#back').isDisabled(),false,
+      'Returning to digital-only must restore the common-back selector.');
     assert.deepEqual(errors,[]);
   }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
 });

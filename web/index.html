@@ -594,9 +594,11 @@ for(const name of CardExporter.targetNames)
 for(const id of ['make_print','make_digital','print_paper','print_orientation','print_flip','print_cut','print_size','print_width','print_height','print_pairing']){
   $(id).addEventListener('change',()=>{
     if(id==='print_size')$('print_custom').hidden=$('print_size').value!=='custom';
+    if(id==='make_print')
+      $('back').disabled=$('make_print').checked&&$('print_pairing').value!=='shared';
     if(id==='print_pairing'){
       const paired=$('print_pairing').value!=='shared';
-      $('back').disabled=paired;
+      $('back').disabled=paired&&$('make_print').checked;
       if(paired){
         $('make_print').checked=true;$('make_digital').checked=false;
         $('make_print').dispatchEvent(new Event('change'));
