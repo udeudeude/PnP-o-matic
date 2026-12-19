@@ -110,6 +110,26 @@
       const next=snapshot();next.splice(index,1);
       return commit(next);
     }
+    function restore(savedCards){
+      if(!Array.isArray(savedCards)||savedCards.length<1||
+        savedCards.length>original.length)
+        throw new RangeError('Saved deck must contain 1 to N original cards.');
+      const allowedBacks=new Set(original.map(card=>card.backPage));
+      const seen=new Set();
+      const next=savedCards.map(card=>{
+        if(!card||!Number.isSafeInteger(card.sourceFace)||
+          card.sourceFace<1||card.sourceFace>original.length||
+          seen.has(card.sourceFace))
+          throw new RangeError('Invalid or duplicate saved card identity.');
+        seen.add(card.sourceFace);
+        const base=original[card.sourceFace-1];
+        if(card.frontPage!==base.frontPage||
+          !allowedBacks.has(card.backPage))
+          throw new RangeError('Saved card refers to artwork outside the original deck.');
+        return {...base,backPage:card.backPage};
+      });
+      return commit(next);
+    }
     function undo(){
       if(!past.length)return false;
       future.push(snapshot());current=past.pop();return true;
@@ -119,7 +139,7 @@
       past.push(snapshot());current=future.pop();return true;
     }
     return Object.freeze({
-      cards:snapshot,move,remove,undo,redo,
+      cards:snapshot,move,remove,undo,redo,restore,
       originalCount:()=>original.length,
       canUndo:()=>past.length>0,canRedo:()=>future.length>0,
       isDirty:()=>JSON.stringify(current)!==JSON.stringify(original)

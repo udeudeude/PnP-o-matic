@@ -19,7 +19,7 @@ const root = path.resolve(__dirname,'..');
 function serve() {
   const server=http.createServer((req,res)=>{
     const name=(req.url==='/'?'index.html':req.url.slice(1));
-    if(!['index.html','deck-layout.js','print-layout.js','print-export.js','card-pairing.js','card-quantities.js','template-detect.js','export-pipeline.js','export-budget.js','image-source.js'].includes(name)){res.writeHead(404);res.end();return;}
+    if(!['index.html','deck-layout.js','print-layout.js','print-export.js','card-pairing.js','project-file.js','card-quantities.js','template-detect.js','export-pipeline.js','export-budget.js','image-source.js'].includes(name)){res.writeHead(404);res.end();return;}
     const data=fs.readFileSync(path.join(root,'web',name));
     res.writeHead(200,{'content-type':name.endsWith('.js')?'text/javascript':'text/html'});
     res.end(data);
@@ -1992,4 +1992,94 @@ test('one rearranged deck has the same order in digital cards and nine-up PDF', 
     assert.ok(Math.abs(pixels[1][0]-200)<15,'Second printed card did not follow edited order: '+pixels[1]);
     assert.deepEqual(errors,[]);
   }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
+});
+
+
+test('portable project ZIP reopens edited artwork and separate duplex backs in both engines',
+  {timeout:180000},async()=>{
+  const server=await serve(),browser=await browserType.launch({headless:true,
+    ...(browserType===chromium?{args:['--no-sandbox']}:{})});
+  try{
+    const page=await browser.newPage({acceptDownloads:true});
+    const errors=[];
+    page.on('pageerror',error=>errors.push(String(error)));
+    const libs={
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js':'node_modules/pdfjs-dist/build/pdf.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js':'node_modules/pdfjs-dist/build/pdf.worker.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js':'node_modules/pdf-lib/dist/pdf-lib.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js':'node_modules/jszip/dist/jszip.min.js'
+    };
+    for(const [url,file] of Object.entries(libs))
+      await page.route(url,route=>route.fulfill({path:path.join(root,file)}));
+    await page.goto('http://127.0.0.1:'+server.address().port+'/',{waitUntil:'load'});
+    const original=await fixture(true);
+    await page.locator('#art').setInputFiles({
+      name:'original.pdf',mimeType:'application/pdf',buffer:original
+    });
+    await page.waitForFunction(()=>document.querySelector('#deck-count').textContent==='3' &&
+      !document.querySelector('#saveProject').disabled);
+    await page.locator('#deck-edit').evaluate(element=>{element.open=true;});
+    await page.getByRole('button',{name:'Move card 1 down'}).click();
+    await page.locator('#guided-advanced').evaluate(element=>{element.open=true;});
+    await page.locator('#overrides').fill('1:4, 3:2');
+    await page.locator('#print_flip').selectOption('shortEdge');
+    const savedDownload=page.waitForEvent('download',{timeout:60000});
+    await page.locator('#saveProject').click();
+    const downloaded=await savedDownload;
+    assert.equal(downloaded.suggestedFilename(),'pnp-o-matic-project.zip');
+    const saved=fs.readFileSync(await downloaded.path());
+    const project=await JSZip.loadAsync(saved,{checkCRC32:true});
+    const metadata=JSON.parse(await project.file('project.json').async('string'));
+    assert.deepEqual(metadata.cards.map(card=>card.sourceFace),[2,1,3]);
+    assert.equal(metadata.settings.overrides,'1:4, 3:2');
+    assert.equal(metadata.settings.print_flip,'shortEdge');
+    assert.ok(project.file('artwork.pdf'),'The source PDF must be embedded.');
+
+    await page.locator('#art').setInputFiles({
+      name:'replacement.pdf',mimeType:'application/pdf',buffer:original
+    });
+    await page.waitForFunction(()=>document.querySelector('#saveProject').disabled===false);
+    await page.locator('#projectOpen').setInputFiles({
+      name:'saved-project.zip',mimeType:'application/zip',buffer:saved
+    });
+    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Project reopened'),
+      null,{timeout:30000});
+    assert.equal(await page.locator('#overrides').inputValue(),'1:4, 3:2');
+    assert.equal(await page.locator('#print_flip').inputValue(),'shortEdge');
+    assert.deepEqual((await page.locator('#deck-list .deck-card-jump span').allTextContents())
+      .map(text=>/Original face (\d+)/.exec(text)?.[1]),['2','1','3']);
+    assert.equal(await page.locator('#project-name').isVisible(),true);
+
+    const backDoc=await PDFLib.PDFDocument.create();
+    const back=backDoc.addPage([240,340]);
+    back.drawRectangle({x:0,y:0,width:240,height:340,color:PDFLib.rgb(.1,.2,.8)});
+    const singleBack=Buffer.from(await backDoc.save());
+    await page.locator('#backArt').setInputFiles({
+      name:'back.pdf',mimeType:'application/pdf',buffer:singleBack
+    });
+    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('3 fronts') &&
+      !document.querySelector('#saveProject').disabled);
+    assert.equal(await page.locator('#print_pairing').inputValue(),'separate');
+    await page.locator('#art').setInputFiles({
+      name:'fronts.pdf',mimeType:'application/pdf',buffer:original
+    });
+    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('3 fronts'));
+    const duplexDownload=page.waitForEvent('download',{timeout:60000});
+    await page.locator('#saveProject').click();
+    const duplexArchive=fs.readFileSync(await (await duplexDownload).path());
+    await page.locator('#projectOpen').setInputFiles({
+      name:'duplex-project.zip',mimeType:'application/zip',buffer:duplexArchive
+    });
+    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Project reopened'),
+      null,{timeout:30000});
+    assert.equal(await page.locator('#print_pairing').inputValue(),'separate');
+    assert.equal(await page.locator('#make_print').isChecked(),true);
+    assert.equal(await page.locator('#make_digital').isChecked(),false);
+    assert.deepEqual((await page.locator('#deck-list .deck-card-jump span').allTextContents())
+      .map(text=>/Back page (\d+)/.exec(text)?.[1]),['4','4','4']);
+    assert.deepEqual(errors,[],'Browser errors: '+errors.join(' | '));
+  }finally{
+    await browser.close();
+    await new Promise(resolve=>server.close(resolve));
+  }
 });
