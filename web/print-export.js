@@ -30,8 +30,7 @@
         throw new TypeError('Each card must be an object.');
       const checkIndex=value=>value===null||(
         Number.isSafeInteger(value)&&value>=0&&value<sourceCount);
-      if(!checkIndex(card.frontPage)||!checkIndex(card.backPage)||
-        (card.frontPage===null&&card.backPage===null))
+      if(!checkIndex(card.frontPage)||!checkIndex(card.backPage))
         throw new RangeError('Card references a missing PDF page.');
       const quantity=card.copies===undefined?1:card.copies;
       if(!Number.isSafeInteger(quantity)||quantity<1||quantity>99)
@@ -41,6 +40,7 @@
       fronts ||= card.frontPage!==null;
       backs ||= card.backPage!==null;
     }
+    if(!fronts&&!backs)throw new RangeError('At least one card side needs artwork.');
     return {total,fronts,backs};
   }
   async function build({source,PDFLib,PrintLayout,cards,paper='letter',
