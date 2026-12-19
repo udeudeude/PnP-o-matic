@@ -697,13 +697,16 @@ header p,footer{display:none}
    const hasArt=(art.files&&art.files.length>0)||(folder.files&&folder.files.length>0);
    const error=/failed|invalid|error|cannot|mismatch|no unambiguous|unusable/i.test(message);
    const complete=!download.hidden&&!!download.getAttribute('href');
-   const working=busy;
-   const state=error?'error':complete?'ready':working?'working':art?'loaded':'empty';
+   // Main app state lives inside its own closure; observe visible controls,
+   // not inaccessible lexical variables from the other script.
+   const working=!$('cancel').hidden;
+   const loaded=!exportButton.disabled;
+   const state=error?'error':complete?'ready':working?'working':loaded?'loaded':'empty';
    banner.dataset.state=state;
    banner.textContent=error?'Check settings: '+message
      :complete?'✓ Cards ready to download'
      :working?'Preparing cards… '+message
-     :art?'✓ Cards loaded. Check the preview, then export.'
+     :loaded?'✓ Cards loaded. Check the preview, then export.'
      :hasArt?'Reading cards…'
      :'Choose a card PDF, ZIP, folder, or images to begin.';
  };
