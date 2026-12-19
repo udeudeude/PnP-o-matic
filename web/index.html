@@ -14,6 +14,7 @@
 #deck-list{list-style:none;padding:0;margin:10px 0;max-height:min(70vh,720px);overflow-y:auto}
 #deck-list li{display:flex;gap:5px;align-items:center;padding:6px;border-bottom:1px solid #35455b}
 #deck-list li[draggable=true]{cursor:grab}
+#deck-list .deck-drag-grip{cursor:grab;user-select:none;flex-shrink:0;padding:6px 3px;border-radius:4px;color:#abdcca;font-weight:800;font-size:1.05rem;line-height:1;background:#263b4d}
 #deck-list .deck-card-jump{background:#283e52;color:white;text-align:left;flex:1;min-width:0;font-weight:500}
 #deck-list .deck-card-jump{display:flex;align-items:center;gap:9px}
 #deck-list .deck-card-details{display:flex;flex-direction:column;min-width:0}
@@ -245,6 +246,11 @@ function renderDeckEditor(){
   list.replaceChildren();
   for(let i=deckListStart;i<Math.min(cards.length,deckListStart+max);i++){
     const card=cards[i],row=document.createElement('li');row.draggable=true;
+    const grip=document.createElement('span');grip.className='deck-drag-grip';
+    grip.textContent='⠿';grip.draggable=true;
+    grip.title='Drag to move card '+(i+1);
+    grip.setAttribute('aria-label','Drag card '+(i+1)+' to reorder');
+    row.append(grip);
     const view=document.createElement('button');view.type='button';view.className='deck-card-jump';
     const pictures=document.createElement('span');pictures.className='deck-card-images';
     // Each card always has two independently targetable drop slots, even when
@@ -400,7 +406,9 @@ function renderDeckEditor(){
       if(deckArtworkDrag!==null)return;
       deckDragIndex=i;event.dataTransfer.effectAllowed='move';
     });
-    row.addEventListener('dragover',event=>{if(deckArtworkDrag===null)event.preventDefault();});
+    const allowCardMove=event=>{if(deckArtworkDrag===null)event.preventDefault();};
+    row.addEventListener('dragenter',allowCardMove);
+    row.addEventListener('dragover',allowCardMove);
     row.addEventListener('drop',event=>{
       if(deckArtworkDrag!==null)return;
       event.preventDefault();
