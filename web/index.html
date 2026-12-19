@@ -167,6 +167,10 @@ function configuredPrintPairs(){
   return deckEditor.cards();
 }
 function configuredFaceCount(){return configuredPrintPairs().length;}
+function firstAvailableCardPage(cards){
+  const first=cards.find(card=>card.frontPage!==null||card.backPage!==null);
+  return first?.frontPage??first?.backPage??0;
+}
 function configuredQuantities(){
   const selected=configuredPrintPairs();
   // Overrides always follow the original card, not its current slot.
@@ -260,6 +264,7 @@ function renderDeckEditor(){
       (card.frontPage===null?'No front':'Front page '+(card.frontPage+1))+
       (card.backPage===null?' · no back':' · Back page '+(card.backPage+1));
     details.append(heading,info);view.append(details);
+    view.disabled=card.frontPage===null&&card.backPage===null;
     view.onclick=()=>{idx=card.frontPage??card.backPage;previewMode=0;updateModeButton();refresh();};
     row.append(pictures,view);
     const control=(text,label,disabled,action)=>{
@@ -283,7 +288,7 @@ function renderDeckEditor(){
       input.setAttribute('aria-label',label+' for card '+(i+1));
       labelElement.append(input);slotControls.append(labelElement);return input;
     };
-    const pageInput=slotInput('Use source page',card.frontPage+1,art.numPages,'Source page');
+    const pageInput=slotInput('Use source page',card.frontPage===null?'':card.frontPage+1,art.numPages,'Source page');
     pageInput.dataset.slotInput='page';
     const copyInput=slotInput('Copy from card',i===0?Math.min(2,cards.length):i,cards.length,'Copy from card');
     copyInput.dataset.slotInput='from';
@@ -310,6 +315,7 @@ function renderDeckEditor(){
       checkedPosition(pageInput,art.numPages,'Source page')));
     slotAction('Set back',false,()=>deckEditor.replace(i,'back',
       checkedPosition(pageInput,art.numPages,'Source page')));
+    slotAction('Clear front',card.frontPage===null,()=>deckEditor.replace(i,'front',null));
     slotAction('Clear back',card.backPage===null,()=>deckEditor.replace(i,'back',null));
     slotAction('Copy front',false,()=>deckEditor.copy(
       checkedPosition(copyInput,cards.length,'Card'),i,'front'));
@@ -376,6 +382,8 @@ function updateBudgetPreview(){
     if(!digital&&!printing)throw Error('Choose at least one output.');
     const targets=digital?CardExporter.normalizeTargets(selectedTargets()):null;
     const faces=configuredFaceCount();
+    if(digital&&configuredPrintPairs().some(card=>card.frontPage===null))
+      throw Error('Digital cards need front artwork in every slot. Set the missing fronts in Arrange cards, or choose printable PDF only.');
     const quantities=configuredQuantities();
     const g=dimensions(firstPageSize.width,firstPageSize.height);
     if(printing){
@@ -979,7 +987,7 @@ $('projectOpen').addEventListener('change',async event=>{
     deckEditor=PnPCardPairs.createEditor(initial,art.numPages);
     deckEditor.restore(saved.cards);
     deckEditor.markClean();
-    deckListStart=0;idx=deckEditor.cards()[0].frontPage;
+    deckListStart=0;idx=firstAvailableCardPage(deckEditor.cards());
     sourcePicker={files:[normalized]};
     restoredSeparateProject=!!separateBackCount;
     $('project-name').textContent='Opened project: '+file.name;
@@ -1040,7 +1048,7 @@ $('legacyLoad').onclick=async()=>{
     $('back').disabled=false;
     $('make_digital').disabled=false;
     deckEditor=PnPCardPairs.createEditor(imported.cards,art.numPages);
-    deckListStart=0;idx=imported.cards[0].frontPage;
+    deckListStart=0;idx=firstAvailableCardPage(imported.cards);
     sourcePicker={files:[normalized]};
     $('project-name').textContent='Opened original Mac project: '+file.name;
     $('project-name').hidden=false;
