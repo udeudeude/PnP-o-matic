@@ -20,7 +20,8 @@
 #deck-list .deck-card-meta{display:block;font-size:.73rem;color:#c1ccdf}
 #deck-list .deck-card-images{display:flex;align-items:center;gap:5px;flex-shrink:0}
 #deck-list .deck-thumb-wrap{display:flex;flex-direction:column;gap:2px;align-items:center;font-size:.6rem;color:#c1ccdf;background:transparent;padding:1px;border:1px solid transparent;border-radius:4px}
-#deck-list .deck-thumb-wrap:focus-visible{outline:2px solid #81d4b0;outline-offset:1px}
+#deck-list .deck-thumb-inspect{padding:0 2px;font-size:.68rem;line-height:1.2;color:#c1ccdf;background:transparent;font-weight:550;margin:0}
+#deck-list .deck-thumb-inspect:focus-visible{outline:2px solid #81d4b0;outline-offset:1px}
 #deck-list .deck-thumb{display:block;width:38px;height:54px;object-fit:contain;border:1px solid #66798d;border-radius:3px;background:#fff}
 #deck-list .deck-thumb-wrap[draggable=true]{cursor:copy}
 #deck-list .deck-thumb-wrap.deck-thumb-empty{border:1px dashed #66798d;min-width:40px;min-height:68px;justify-content:center}
@@ -250,17 +251,21 @@ function renderDeckEditor(){
     // either side is empty. Moving the row still rearranges whole cards.
     for(const side of ['front','back']){
       const pageIndex=card[side+'Page'];
-      const wrapper=document.createElement('button');wrapper.type='button';
+      // Keep drag artwork outside a native button: browsers treat buttons as
+      // interactive controls and may suppress HTML dragstart from their images.
+      const wrapper=document.createElement('span');
       wrapper.className='deck-thumb-wrap'+(pageIndex===null?' deck-thumb-empty':'');
       wrapper.dataset.deckSide=side;
       wrapper.dataset.cardIndex=String(i);
       wrapper.draggable=pageIndex!==null;
-      wrapper.setAttribute('aria-label',pageIndex===null
-        ?'Empty '+side+' on card '+(i+1)+'; drop artwork or edit'
-        :'Inspect card '+(i+1)+' '+side);
       wrapper.title=pageIndex===null?'Drop artwork here; click to edit':
         'Drag to copy this artwork onto another front or back';
-      wrapper.onclick=()=>{
+      const inspect=document.createElement('button');inspect.type='button';
+      inspect.className='deck-thumb-inspect';
+      inspect.setAttribute('aria-label',pageIndex===null
+        ?'Empty '+side+' on card '+(i+1)+'; click to edit'
+        :'Inspect card '+(i+1)+' '+side);
+      inspect.onclick=()=>{
         if(pageIndex!==null){
           idx=pageIndex;previewMode=0;updateModeButton();refresh();
         }else{
@@ -294,8 +299,7 @@ function renderDeckEditor(){
         blank.className='deck-thumb-placeholder';blank.textContent='Empty';
         wrapper.append(blank);
       }
-      const label=document.createElement('span');
-      label.textContent=side==='front'?'Front':'Back';wrapper.append(label);
+      inspect.textContent=side==='front'?'Front':'Back';wrapper.append(inspect);
       wrapper.addEventListener('dragover',event=>{
         if(!deckArtworkDrag)return;
         event.preventDefault();event.stopPropagation();
