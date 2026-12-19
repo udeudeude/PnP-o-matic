@@ -28,7 +28,7 @@
   function fileKind(file){
     const name=file.name||'';
     if(/\.pdf$/i.test(name))return 'pdfPage';
-    if(/\.(png|jpe?g)$/i.test(name))return 'image';
+    if(/\.(png|jpe?g|bmp|webp|tiff?|heic|heif)$/i.test(name))return 'image';
     return null;
   }
   function parse(text){
