@@ -791,6 +791,9 @@ $('projectOpen').addEventListener('change',async event=>{
   $('status').textContent='Opening saved project…';
   try{
     const saved=await PnPProjectFile.open(file,{JSZip,CardPairs:PnPCardPairs});
+    const checkedPdf=await PDFLib.PDFDocument.load(saved.artwork);
+    if(checkedPdf.getPageCount()!==saved.source.pageCount)
+      throw new Error('Saved PDF page count does not match project metadata.');
     // Reset the previous template first, so old calibration cannot leak into
     // the restored deck. The saved measurements are applied last.
     await loadTemplate({target:{files:[]}});
