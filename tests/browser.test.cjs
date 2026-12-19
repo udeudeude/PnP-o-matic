@@ -2627,7 +2627,8 @@ test('drag artwork between front/back slots, including empty positions, while ro
     const meta=i=>row(i).locator('.deck-card-meta').textContent();
     await page.evaluate(()=>{
       window.pnpDragTrace=[];
-      for(const name of ['dragstart','dragenter','dragover','drop','dragend']){
+      for(const name of ['mousedown','mousemove','mouseup','pointerdown','pointermove',
+        'pointerup','dragstart','dragenter','dragover','drop','dragend']){
         document.addEventListener(name,event=>{
           const trace=window.pnpDragTrace;
           if(trace.length<75)trace.push(name+':'+event.target.tagName.toLowerCase()+
@@ -2635,9 +2636,21 @@ test('drag artwork between front/back slots, including empty positions, while ro
         },true);
       }
     });
+    const geometry=await page.evaluate(()=>{
+      const container=document.querySelector('#deck-list');
+      const source=container.querySelector('[data-card-index="0"][data-deck-side="front"] img');
+      const target=container.querySelector('[data-card-index="2"][data-deck-side="front"]');
+      const box=el=>{const r=el.getBoundingClientRect();return [r.x,r.y,r.width,r.height];};
+      const a=source.getBoundingClientRect(),b=target.getBoundingClientRect();
+      return {source:box(source),target:box(target),scrollTop:container.scrollTop,
+        viewport:box(container),
+        atSource:document.elementFromPoint(a.x+a.width/2,a.y+a.height/2)?.outerHTML.slice(0,170),
+        atTarget:document.elementFromPoint(b.x+b.width/2,b.y+b.height/2)?.outerHTML.slice(0,170)};
+    });
     await side(0,'front').locator('img').dragTo(side(2,'front'));
     assert.match(await meta(2),/Front page 1/,
-      'Drag trace: '+JSON.stringify(await page.evaluate(()=>window.pnpDragTrace))+
+      'Geometry: '+JSON.stringify(geometry)+
+      ' Drag trace: '+JSON.stringify(await page.evaluate(()=>window.pnpDragTrace))+
       ' Status: '+await page.locator('#status').textContent());
     assert.match(await meta(0),/Front page 1/,'Dragging artwork must copy, not move it');
     await page.locator('#deck-undo').click();
