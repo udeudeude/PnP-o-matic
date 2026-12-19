@@ -118,3 +118,54 @@ test('native-style fill blank backs is undoable, preserves explicit backs, and r
   assert.equal(noBacks.fillMissingBacksFromPrevious(),false);
   assert.equal(noBacks.canUndo(),false);
 });
+
+test('slot replacement and copy retain destination identity, quantities and undo history',()=>{
+  const original=PnPTestOriginal();
+  function PnPTestOriginal(){
+    return [{frontPage:0,backPage:3,copies:1},
+      {frontPage:1,backPage:null,copies:1},
+      {frontPage:2,backPage:4,copies:1}];
+  }
+  const editor=P.createEditor(original,6);
+  assert.equal(editor.replace(1,'front',5),true);
+  assert.equal(editor.replace(1,'back',4),true);
+  assert.equal(editor.replace(1,'back',4),false,'No-op does not add history');
+  assert.equal(editor.copy(1,0,'front'),true);
+  assert.equal(editor.copy(2,0,'back'),true);
+  assert.equal(editor.copy(0,2,'pair'),true);
+  assert.deepEqual(editor.cards().map(c=>[c.sourceFace,c.frontPage,c.backPage]),
+    [[1,5,4],[2,5,4],[3,5,4]]);
+  assert.deepEqual(original.map(c=>[c.frontPage,c.backPage]),[[0,3],[1,null],[2,4]]);
+  assert.equal(editor.replace(0,'back',null),true);
+  assert.equal(editor.cards()[0].backPage,null);
+  editor.undo();
+  assert.equal(editor.cards()[0].backPage,4);
+  editor.redo();
+  assert.equal(editor.cards()[0].backPage,null);
+  const reopened=P.createEditor(original,6);
+  assert.equal(reopened.restore(editor.cards()),true);
+  assert.deepEqual(reopened.cards(),editor.cards());
+  assert.equal(reopened.cards()[1].sourceFace,2);
+});
+
+test('source page bounds and saved card identity remain validated after slot editing',()=>{
+  const initial=P.fromPages(4,'alternating');
+  const editor=P.createEditor(initial,4);
+  assert.equal(editor.move(0,1,'front'),true);
+  const saved=editor.cards();
+  const reopened=P.createEditor(initial,4);
+  assert.equal(reopened.restore(saved),true,'Front-only move must remain saveable');
+  assert.deepEqual(reopened.cards(),saved);
+  assert.throws(()=>editor.replace(0,'front',null),/outside the imported artwork/);
+  assert.throws(()=>editor.replace(0,'front',4),/outside the imported artwork/);
+  assert.throws(()=>editor.replace(0,'back',-1),/outside the imported artwork/);
+  assert.throws(()=>editor.replace(0,'left',1),/Choose a front or back/);
+  assert.throws(()=>editor.copy(0,99,'pair'),/outside this deck/);
+  assert.throws(()=>editor.copy(0,1,'invalid'),/Choose paired/);
+  assert.throws(()=>P.createEditor(initial,3),/page count/);
+  const badFront=saved.map(c=>({...c}));badFront[0].frontPage=100;
+  assert.throws(()=>reopened.restore(badFront),/outside the imported source/);
+  const badBack=saved.map(c=>({...c}));badBack[0].backPage=100;
+  assert.throws(()=>reopened.restore(badBack),/outside the imported source/);
+  assert.deepEqual(reopened.cards(),saved,'Rejected edits leave current deck unchanged');
+});
