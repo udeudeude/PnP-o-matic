@@ -209,6 +209,7 @@
         !Number.isInteger(dpi) || dpi<72 || dpi>600)
       throw Error('Invalid resolution or copies.');
     const sourceFaces=art.numPages-(useLastPageAsBack?1:0);
+    if(sourceFaces<1)throw Error('At least one card face is required.');
     const selectedPages=faceOrder===undefined?
       Array.from({length:sourceFaces},(_,i)=>i):faceOrder;
     if(!Array.isArray(selectedPages)||selectedPages.length<1||
@@ -227,7 +228,7 @@
     const totalCards=parsed?parsed.total:copiesByFace.reduce((sum,n)=>sum+n,0);
     if(totalCards>100000)throw Error('A deck may contain at most 100,000 card instances.');
     const overrideCount=parsed?parsed.overrides:
-      (typeof quantityOverrides==='string'?quantityOverrides.trim().split(/[\\s,;]+/).filter(Boolean).length:0);
+      (typeof quantityOverrides==='string'?quantityOverrides.trim().split(/[\s,;]+/).filter(Boolean).length:0);
     const report=(message)=>{if(typeof onProgress==='function')onProgress(message);};
     const first=await art.getPage(selectedPages[0]+1);
     checkCancelled();
