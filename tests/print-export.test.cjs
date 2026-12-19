@@ -100,3 +100,76 @@ test('invalid pairings are rejected and abort propagates without yielding a part
       cards:[{frontPage:0,backPage:1}],signal:controller.signal}),
     {name:'AbortError'});
 });
+
+
+test('genuine 3 mm print bleed aligns the original PDF trim edges without rasterizing',async()=>{
+  const src=await PDFLib.PDFDocument.create();
+  for(const tint of [PDFLib.rgb(1,0,0),PDFLib.rgb(0,0,1)]){
+    const p=src.addPage([200,272]);
+    p.drawRectangle({x:0,y:0,width:200,height:272,color:tint});
+    p.drawRectangle({x:10,y:10,width:180,height:252,color:PDFLib.rgb(0,1,0)});
+    p.setTrimBox(10,10,180,252);
+  }
+  const result=await PrintExport.build({source:src,PDFLib,PrintLayout,
+    CardLayout:require('../web/deck-layout.js'),
+    trimInsets:{left:10,right:10,top:10,bottom:10},
+    bleed:3*PrintLayout.MM,
+    cards:[{frontPage:0,backPage:1,copies:2}],
+    cardWidth:180,cardHeight:252});
+  assert.equal(result.pageCount,2);
+  assert.equal(result.cardCount,2);
+  assert.ok(result.layout.bleed>0);
+  assert.equal(result.layout.cutSegments.length,72);
+  assert.ok(result.layout.scale<1,'3 mm gutters must reduce scale to prevent overlaps');
+  const output=await PDFLib.PDFDocument.load(result.bytes);
+  assert.equal(output.getPageCount(),2,'Duplex sheets retain matching back sheets');
+  for(const page of output.getPages())
+    assert.deepEqual(page.getSize(),{width:612,height:792});
+  const plain=await PrintExport.build({source:src,PDFLib,PrintLayout,
+    cards:[{frontPage:0,backPage:1}],cardWidth:180,cardHeight:252});
+  assert.equal(plain.layout.bleed,0,'Existing zero-gutter print remains unchanged');
+});
+
+test('source print bleed needs genuine margins rather than stretching a finished page',async()=>{
+  const source=await fixtures(1);
+  const opts={source,PDFLib,PrintLayout,CardLayout:require('../web/deck-layout.js'),
+    cards:[{frontPage:0,backPage:null}],cardWidth:180,cardHeight:252,
+    bleed:3*PrintLayout.MM};
+  await assert.rejects(()=>PrintExport.build({...opts,
+    trimInsets:{left:0,right:0,top:0,bottom:0}}),/does not extend far enough/);
+  await assert.rejects(()=>PrintExport.build({...opts,
+    trimInsets:{left:3,right:3,top:3,bottom:3}}),/does not extend far enough/);
+  await assert.rejects(()=>PrintExport.build({...opts,
+    trimInsets:{left:90,right:90,top:0,bottom:0}}),/trim exceeds/);
+  await assert.rejects(()=>PrintExport.build({...opts,trimInsets:null}),/requires/);
+  await assert.rejects(()=>PrintExport.build({...opts,bleed:Infinity,
+    trimInsets:{left:10,right:10,top:10,bottom:10}}),/Print bleed/);
+});
+
+test('rotated and nonzero-origin original PDF vector bounds place the real bleed around cuts',()=>{
+  const CardLayout=require('../web/deck-layout.js');
+  const frame={x:40,y:300,width:180,height:252};
+  for(const angle of [0,90,180,270]){
+    const visible={x:31,y:47,
+      width:angle===90||angle===270?272:200,
+      height:angle===90||angle===270?200:272};
+    const result=PrintExport.originalPlacement({
+      visible,angle,frame,CardLayout,bleed:8,
+      insets:{left:10,right:10,top:10,bottom:10}});
+    assert.equal(result.embedBox.left,31);
+    assert.equal(result.embedBox.bottom,47);
+    assert.ok(Object.values(result.reach).every(value=>value>=8));
+    const {x,y,width,height}=result.draw;
+    const radians=result.draw.angle*Math.PI/180;
+    const points=[[0,0],[width,0],[0,height],[width,height]]
+      .map(([a,b])=>[x+a*Math.cos(radians)-b*Math.sin(radians),
+        y+a*Math.sin(radians)+b*Math.cos(radians)]);
+    const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]);
+    assert.ok(Math.abs(Math.min(...xs)-(frame.x-10))<1e-6,
+      'Artwork must start at exactly 10 points before the cut');
+    assert.ok(Math.abs(Math.min(...ys)-(frame.y-10))<1e-6,
+      'Artwork must start at exactly 10 points before the cut');
+    assert.ok(Math.abs(Math.max(...xs)-(frame.x+frame.width+10))<1e-6);
+    assert.ok(Math.abs(Math.max(...ys)-(frame.y+frame.height+10))<1e-6);
+  }
+});

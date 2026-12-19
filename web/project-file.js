@@ -16,7 +16,7 @@
   const settingIds=Object.freeze([
     'profile','left','right','top','bottom','radius','dpi',
     'print_paper','print_orientation','print_flip','print_cut',
-    'print_size','print_width','print_height','print_pairing',
+    'print_size','print_width','print_height','print_pairing','print_bleed',
     'back','copies','overrides','make_print','make_digital',
     'target_core','target_tabletop_simulator','target_tabletop_playground',
     'target_tabletopia','target_playingcards_io','target_screentop',
@@ -30,6 +30,7 @@
     print_flip:['longEdge','shortEdge'],print_cut:['edgeMarks','fullLines'],
     print_size:['poker','source','bridge','euro','tarot','square','custom'],
     print_pairing:['shared','alternating','halves','separate'],
+    print_bleed:['none','threeMillimeters'],
     back:['none','last']
   };
   function bytes(value,limit,label){
@@ -42,12 +43,16 @@
     return data;
   }
   function validSettings(settings){
-    if(!settings||typeof settings!=='object'||Array.isArray(settings)||
-      Object.keys(settings).length!==settingIds.length||
-      Object.keys(settings).some(id=>!settingIds.includes(id)))
+    // Reopen version-1 projects saved before the bleed control existed.
+    if(!settings||typeof settings!=='object'||Array.isArray(settings))
+      throw new TypeError('Project settings are incomplete or unsupported.');
+    const normalized=settings.print_bleed===undefined?
+      {...settings,print_bleed:'none'}:settings;
+    if(Object.keys(normalized).length!==settingIds.length||
+      Object.keys(normalized).some(id=>!settingIds.includes(id)))
       throw new TypeError('Project settings are incomplete or unsupported.');
     for(const id of settingIds){
-      const value=settings[id];
+      const value=normalized[id];
       if(boolIds.has(id)){
         if(typeof value!=='boolean')throw new TypeError('Invalid project checkbox: '+id);
       }else if(typeof value!=='string'||value.length>1024||
@@ -55,12 +60,12 @@
         throw new TypeError('Invalid project setting: '+id);
       }
     }
-    return settings;
+    return normalized;
   }
   function validate(meta,CardPairs){
     if(!meta||typeof meta!=='object'||meta.format!==FORMAT||meta.version!==VERSION)
       throw new TypeError('Not a supported PnP-o-matic portable project.');
-    validSettings(meta.settings);
+    meta.settings=validSettings(meta.settings);
     const s=meta.source;
     if(!s||!Number.isSafeInteger(s.pageCount)||s.pageCount<1||s.pageCount>10000||
       !Number.isSafeInteger(s.frontCount)||s.frontCount<0||
