@@ -117,19 +117,22 @@
   function placeholderBack(width,height) {
     const dimensions=platformBackDimensions(width,height);
     const canvas=makeCanvas(dimensions.width,dimensions.height),ctx=canvas.getContext('2d');
-    ctx.fillStyle='#29394a';ctx.fillRect(0,0,width,height);
-    ctx.strokeStyle='#c4d4dc';ctx.lineWidth=Math.max(3,width/100);
-    ctx.strokeRect(width*.07,height*.07,width*.86,height*.86);
+    // Draw in bounded canvas coordinates, not source-pixel coordinates.
+    // Otherwise a high-resolution placeholder is clipped and off-center.
+    const w=canvas.width,h=canvas.height;
+    ctx.fillStyle='#29394a';ctx.fillRect(0,0,w,h);
+    ctx.strokeStyle='#c4d4dc';ctx.lineWidth=Math.max(3,w/100);
+    ctx.strokeRect(w*.07,h*.07,w*.86,h*.86);
     ctx.fillStyle='#eff5fa';ctx.textAlign='center';
-    ctx.font='bold '+Math.round(width*.085)+'px sans-serif';
-    ctx.fillText('CARD BACK',width/2,height/2);
+    ctx.font='bold '+Math.round(w*.085)+'px sans-serif';
+    ctx.fillText('CARD BACK',w/2,h/2);
     return canvas;
   }
   function opaqueBack(source) {
     const dimensions=platformBackDimensions(source.width,source.height);
     const canvas=makeCanvas(dimensions.width,dimensions.height),ctx=canvas.getContext('2d');
     ctx.fillStyle='#ffffff';ctx.fillRect(0,0,canvas.width,canvas.height);
-    ctx.drawImage(source,0,0);
+    ctx.drawImage(source,0,0,canvas.width,canvas.height);
     return canvas;
   }
   function verifyCardSize(page, geometry, pixels, pageNumber) {
@@ -508,5 +511,5 @@
     }
   }
   return Object.freeze({exportDeck,cardName,normalizeTargets,targetNames,encodeBgaSprite,
-    boardGameArenaCss,platformBackDimensions});
+    boardGameArenaCss,platformBackDimensions,opaqueBack,placeholderBack});
 });
