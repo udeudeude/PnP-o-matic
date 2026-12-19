@@ -19,7 +19,7 @@ const root = path.resolve(__dirname,'..');
 function serve() {
   const server=http.createServer((req,res)=>{
     const name=(req.url==='/'?'index.html':req.url.slice(1));
-    if(!['index.html','deck-layout.js','card-quantities.js','template-detect.js','export-pipeline.js','export-budget.js','image-source.js'].includes(name)){res.writeHead(404);res.end();return;}
+    if(!['index.html','deck-layout.js','print-layout.js','print-export.js','card-quantities.js','template-detect.js','export-pipeline.js','export-budget.js','image-source.js'].includes(name)){res.writeHead(404);res.end();return;}
     const data=fs.readFileSync(path.join(root,'web',name));
     res.writeHead(200,{'content-type':name.endsWith('.js')?'text/javascript':'text/html'});
     res.end(data);
@@ -1709,6 +1709,38 @@ test('guided workflow and ZIP deck import preserve natural ordering, shared back
     assert.equal(manifest.has_shared_back,true);
     assert.ok(actual.file('individual-cards/card-001.png'));
     assert.ok(actual.file('individual-cards/shared-back.png'));
+    assert.deepEqual(errors,[]);
+  }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
+});
+test('a print-only ZIP contains real nine-up duplex PDF sheets without digital exports', {timeout:90000},async()=>{
+  const server=await serve(),browser=await browserType.launch({headless:true,...(browserType===chromium?{args:['--no-sandbox']}:{})});
+  try{
+    const page=await browser.newPage({acceptDownloads:true});
+    const errors=[];page.on('pageerror',error=>errors.push(String(error)));
+    await openImportPage(page,server);
+    await page.locator('#make_digital').uncheck();
+    await page.locator('#make_print').check();
+    const archive=new JSZip();
+    for(let i=1;i<=10;i++)archive.file('card-'+i+'.png',generatedCard([10+i*13,80,140]));
+    archive.file('back.png',generatedCard([190,40,25]));
+    const bytes=await archive.generateAsync({type:'nodebuffer'});
+    await page.locator('#art').setInputFiles({name:'cards.zip',mimeType:'application/zip',buffer:bytes});
+    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('image cards loaded'),null,{timeout:30000});
+    assert.equal(await page.locator('#export').isDisabled(),false);
+    assert.equal(await page.locator('#guided-advanced').evaluate(el=>el.open),false);
+    const download=page.waitForEvent('download',{timeout:50000});
+    await page.locator('#export').click();
+    const zip=await JSZip.loadAsync(fs.readFileSync(await (await download).path()));
+    const pdfBytes=await zip.file('print/duplex-nine-up.pdf').async('uint8array');
+    assert.equal(zip.file('individual-cards/card-001.png'),null);
+    const result=await PDFLib.PDFDocument.load(pdfBytes);
+    assert.equal(result.getPageCount(),4); // 2 front sheets + 2 mirrored back sheets
+    for(const sheet of result.getPages()){
+      assert.equal(sheet.getWidth(),612);
+      assert.equal(sheet.getHeight(),792);
+    }
+    assert.equal(await page.locator('#preview-print').isVisible(),true);
+    assert.match(await page.locator('#status').textContent(),/20 printable PDF pages|4 printable PDF pages/);
     assert.deepEqual(errors,[]);
   }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
 });
