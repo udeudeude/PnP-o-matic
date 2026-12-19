@@ -1693,7 +1693,7 @@ test('guided workflow and ZIP deck import preserve natural ordering, shared back
     await page.waitForFunction(()=>document.querySelector('#export').disabled===false,{timeout:30000});
     assert.equal(await page.locator('#back').inputValue(),'last');
     assert.ok((await page.locator('#status').textContent()).includes('3 image cards'));
-    assert.ok((await page.locator('#guided-status').textContent()).includes('Cards selected'));
+    assert.ok((await page.locator('#guided-status').textContent()).includes('Cards loaded'));
     // Explicitly use the advanced controls, without making the ordinary workflow noisy.
     await page.locator('#guided-advanced').evaluate(el=>{el.open=true;});
     await page.locator('#dpi').fill('72');
