@@ -131,7 +131,7 @@
       print_size:size,print_width:String(w*factor),print_height:String(h*factor),
       print_paper:s.paper,print_orientation:s.orientation,print_cut:s.cutStyle,
       print_flip:s.duplexFlip,print_pairing:'shared',print_bleed:'none',
-      print_fit:s.artworkFit,print_box:s.artworkBounds,back:'none',
+      print_fit:s.artworkFit,print_box:s.artworkBounds==='automatic'?'pdfAuto':s.artworkBounds,back:'none',
       make_print:true,make_digital:false,
       left:'0',right:'0',top:'0',bottom:'0',radius:'0'
     },warnings};
