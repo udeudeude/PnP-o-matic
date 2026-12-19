@@ -1730,11 +1730,17 @@ test('folder import and unsupported ZIP error remain recoverable', {timeout:9000
       fs.writeFileSync(path.join(directory,'card-2.png'),generatedCard([10,100,10]));
       fs.writeFileSync(path.join(directory,'back.png'),generatedCard([100,10,10]));
       await page.locator('#folder').setInputFiles(directory);
+      // Browser File objects can read from the selected directory lazily.
+      // Keep the files alive until conversion and preview have completed.
+      await page.waitForFunction(()=>{
+        const status=document.querySelector('#status').textContent;
+        return status.includes('image cards loaded')||status.includes('Cannot load artwork:');
+      },null,{timeout:30000});
+      const status=await page.locator('#status').textContent();
+      assert.match(status,/3 image cards loaded/,status);
+      assert.equal(await page.locator('#export').isDisabled(),false);
+      assert.equal(await page.locator('#back').inputValue(),'last');
+      assert.deepEqual(errors,[]);
     }finally{fs.rmSync(directory,{recursive:true,force:true});}
-    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('image cards loaded'),null,{timeout:30000});
-    assert.equal(await page.locator('#export').isDisabled(),false);
-    assert.equal(await page.locator('#back').inputValue(),'last');
-    assert.ok((await page.locator('#status').textContent()).includes('3 image cards'));
-    assert.deepEqual(errors,[]);
   }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
 });
