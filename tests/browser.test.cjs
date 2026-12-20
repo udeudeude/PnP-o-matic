@@ -3007,3 +3007,84 @@ test('BMP/WebP image import and WebP ZIP import work in both browser engines',
     assert.deepEqual(errors,[]);
   }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
 });
+
+test('one browser/Mac workflow exports separate front and duplex-mirrored back passes, then reopens the choice',
+  {timeout:120000},async()=>{
+  const server=await serve(),browser=await browserType.launch({
+    headless:true,...(browserType===chromium?{args:['--no-sandbox']}:{})
+  });
+  try{
+    const page=await browser.newPage({acceptDownloads:true});
+    const errors=[];page.on('pageerror',error=>errors.push(String(error)));
+    await openImportPage(page,server);
+    await page.locator('#guided-advanced').evaluate(el=>{el.open=true;});
+    await page.locator('#make_digital').uncheck();
+    await page.locator('#make_print').check();
+    const doc=await PDFLib.PDFDocument.create();
+    const colors=[
+      PDFLib.rgb(.8,.1,.1),PDFLib.rgb(.1,.8,.1),
+      PDFLib.rgb(.1,.1,.8),PDFLib.rgb(.8,.8,.1)
+    ];
+    for(const color of colors){
+      const sheet=doc.addPage([180,252]);
+      sheet.drawRectangle({x:0,y:0,width:180,height:252,color});
+    }
+    await page.locator('#art').setInputFiles({
+      name:'paired-cards.pdf',mimeType:'application/pdf',buffer:Buffer.from(await doc.save())
+    });
+    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('PDF pages loaded'),
+      null,{timeout:20000});
+    await page.locator('#print_pairing').selectOption('alternating');
+    await page.waitForFunction(()=>!document.querySelector('#export').disabled);
+    const sample=async(bytes,positions)=>page.evaluate(async({bytes,positions})=>{
+      const doc=await pdfjsLib.getDocument({data:new Uint8Array(bytes)}).promise;
+      const sheet=await doc.getPage(1),viewport=sheet.getViewport({scale:1});
+      const canvas=document.createElement('canvas');
+      canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);
+      await sheet.render({canvasContext:canvas.getContext('2d'),viewport}).promise;
+      const ctx=canvas.getContext('2d');
+      const samples=positions.map(([x,y])=>Array.from(ctx.getImageData(x,y,1,1).data));
+      canvas.width=0;canvas.height=0;
+      return samples;
+    },{bytes:Array.from(bytes),positions});
+    const assertColor=(actual,expected)=>{
+      expected.forEach((v,i)=>assert.ok(Math.abs(actual[i]-v)<=12,
+        'Printed pass has wrong source color: '+JSON.stringify(actual)+' expected '+expected));
+    };
+    await page.locator('#print_sides').selectOption('front');
+    assert.match(await page.locator('#budgetSummary').textContent(),/fronts only/);
+    let waiting=page.waitForEvent('download',{timeout:50000});
+    await page.locator('#export').click();
+    let download=await waiting;
+    assert.match(download.suggestedFilename(),/fronts-nine-up\.pdf$/);
+    let bytes=fs.readFileSync(await download.path());
+    assert.equal((await PDFLib.PDFDocument.load(bytes)).getPageCount(),1);
+    let samples=await sample(bytes,[[126,144],[306,144]]);
+    assertColor(samples[0],[204,26,26,255]);
+    assertColor(samples[1],[26,26,204,255]);
+
+    await page.locator('#print_sides').selectOption('back');
+    assert.match(await page.locator('#budgetSummary').textContent(),/backs only/);
+    waiting=page.waitForEvent('download',{timeout:50000});
+    await page.locator('#export').click();
+    download=await waiting;
+    assert.match(download.suggestedFilename(),/backs-nine-up\.pdf$/);
+    bytes=fs.readFileSync(await download.path());
+    assert.equal((await PDFLib.PDFDocument.load(bytes)).getPageCount(),1);
+    samples=await sample(bytes,[[486,144],[306,144]]);
+    assertColor(samples[0],[26,204,26,255]);
+    assertColor(samples[1],[204,204,26,255]);
+
+    waiting=page.waitForEvent('download',{timeout:50000});
+    await page.locator('#saveProject').click();
+    download=await waiting;
+    const project=fs.readFileSync(await download.path());
+    await page.locator('#projectOpen').setInputFiles({
+      name:'separate-passes.zip',mimeType:'application/zip',buffer:project
+    });
+    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Project reopened'),
+      null,{timeout:30000});
+    assert.equal(await page.locator('#print_sides').inputValue(),'back');
+    assert.deepEqual(errors,[]);
+  }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
+});
