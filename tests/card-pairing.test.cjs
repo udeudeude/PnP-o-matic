@@ -52,6 +52,32 @@ test('separate PDFs pair by page and repeat exactly one back',()=>{
   }
 });
 
+test('repeat separate back pages over empty slots without overwriting assigned backs',()=>{
+  const original=P.fromSeparate(6,2),editor=P.createEditor(original,8);
+  assert.deepEqual(original.map(c=>c.backPage),[6,7,null,null,null,null]);
+  assert.equal(editor.repeatBackSequence(6,2),true);
+  assert.deepEqual(editor.cards().map(c=>c.backPage),[6,7,6,7,6,7]);
+  assert.equal(editor.repeatBackSequence(6,2),false,'Repeating a complete sequence is a no-op');
+  assert.equal(editor.undo(),true,'One Undo reverses the entire sequence');
+  assert.deepEqual(editor.cards().map(c=>c.backPage),[6,7,null,null,null,null]);
+  assert.equal(editor.canUndo(),false);
+  assert.equal(editor.redo(),true);
+  const saved=editor.cards(),reopened=P.createEditor(original,8);
+  assert.equal(reopened.restore(saved),true);
+  assert.deepEqual(reopened.cards(),saved,'Portable project restoration preserves repeated backs');
+  assert.deepEqual(original.map(c=>c.backPage),[6,7,null,null,null,null],
+    'Original imported cards remain unchanged');
+  assert.throws(()=>editor.repeatBackSequence(7,2),/valid separate back pages/);
+  assert.throws(()=>editor.repeatBackSequence(6,1),/two or more/);
+  assert.throws(()=>editor.repeatBackSequence(-1,2),/valid separate back pages/);
+  const edited=P.createEditor(original,8);
+  edited.replace(3,'back',6);
+  edited.replace(4,'front',null);
+  edited.repeatBackSequence(6,2);
+  assert.deepEqual(edited.cards().map(c=>c.backPage),[6,7,6,6,null,7],
+    'Existing backs stay assigned, and empty-front slots remain empty');
+});
+
 test('ordered editor moves paired fronts and backs together and can undo and redo',()=>{
   const original=P.fromPages(6,'alternating');
   const editor=P.createEditor(original);

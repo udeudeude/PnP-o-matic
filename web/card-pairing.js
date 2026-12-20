@@ -158,6 +158,20 @@
       }
       return commit(next);
     }
+    // Cycle imported backs into unassigned card positions. Do not overwrite
+    // assigned artwork or create a back for a completely blank-front slot.
+    // Store the result as one undoable canonical deck edit.
+    function repeatBackSequence(startPage,count){
+      if(!Number.isSafeInteger(startPage)||startPage<0||
+        !Number.isSafeInteger(count)||count<2||startPage+count>pageCount)
+        throw new RangeError('Repeat backs requires two or more valid separate back pages.');
+      const next=snapshot();
+      for(let i=0;i<next.length;i++){
+        if(next[i].frontPage!==null&&next[i].backPage===null)
+          next[i].backPage=startPage+(i%count);
+      }
+      return commit(next);
+    }
     function restore(savedCards){
       if(!Array.isArray(savedCards)||savedCards.length<1||
         savedCards.length>original.length)
@@ -199,7 +213,7 @@
       past.push(snapshot());current=future.pop();return true;
     }
     return Object.freeze({
-      cards:snapshot,move,remove,replace,copy,copyFill,fillMissingBacksFromPrevious,undo,redo,restore,markClean,
+      cards:snapshot,move,remove,replace,copy,copyFill,repeatBackSequence,fillMissingBacksFromPrevious,undo,redo,restore,markClean,
       originalCount:()=>original.length,
       canUndo:()=>past.length>0,canRedo:()=>future.length>0,
       isDirty:()=>JSON.stringify(current)!==clean

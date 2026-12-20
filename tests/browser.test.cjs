@@ -1930,6 +1930,27 @@ test('separate front and back PDFs print correctly and preserve blank unmatched 
     assert.ok(colors[0][0]>200&&colors[0][1]>170&&colors[0][2]<80,'First back lost its artwork: '+colors[0]);
     assert.ok(colors[1][0]>120&&colors[1][2]>150,'Second back lost its artwork: '+colors[1]);
     assert.ok(colors[2][0]>245&&colors[2][1]>245&&colors[2][2]>245,'Unmatched back should be blank: '+colors[2]);
+    assert.equal(await page.locator('#repeatBackSequence').isVisible(),true);
+    await page.locator('#repeatBackSequence').click();
+    assert.equal(await page.locator('#repeatBackSequence').isVisible(),false);
+    const repeatedDownload=page.waitForEvent('download',{timeout:50000});
+    await page.locator('#export').click();
+    const repeatedBytes=fs.readFileSync(await (await repeatedDownload).path());
+    const repeatedColor=await page.evaluate(async bytes=>{
+      const doc=await pdfjsLib.getDocument({data:new Uint8Array(bytes)}).promise;
+      const sheet=await doc.getPage(2),vp=sheet.getViewport({scale:1});
+      const cv=document.createElement('canvas');cv.width=Math.ceil(vp.width);cv.height=Math.ceil(vp.height);
+      const ctx=cv.getContext('2d');await sheet.render({canvasContext:ctx,viewport:vp}).promise;
+      const color=Array.from(ctx.getImageData(126,144,1,1).data);
+      cv.width=0;cv.height=0;await doc.destroy();return color;
+    },Array.from(repeatedBytes));
+    assert.ok(repeatedColor[0]>200&&repeatedColor[1]>170&&repeatedColor[2]<80,
+      'The third back should repeat the first yellow back: '+repeatedColor);
+    await page.locator('#deck-edit > summary').click();
+    await page.locator('#deck-undo').click();
+    assert.equal(await page.locator('#repeatBackSequence').isVisible(),true);
+    await page.locator('#deck-redo').click();
+    assert.equal(await page.locator('#repeatBackSequence').isVisible(),false);
     await page.locator('#backArt').setInputFiles([]);
     await page.waitForFunction(()=>document.querySelector('#page').textContent.includes('/ 3')&&document.querySelector('#make_digital').disabled===false,null,{timeout:20000});
     assert.equal(await page.locator('#make_digital').isDisabled(),false);

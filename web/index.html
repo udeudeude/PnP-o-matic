@@ -62,7 +62,7 @@
 <div class="grid" id="print_custom" hidden><div><label for="print_width">Card width (mm)</label><input type="number" id="print_width" min="1" step=".1" value="63.5"></div>
 <div><label for="print_height">Card height (mm)</label><input type="number" id="print_height" min="1" step=".1" value="88.9"></div></div>
 <label for="backArt">Separate backs PDF or images (optional)</label><input id="backArt" type="file" accept="application/pdf,image/png,image/jpeg,image/bmp,image/webp,image/tiff,image/heic,.pdf,.png,.jpg,.jpeg,.bmp,.webp,.tif,.tiff,.heic,.heif" multiple>
-<small>One back repeats on every card. Multiple backs pair with fronts in order; missing backs stay blank. Separate backs work for printing and digital card files. Platforms with only one back per deck need manual setup.</small>
+<small>One back repeats automatically. Multiple backs initially pair in order; unmatched backs stay blank. Repeat backs into blanks cycles the back pages without replacing assigned artwork. Undo is available in Arrange cards. Platforms allowing only one common back need manual setup.</small><button type="button" class="secondary" id="repeatBackSequence" hidden>Repeat backs into blanks</button>
 <label for="print_pairing">Front and back page order</label><select id="print_pairing"><option value="shared">Fronts only, or last page as a common back</option><option value="alternating">Alternating pages: front, back, front, back</option><option value="halves">First half fronts, second half backs</option><option value="separate" disabled>Separate fronts and backs (files above)</option></select>
 <small>Alternating, split and separate backs start in print mode. Turn on digital cards to include the corresponding individual backs.</small>
 <small>For manual two-pass printing, export fronts only, then backs only. Back sheets use the selected duplex flip-edge mirroring. Print all sheets at 100% without Fit to Page; test your printer's paper orientation before printing a complete deck.</small>
@@ -131,7 +131,7 @@ function invalidateDownload(){
   if(nativeDownloadUrl){URL.revokeObjectURL(nativeDownloadUrl);nativeDownloadUrl=null;}
   const nativeLink=$('nativeDownload');nativeLink.hidden=true;nativeLink.removeAttribute('href');
 }
-const lockIds=['art','folder','projectOpen','legacyFile','legacyArtwork','legacyFolder','legacyLoad','saveProject','saveNative','backArt','template','make_print','make_digital','print_paper','print_orientation','print_flip','print_cut','print_sides','print_size','print_width','print_height','print_pairing','print_bleed','print_fit','print_box','profile','left','right','top','bottom','radius',
+const lockIds=['art','folder','projectOpen','legacyFile','legacyArtwork','legacyFolder','legacyLoad','saveProject','saveNative','backArt','repeatBackSequence','template','make_print','make_digital','print_paper','print_orientation','print_flip','print_cut','print_sides','print_size','print_width','print_height','print_pairing','print_bleed','print_fit','print_box','profile','left','right','top','bottom','radius',
   'dpi','back','copies','overrides','detect','detectOutline','mode','prev','next',
   ...CardExporter.targetNames.map(name=>'target_'+name)];
 function lockInputs(locked){
@@ -229,8 +229,11 @@ function renderDeckEditor(){
   const panel=$('deck-edit');panel.hidden=!art;
   $('saveProject').disabled=!art||busy||openingProject;
   $('saveNative').disabled=!art||busy||openingProject;
-  if(!art){$('deck-list').replaceChildren();return;}
+  if(!art){$('repeatBackSequence').hidden=true;$('deck-list').replaceChildren();return;}
   const cards=configuredPrintPairs(),max=30;
+  $('repeatBackSequence').hidden=separateBackCount<2||
+    !cards.some(card=>card.frontPage!==null&&card.backPage===null);
+  $('repeatBackSequence').disabled=busy||openingProject;
   deckListStart=Math.min(deckListStart,Math.floor((cards.length-1)/max)*max);
   $('deck-count').textContent=String(cards.length);
   let previousBack=null,fillableBacks=0;
@@ -441,6 +444,8 @@ function editDeck(action){
   }catch(error){$('status').textContent='Cannot edit deck: '+error.message;}
 }
 $('deck-fill-backs').onclick=()=>editDeck(()=>deckEditor?.fillMissingBacksFromPrevious());
+$('repeatBackSequence').onclick=()=>editDeck(()=>
+  deckEditor?.repeatBackSequence(separateFrontCount,separateBackCount));
 $('deck-undo').onclick=()=>editDeck(()=>deckEditor?.undo());
 $('deck-redo').onclick=()=>editDeck(()=>deckEditor?.redo());
 $('deck-prev').onclick=()=>{deckListStart=Math.max(0,deckListStart-30);renderDeckEditor();};
@@ -837,7 +842,7 @@ async function loadArtwork(e){
     firstPageSize={width:vp.width,height:vp.height};
     updateQuantityPreview();renderDeckEditor();$('prev').disabled=false;$('next').disabled=false;
     $('status').textContent=separateBackCount
-      ?separateFrontCount+' fronts and '+separateBackCount+' back page(s) loaded. '+(separateBackCount===1?'The back repeats on all cards.':'Unmatched fronts print without backs.')
+      ?separateFrontCount+' fronts and '+separateBackCount+' back page(s) loaded. '+(separateBackCount===1?'The back repeats on all cards.':'Unmatched fronts remain blank unless you choose Repeat backs into blanks.')
       :converted
       ?loaded.numPages+' image cards loaded at 300 pixels/inch.'+
         (converted.tgcPokerSize?' Detected an 825 × 1125 pixel canvas compatible with The Game Crafter poker cards; inspect the proposed bleed and radius.':'')
@@ -866,7 +871,7 @@ async function loadArtwork(e){
     if(token===sourceLoadSeq&&separateBackCount&&!(template||templateImage))
       $('status').textContent=separateFrontCount+' fronts and '+separateBackCount+
         ' back page(s) loaded. '+(separateBackCount===1?'The back repeats on all cards.':
-          'Unmatched fronts print without backs.')+
+          'Unmatched fronts remain blank unless you choose Repeat backs into blanks.')+
         (found?' Artwork TrimBox applied.':' Check the trim settings.');
     if(token===sourceLoadSeq&&converted&&!separateBackCount&&!found&&!(template||templateImage)){
       $('status').textContent=converted.filenames.length+' image cards loaded in numeric filename order'+
@@ -1142,6 +1147,7 @@ $('projectOpen').addEventListener('change',async event=>{
   }finally{
     openingProject=false;
     $('saveProject').disabled=!art||busy;
+    renderDeckEditor();
     updateQuantityPreview();
   }
 });
@@ -1513,7 +1519,7 @@ header p,footer{display:none}
  const separateTitle=document.createElement('summary');separateTitle.textContent='Add separate back files';
  const backLabel=document.querySelector('label[for="backArt"]');
  const backInput=$('backArt'),backHelp=backInput.nextElementSibling;
- separate.append(separateTitle,backLabel,backInput,backHelp);
+ separate.append(separateTitle,backLabel,backInput,backHelp,$('repeatBackSequence'));
  sourcePanel.append(separate);
  const outputs=$('outputKinds');if(outputs)sourcePanel.append(outputs);
  // The primary action must name what will actually be created.
