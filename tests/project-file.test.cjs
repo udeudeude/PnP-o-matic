@@ -11,7 +11,8 @@ function settings(overrides={}){
     dpi:'300',print_paper:'letter',print_orientation:'portrait',
     print_flip:'longEdge',print_cut:'edgeMarks',print_sides:'both',print_size:'poker',
     print_width:'63.5',print_height:'88.9',print_pairing:'shared',
-    print_bleed:'none',print_fit:'fit',print_box:'automatic',deck_side:'pair',
+    print_bleed:'none',print_fit:'fit',print_box:'automatic',
+    print_back_x:'0',print_back_y:'0',deck_side:'pair',
     back:'none',copies:'1',overrides:'1:3',make_print:true,make_digital:true,
     target_core:true,target_tabletop_simulator:true,target_tabletop_playground:true,
     target_tabletopia:true,target_playingcards_io:true,target_screentop:true,
@@ -266,4 +267,26 @@ test('portable projects retain print pass choice and migrate old duplex settings
   await assert.rejects(()=>Project.open(
     archiveFile(invalid),{JSZip,CardPairs:Pair}),
     /Invalid project setting: print_sides/);
+});
+
+test('registration settings round-trip, old projects default to zero, and out-of-range shifts fail',async()=>{
+  const cards=Pair.createEditor(Pair.fromPages(2)).cards();
+  const source={pageCount:2,frontCount:0,backCount:0};
+  const archive=await save(source,cards,{settings:{print_back_x:'1.2',print_back_y:'-0.8'}});
+  const opened=await Project.open(archiveFile(archive),{JSZip,CardPairs:Pair});
+  assert.equal(opened.settings.print_back_x,'1.2');
+  assert.equal(opened.settings.print_back_y,'-0.8');
+  const old=await JSZip.loadAsync(archive);
+  const meta=JSON.parse(await old.file('project.json').async('string'));
+  delete meta.settings.print_back_x;
+  delete meta.settings.print_back_y;
+  old.file('project.json',JSON.stringify(meta));
+  const restored=await Project.open(archiveFile(await old.generateAsync({type:'uint8array'})),
+    {JSZip,CardPairs:Pair});
+  assert.equal(restored.settings.print_back_x,'0');
+  assert.equal(restored.settings.print_back_y,'0');
+  for(const bad of ['', 'Infinity', 'NaN', '5.01', '-5.1']){
+    await assert.rejects(()=>save(source,cards,{settings:{print_back_x:bad}}),
+      /registration offsets/);
+  }
 });

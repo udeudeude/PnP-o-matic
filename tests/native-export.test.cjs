@@ -106,3 +106,12 @@ test('rejects corrupt slots, excessive expansion and unsupported artwork',async(
   await assert.rejects(()=>archive({pageCount:0}),/Invalid source PDF page count/);
   await assert.rejects(()=>archive({JSZip:null}),/ZIP support/);
 });
+
+test('original Mac exports never silently discard printer registration corrections',()=>{
+  assert.equal(NativeExport.nativeSettings({...settings,print_back_x:'0',
+    print_back_y:'0'}).lockPairs,true);
+  assert.throws(()=>NativeExport.nativeSettings({...settings,
+    print_back_x:'1.2',print_back_y:'0'}),/cannot store back registration offsets/);
+  assert.throws(()=>NativeExport.nativeSettings({...settings,
+    print_back_x:'0',print_back_y:'-0.4'}),/cannot store back registration offsets/);
+});

@@ -61,6 +61,7 @@
 <div><label for="print_size">Card size</label><select id="print_size"><option value="poker" selected>Poker (2.5 × 3.5 in)</option><option value="source">Finished artwork size</option><option value="bridge">Bridge</option><option value="euro">Euro</option><option value="tarot">Tarot</option><option value="square">Square</option><option value="custom">Custom</option></select></div></div>
 <div class="grid" id="print_custom" hidden><div><label for="print_width">Card width (mm)</label><input type="number" id="print_width" min="1" step=".1" value="63.5"></div>
 <div><label for="print_height">Card height (mm)</label><input type="number" id="print_height" min="1" step=".1" value="88.9"></div></div>
+<details><summary>Advanced: align back printing</summary><div class="grid"><div><label for="print_back_x">Back artwork right (mm)</label><input type="number" id="print_back_x" min="-5" max="5" step=".1" value="0"></div><div><label for="print_back_y">Back artwork up (mm)</label><input type="number" id="print_back_y" min="-5" max="5" step=".1" value="0"></div></div><small>Only moves the back artwork, never cut marks or front artwork. Negative values move left/down. Check the back PDF preview and print a one-sheet test at 100% before committing a deck. Requires source bleed to cover the shift when gutters are enabled.</small></details>
 <label for="backArt">Separate backs PDF or images (optional)</label><input id="backArt" type="file" accept="application/pdf,image/png,image/jpeg,image/bmp,image/webp,image/tiff,image/heic,.pdf,.png,.jpg,.jpeg,.bmp,.webp,.tif,.tiff,.heic,.heif" multiple>
 <small>One back repeats automatically. Multiple backs initially pair in order; unmatched backs stay blank. Repeat backs into blanks cycles the back pages without replacing assigned artwork. Undo is available in Arrange cards. Platforms allowing only one common back need manual setup.</small><button type="button" class="secondary" id="repeatBackSequence" hidden>Repeat backs into blanks</button>
 <label for="print_pairing">Front and back page order</label><select id="print_pairing"><option value="shared">Fronts only, or last page as a common back</option><option value="alternating">Alternating pages: front, back, front, back</option><option value="halves">First half fronts, second half backs</option><option value="separate" disabled>Separate fronts and backs (files above)</option></select>
@@ -131,7 +132,7 @@ function invalidateDownload(){
   if(nativeDownloadUrl){URL.revokeObjectURL(nativeDownloadUrl);nativeDownloadUrl=null;}
   const nativeLink=$('nativeDownload');nativeLink.hidden=true;nativeLink.removeAttribute('href');
 }
-const lockIds=['art','folder','projectOpen','legacyFile','legacyArtwork','legacyFolder','legacyLoad','saveProject','saveNative','backArt','repeatBackSequence','template','make_print','make_digital','print_paper','print_orientation','print_flip','print_cut','print_sides','print_size','print_width','print_height','print_pairing','print_bleed','print_fit','print_box','profile','left','right','top','bottom','radius',
+const lockIds=['art','folder','projectOpen','legacyFile','legacyArtwork','legacyFolder','legacyLoad','saveProject','saveNative','backArt','repeatBackSequence','template','make_print','make_digital','print_paper','print_orientation','print_flip','print_cut','print_sides','print_size','print_width','print_height','print_back_x','print_back_y','print_pairing','print_bleed','print_fit','print_box','profile','left','right','top','bottom','radius',
   'dpi','back','copies','overrides','detect','detectOutline','mode','prev','next',
   ...CardExporter.targetNames.map(name=>'target_'+name)];
 function lockInputs(locked){
@@ -1253,7 +1254,7 @@ fields.forEach(id=>{
 $('overrides').addEventListener('input',()=>{invalidateDownload();updateQuantityPreview();});
 for(const name of CardExporter.targetNames)
   $('target_'+name).addEventListener('change',()=>{invalidateDownload();updateQuantityPreview();});
-for(const id of ['make_print','make_digital','print_paper','print_orientation','print_flip','print_cut','print_sides','print_size','print_width','print_height','print_pairing','print_bleed','print_fit','print_box']){
+for(const id of ['make_print','make_digital','print_paper','print_orientation','print_flip','print_cut','print_sides','print_size','print_width','print_height','print_back_x','print_back_y','print_pairing','print_bleed','print_fit','print_box']){
   $(id).addEventListener('change',()=>{
     if(id==='print_size')$('print_custom').hidden=$('print_size').value!=='custom';
     if(id==='make_print')
@@ -1377,6 +1378,7 @@ $('export').onclick=async()=>{
         cards,sides:$('print_sides').value,cardWidth:cardSize?.width,cardHeight:cardSize?.height,
         paper:$('print_paper').value,orientation:$('print_orientation').value,
         flip:$('print_flip').value,cutStyle:$('print_cut').value,
+        backOffsetX:num('print_back_x')*MM,backOffsetY:num('print_back_y')*MM,
         signal:exportController.signal,
         onProgress:({page,totalPages})=>{$('status').textContent='Printing sheet '+page+' / '+totalPages+'…';}
       });

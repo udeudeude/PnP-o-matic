@@ -16,7 +16,8 @@
   const settingIds=Object.freeze([
     'profile','left','right','top','bottom','radius','dpi',
     'print_paper','print_orientation','print_flip','print_cut','print_sides',
-    'print_size','print_width','print_height','print_pairing','print_bleed','print_fit','print_box','deck_side',
+    'print_size','print_width','print_height','print_pairing','print_bleed','print_fit','print_box',
+    'print_back_x','print_back_y','deck_side',
     'back','copies','overrides','make_print','make_digital',
     'target_core','target_tabletop_simulator','target_tabletop_playground',
     'target_tabletopia','target_playingcards_io','target_screentop',
@@ -49,7 +50,8 @@
     // Version-1 projects made before bleed and print fitting controls still open.
     if(!settings||typeof settings!=='object'||Array.isArray(settings))
       throw new TypeError('Project settings are incomplete or unsupported.');
-    const normalized={print_bleed:'none',print_fit:'fit',print_box:'automatic',print_sides:'both',deck_side:'pair',...settings};
+    const normalized={print_bleed:'none',print_fit:'fit',print_box:'automatic',print_sides:'both',
+      print_back_x:'0',print_back_y:'0',deck_side:'pair',...settings};
     if(Object.keys(normalized).length!==settingIds.length||
       Object.keys(normalized).some(id=>!settingIds.includes(id)))
       throw new TypeError('Project settings are incomplete or unsupported.');
@@ -61,6 +63,11 @@
         (choices[id]&&!choices[id].includes(value))){
         throw new TypeError('Invalid project setting: '+id);
       }
+    }
+    for(const id of ['print_back_x','print_back_y']){
+      const value=normalized[id].trim();
+      if(value===''||!Number.isFinite(Number(value))||Math.abs(Number(value))>5)
+        throw new RangeError('Back registration offsets must be within ±5 mm: '+id+'.');
     }
     return normalized;
   }
