@@ -267,3 +267,25 @@ test('portable projects retain print pass choice and migrate old duplex settings
     archiveFile(invalid),{JSZip,CardPairs:Pair}),
     /Invalid project setting: print_sides/);
 });
+
+test('registration settings round-trip, old projects default to zero, and out-of-range shifts fail',async()=>{
+  const cards=Pair.createEditor(Pair.fromPages(2)).cards();
+  const source={pageCount:2,frontCount:0,backCount:0};
+  const archive=await save(source,cards,{settings:{print_back_x:'1.2',print_back_y:'-0.8'}});
+  const opened=await Project.open(archiveFile(archive),{JSZip,CardPairs:Pair});
+  assert.equal(opened.settings.print_back_x,'1.2');
+  assert.equal(opened.settings.print_back_y,'-0.8');
+  const old=await JSZip.loadAsync(archive);
+  const meta=JSON.parse(await old.file('project.json').async('string'));
+  delete meta.settings.print_back_x;
+  delete meta.settings.print_back_y;
+  old.file('project.json',JSON.stringify(meta));
+  const restored=await Project.open(archiveFile(await old.generateAsync({type:'uint8array'})),
+    {JSZip,CardPairs:Pair});
+  assert.equal(restored.settings.print_back_x,'0');
+  assert.equal(restored.settings.print_back_y,'0');
+  for(const bad of ['', 'Infinity', 'NaN', '5.01', '-5.1']){
+    await assert.rejects(()=>save(source,cards,{settings:{print_back_x:bad}}),
+      /registration offsets/);
+  }
+});
