@@ -3032,8 +3032,11 @@ test('one browser/Mac workflow exports separate front and duplex-mirrored back p
     await page.locator('#art').setInputFiles({
       name:'paired-cards.pdf',mimeType:'application/pdf',buffer:Buffer.from(await doc.save())
     });
-    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('PDF pages loaded'),
-      null,{timeout:20000});
+    await page.waitForFunction(()=>{
+      const editor=document.querySelector('#deck-edit');
+      return editor&&!editor.hidden&&document.querySelector('#deck-count').textContent==='4'&&
+        !document.querySelector('#saveProject').disabled;
+    },null,{timeout:20000});
     await page.locator('#print_pairing').selectOption('alternating');
     await page.waitForFunction(()=>!document.querySelector('#export').disabled);
     const sample=async(bytes,positions)=>page.evaluate(async({bytes,positions})=>{
