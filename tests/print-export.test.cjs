@@ -294,7 +294,7 @@ test('front-only and back-only passes preserve duplex sheet registration without
   }
 });
 
-test('print-side selection validates artwork and sizes against the selected side',async()=>{
+test('print-side selection validates artwork and keeps identical duplex cut frames',async()=>{
   const source=await PDFLib.PDFDocument.create();
   source.addPage([100,150]).drawRectangle({
     x:0,y:0,width:100,height:150,color:PDFLib.rgb(1,0,0)
@@ -305,9 +305,17 @@ test('print-side selection validates artwork and sizes against the selected side
   const common={source,PDFLib,PrintLayout,cards:[{frontPage:0,backPage:1}]};
   const back=await PrintExport.build({...common,sides:'back'});
   const front=await PrintExport.build({...common,sides:'front'});
-  assert.deepEqual(back.layout.requestedCardSize,{width:200,height:300});
+  const duplex=await PrintExport.build(common);
+  assert.deepEqual(back.layout.requestedCardSize,{width:100,height:150});
   assert.deepEqual(front.layout.requestedCardSize,{width:100,height:150});
+  assert.deepEqual(duplex.layout.requestedCardSize,back.layout.requestedCardSize);
+  assert.deepEqual(front.layout.frames,duplex.layout.frames);
+  assert.deepEqual(back.layout.frames,duplex.layout.frames);
   assert.deepEqual(back.pages.map(p=>p.side),['back']);
+  const onlyBack=await PrintExport.build({
+    ...common,sides:'back',cards:[{frontPage:null,backPage:1}]
+  });
+  assert.deepEqual(onlyBack.layout.requestedCardSize,{width:200,height:300});
   await assert.rejects(()=>PrintExport.build({...common,sides:'none'}),/Print sides/);
   await assert.rejects(()=>PrintExport.build({
     ...common,sides:'back',cards:[{frontPage:0,backPage:null}]
