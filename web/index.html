@@ -52,6 +52,7 @@
 <div class="panel"><h2>2. Trim geometry</h2><label for="profile">Manufacturer preset</label><select id="profile"><option value="manual">Custom / manual measurements</option><option value="panda">Panda standard cards (3 mm bleed, 2.5 mm radius)</option><option value="tgc">The Game Crafter cards (1/8 inch bleed; verify radius)</option></select><div class="grid"><div><label>Left bleed (mm)</label><input id="left" type="number" step=".1" value="3"></div><div><label>Right bleed (mm)</label><input id="right" type="number" step=".1" value="3"></div><div><label>Top bleed (mm)</label><input id="top" type="number" step=".1" value="3"></div><div><label>Bottom bleed (mm)</label><input id="bottom" type="number" step=".1" value="3"></div><div><label>Corner radius (mm)</label><input id="radius" type="number" min="0" step=".1" value="3"></div><div><label>PNG resolution (pixels/in)</label><input id="dpi" type="number" min="72" max="600" step="1" value="300"></div></div><fieldset class="targets" id="print-settings"><legend>Printable sheets</legend>
 <div class="grid"><div><label for="print_paper">Paper</label><select id="print_paper"><option value="letter">US Letter</option><option value="a4">A4</option></select></div>
 <div><label for="print_orientation">Orientation</label><select id="print_orientation"><option value="portrait">Portrait</option><option value="landscape">Landscape</option></select></div>
+<div><label for="print_sides">Sheets to print</label><select id="print_sides"><option value="both">Fronts + backs (duplex)</option><option value="front">Front sheets only</option><option value="back">Back sheets only</option></select></div>
 <div><label for="print_flip">Duplex flip</label><select id="print_flip"><option value="longEdge">Long edge</option><option value="shortEdge">Short edge</option></select></div>
 <div><label for="print_cut">Cut guides</label><select id="print_cut"><option value="edgeMarks">Margin marks</option><option value="fullLines">Full sheet lines</option></select></div>
 <div><label for="print_bleed">Print bleed</label><select id="print_bleed"><option value="none" selected>No gutters</option><option value="threeMillimeters">3 mm source-art gutters</option></select></div>
@@ -64,6 +65,7 @@
 <small>One back repeats on every card. Multiple backs pair with fronts in order; missing backs stay blank. Separate backs work for printing and digital card files. Platforms with only one back per deck need manual setup.</small>
 <label for="print_pairing">Front and back page order</label><select id="print_pairing"><option value="shared">Fronts only, or last page as a common back</option><option value="alternating">Alternating pages: front, back, front, back</option><option value="halves">First half fronts, second half backs</option><option value="separate" disabled>Separate fronts and backs (files above)</option></select>
 <small>Alternating, split and separate backs start in print mode. Turn on digital cards to include the corresponding individual backs.</small>
+<small>For manual two-pass printing, export fronts only, then backs only. Back sheets use the selected duplex flip-edge mirroring. Print all sheets at 100% without Fit to Page; test your printer's paper orientation before printing a complete deck.</small>
 <small>Print at 100%. By default, the printed boundary uses the trim measurements above. Advanced PDF page-box choices instead use the selected box as the printed cut boundary (digital card trimming remains independent). Optional 3 mm gutters use actual source artwork outside that boundary, including artwork hidden by a restrictive CropBox. Choose bleed only if source art extends at least 3 mm beyond the cut.</small></fieldset>
 <button id="detect" class="secondary" type="button">Read PDF TrimBox</button><button id="detectOutline" class="secondary" type="button">Find colored cut line</button><p><small>Uses an explicit TrimBox from artwork, or a same-sized template. Otherwise enter measurements manually. Rounded corners are clipped with antialiasing.</small></p></div>
 <div class="panel"><h2>3. Deck export</h2>
@@ -129,7 +131,7 @@ function invalidateDownload(){
   if(nativeDownloadUrl){URL.revokeObjectURL(nativeDownloadUrl);nativeDownloadUrl=null;}
   const nativeLink=$('nativeDownload');nativeLink.hidden=true;nativeLink.removeAttribute('href');
 }
-const lockIds=['art','folder','projectOpen','legacyFile','legacyArtwork','legacyFolder','legacyLoad','saveProject','saveNative','backArt','template','make_print','make_digital','print_paper','print_orientation','print_flip','print_cut','print_size','print_width','print_height','print_pairing','print_bleed','print_fit','print_box','profile','left','right','top','bottom','radius',
+const lockIds=['art','folder','projectOpen','legacyFile','legacyArtwork','legacyFolder','legacyLoad','saveProject','saveNative','backArt','template','make_print','make_digital','print_paper','print_orientation','print_flip','print_cut','print_sides','print_size','print_width','print_height','print_pairing','print_bleed','print_fit','print_box','profile','left','right','top','bottom','radius',
   'dpi','back','copies','overrides','detect','detectOutline','mode','prev','next',
   ...CardExporter.targetNames.map(name=>'target_'+name)];
 function lockInputs(locked){
@@ -477,6 +479,12 @@ function updateBudgetPreview(){
     const g=dimensions(firstPageSize.width,firstPageSize.height);
     if(printing){
       if(quantities.total>10000)throw Error('Print sheets currently support up to 10,000 cards.');
+      const printableCards=configuredPrintPairs();
+      const hasFront=printableCards.some(card=>card.frontPage!==null);
+      const hasBack=printableCards.some(card=>card.backPage!==null);
+      const sides=$('print_sides').value;
+      if(sides==='front'&&!hasFront)throw Error('No front artwork to print. Choose back sheets or add fronts.');
+      if(sides==='back'&&!hasBack)throw Error('No back artwork to print. Choose front sheets or add backs.');
       const sourceSizedBox=$('print_size').value==='source'&&
         $('print_box').value!=='automatic';
       const size=printSize();
@@ -488,9 +496,12 @@ function updateBudgetPreview(){
         cutStyle:$('print_cut').value,
         bleed:$('print_bleed').value==='threeMillimeters'?3*MM:0});
       if(!digital){
-        el.textContent=quantities.total+' cards on '+Math.ceil(quantities.total/9)+
-          ' nine-up sheet(s)'+(configuredPrintPairs().some(card=>card.backPage!==null)?' plus matching back sheets':'')+
-          '. '+(sourceSizedBox?'Print size follows the selected PDF page box.':
+        const sheetCount=Math.ceil(quantities.total/9);
+        const pageCount=sheetCount*((sides!=='back'&&hasFront?1:0)+(sides!=='front'&&hasBack?1:0));
+        el.textContent=quantities.total+' cards on '+pageCount+
+          ' nine-up PDF page(s) ('+(sides==='front'?'fronts only':
+            sides==='back'?'backs only, duplex-mirrored':'available front and back sides')+
+          '). '+(sourceSizedBox?'Print size follows the selected PDF page box.':
             planned.scale<1?'Reduced to '+Math.round(planned.scale*100)+'% to fit the paper.':
             'Actual size (100%).');
         return {risk:'normal',uniqueRaw:0};
@@ -1236,7 +1247,7 @@ fields.forEach(id=>{
 $('overrides').addEventListener('input',()=>{invalidateDownload();updateQuantityPreview();});
 for(const name of CardExporter.targetNames)
   $('target_'+name).addEventListener('change',()=>{invalidateDownload();updateQuantityPreview();});
-for(const id of ['make_print','make_digital','print_paper','print_orientation','print_flip','print_cut','print_size','print_width','print_height','print_pairing','print_bleed','print_fit','print_box']){
+for(const id of ['make_print','make_digital','print_paper','print_orientation','print_flip','print_cut','print_sides','print_size','print_width','print_height','print_pairing','print_bleed','print_fit','print_box']){
   $(id).addEventListener('change',()=>{
     if(id==='print_size')$('print_custom').hidden=$('print_size').value!=='custom';
     if(id==='make_print')
@@ -1348,7 +1359,7 @@ $('export').onclick=async()=>{
       const autoSourceSize=$('print_size').value==='source'&&
         $('print_box').value!=='automatic';
       const cardSize=autoSourceSize?null:printSize();
-      $('status').textContent='Preparing duplex nine-up sheets…';
+      $('status').textContent='Preparing nine-up sheets…';
       const sourceBleed=$('print_bleed').value==='threeMillimeters'?3*MM:0;
       const pageBox=$('print_box').value;
       const source=await PDFLib.PDFDocument.load(sourceBleed||pageBox!=='automatic'?
@@ -1357,7 +1368,7 @@ $('export').onclick=async()=>{
         CardLayout,bleed:sourceBleed,fit:$('print_fit').value,pageBox,
         trimInsets:sourceBleed&&pageBox==='automatic'?{left:num('left')*MM,right:num('right')*MM,
           top:num('top')*MM,bottom:num('bottom')*MM}:null,
-        cards,cardWidth:cardSize?.width,cardHeight:cardSize?.height,
+        cards,sides:$('print_sides').value,cardWidth:cardSize?.width,cardHeight:cardSize?.height,
         paper:$('print_paper').value,orientation:$('print_orientation').value,
         flip:$('print_flip').value,cutStyle:$('print_cut').value,
         signal:exportController.signal,
@@ -1366,11 +1377,19 @@ $('export').onclick=async()=>{
       // Offer the actual generated PDF for inspection, not a visual approximation.
       printPreviewUrl=URL.createObjectURL(new Blob([printResult.bytes],{type:'application/pdf'}));
       const preview=$('preview-print');preview.href=printPreviewUrl;preview.hidden=false;
+      const sides=$('print_sides').value;
+      const filename=sides==='front'?'fronts-nine-up.pdf':
+        sides==='back'?'backs-nine-up.pdf':'duplex-nine-up.pdf';
+      const printingHint=sides==='both'?
+        'Select '+$('print_flip').value+' duplex flipping and '+$('print_orientation').value+' orientation.':
+        sides==='front'?'This PDF contains front sheets only.':
+        'This PDF contains back sheets only, mirrored for '+$('print_flip').value+
+          ' flipping in '+$('print_orientation').value+' orientation. Check a test page before manually reinserting paper.';
       if(wantsDigital){
         const zip=await JSZip.loadAsync(output);
-        zip.file('print/duplex-nine-up.pdf',printResult.bytes);
-        zip.file('print/PRINTING.txt','Print at Actual Size / 100%, without Fit to Page. Select '+
-          $('print_flip').value+' duplex flipping and '+$('print_orientation').value+' orientation.\\n'+
+        zip.file('print/'+filename,printResult.bytes);
+        zip.file('print/PRINTING.txt','Print at Actual Size / 100%, without Fit to Page. '+
+          printingHint+'\\n'+
           (sourceBleed?'Original source artwork fills the 3 mm gutters.\\n':''));
         output=await zip.generateAsync({type:'blob'});
       }else{
@@ -1380,7 +1399,8 @@ $('export').onclick=async()=>{
     }
     downloadUrl=URL.createObjectURL(output);
     const link=$('download');
-    link.download=wantsPrint?(wantsDigital?'pnp-o-matic-outputs.zip':'pnp-o-matic-nine-up.pdf'):'pnp-o-matic-digital-cards.zip';
+    link.download=wantsPrint?(wantsDigital?'pnp-o-matic-outputs.zip':
+      'pnp-o-matic-'+filename):'pnp-o-matic-digital-cards.zip';
     link.textContent=wantsPrint?(wantsDigital?'Download all files':'Download printable PDF'):'Download digital cards';
     link.href=downloadUrl;link.hidden=false;
     // Some iOS Safari versions block delayed programmatic downloads.
