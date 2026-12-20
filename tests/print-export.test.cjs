@@ -324,3 +324,56 @@ test('print-side selection validates artwork and keeps identical duplex cut fram
     ...common,sides:'front',cards:[{frontPage:null,backPage:1}]
   }),/No front artwork/);
 });
+
+test('back registration shifts artwork, not fronts or cut guides; rejects unsafe corrections',async()=>{
+  const source=await fixtures(2),cards=[{frontPage:0,backPage:1}];
+  async function trace(backOffsetX=0,backOffsetY=0){
+    const drawings=[];
+    const trackedLib={...PDFLib,PDFDocument:{create:async()=>{
+      const doc=await PDFLib.PDFDocument.create();
+      const addPage=doc.addPage.bind(doc);
+      doc.addPage=size=>{
+        const sheet=addPage(size),draw=sheet.drawPage.bind(sheet);
+        sheet.drawPage=(page,options)=>{
+          drawings.push({x:options.x,y:options.y});
+          return draw(page,options);
+        };
+        return sheet;
+      };
+      return doc;
+    }}};
+    const result=await PrintExport.build({source,PDFLib:trackedLib,PrintLayout,
+      cards,backOffsetX,backOffsetY});
+    return {drawings,result};
+  }
+  const normal=await trace(),shifted=await trace(6,-3);
+  assert.equal(normal.drawings.length,2);
+  assert.deepEqual(shifted.drawings[0],normal.drawings[0],
+    'Front-page artwork must remain fixed');
+  assert.ok(Math.abs(shifted.drawings[1].x-normal.drawings[1].x-6)<1e-7);
+  assert.ok(Math.abs(shifted.drawings[1].y-normal.drawings[1].y+3)<1e-7);
+  assert.deepEqual(shifted.result.layout.cutSegments,normal.result.layout.cutSegments);
+  assert.deepEqual((await PDFLib.PDFDocument.load(shifted.result.bytes))
+    .getPages().map(page=>page.getSize()),[{width:612,height:792},{width:612,height:792}]);
+  for(const offset of [Infinity,NaN,5*PrintLayout.MM+0.01,-5*PrintLayout.MM-0.01]){
+    await assert.rejects(()=>PrintExport.build({source,PDFLib,PrintLayout,cards,
+      backOffsetX:offset}),/registration offsets/);
+  }
+});
+
+test('bleed printing refuses back corrections that expose a blank gutter',async()=>{
+  const source=await PDFLib.PDFDocument.create();
+  for(let i=0;i<2;i++){
+    const page=source.addPage([200,272]);
+    page.drawRectangle({x:0,y:0,width:200,height:272,color:PDFLib.rgb(1,0,0)});
+    page.setTrimBox(10,10,180,252);
+  }
+  const options={source,PDFLib,PrintLayout,
+    CardLayout:require('../web/deck-layout.js'),
+    pageBox:'trim',bleed:3*PrintLayout.MM,
+    cardWidth:180,cardHeight:252,cards:[{frontPage:0,backPage:1}]};
+  const safe=await PrintExport.build(options);
+  assert.equal(safe.pageCount,2);
+  await assert.rejects(()=>PrintExport.build({...options,backOffsetX:4}),
+    /registration offset exceeds available source bleed/);
+});
