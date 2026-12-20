@@ -1353,7 +1353,7 @@ $('export').onclick=async()=>{
         bottom:num('bottom'),corner_radius:num('radius')},
       onProgress:message=>{$('status').textContent=message;}
     }):null;
-    let output=digitalResult?.blob,printResult=null;
+    let output=digitalResult?.blob,printResult=null,printFilename='duplex-nine-up.pdf';
     if(wantsPrint){
       const cards=arranged.map((card,i)=>({...card,copies:quantityPlan.quantities[i]}));
       const autoSourceSize=$('print_size').value==='source'&&
@@ -1378,7 +1378,7 @@ $('export').onclick=async()=>{
       printPreviewUrl=URL.createObjectURL(new Blob([printResult.bytes],{type:'application/pdf'}));
       const preview=$('preview-print');preview.href=printPreviewUrl;preview.hidden=false;
       const sides=$('print_sides').value;
-      const filename=sides==='front'?'fronts-nine-up.pdf':
+      printFilename=sides==='front'?'fronts-nine-up.pdf':
         sides==='back'?'backs-nine-up.pdf':'duplex-nine-up.pdf';
       const printingHint=sides==='both'?
         'Select '+$('print_flip').value+' duplex flipping and '+$('print_orientation').value+' orientation.':
@@ -1387,10 +1387,10 @@ $('export').onclick=async()=>{
           ' flipping in '+$('print_orientation').value+' orientation. Check a test page before manually reinserting paper.';
       if(wantsDigital){
         const zip=await JSZip.loadAsync(output);
-        zip.file('print/'+filename,printResult.bytes);
+        zip.file('print/'+printFilename,printResult.bytes);
         zip.file('print/PRINTING.txt','Print at Actual Size / 100%, without Fit to Page. '+
-          printingHint+'\\n'+
-          (sourceBleed?'Original source artwork fills the 3 mm gutters.\\n':''));
+          printingHint+'\n'+
+          (sourceBleed?'Original source artwork fills the 3 mm gutters.\n':''));
         output=await zip.generateAsync({type:'blob'});
       }else{
         // A print-only job produces one PDF, so don't bury it inside a ZIP.
@@ -1400,7 +1400,7 @@ $('export').onclick=async()=>{
     downloadUrl=URL.createObjectURL(output);
     const link=$('download');
     link.download=wantsPrint?(wantsDigital?'pnp-o-matic-outputs.zip':
-      'pnp-o-matic-'+filename):'pnp-o-matic-digital-cards.zip';
+      'pnp-o-matic-'+printFilename):'pnp-o-matic-digital-cards.zip';
     link.textContent=wantsPrint?(wantsDigital?'Download all files':'Download printable PDF'):'Download digital cards';
     link.href=downloadUrl;link.hidden=false;
     // Some iOS Safari versions block delayed programmatic downloads.
