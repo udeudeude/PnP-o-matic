@@ -1765,7 +1765,7 @@ test('a print-only ZIP contains real nine-up duplex PDF sheets without digital e
     const download=page.waitForEvent('download',{timeout:50000});
     await page.locator('#export').click();
     const actualDownload=await download;
-    assert.match(actualDownload.suggestedFilename(),/nine-up\.pdf$/);
+    assert.equal(actualDownload.suggestedFilename(),'pnp-o-matic-nine-up.pdf');
     const pdfBytes=fs.readFileSync(await actualDownload.path());
     const result=await PDFLib.PDFDocument.load(pdfBytes);
     assert.equal(result.getPageCount(),4); // 2 front sheets + 2 mirrored back sheets
