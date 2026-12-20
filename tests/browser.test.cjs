@@ -3112,3 +3112,66 @@ test('one browser/Mac workflow exports separate front and duplex-mirrored back p
     assert.deepEqual(errors,[]);
   }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
 });
+
+test('back registration changes rendered back ink only and survives portable project reopening',
+  {timeout:120000},async()=>{
+  const server=await serve(),browser=await browserType.launch({
+    headless:true,...(browserType===chromium?{args:['--no-sandbox']}:{})
+  });
+  try{
+    const page=await browser.newPage({acceptDownloads:true}),errors=[];
+    page.on('pageerror',error=>errors.push(String(error)));
+    await openImportPage(page,server);
+    await page.locator('#guided-advanced').evaluate(el=>{el.open=true;});
+    await page.locator('#make_digital').uncheck();
+    await page.locator('#make_print').check();
+    const source=await PDFLib.PDFDocument.create();
+    source.addPage([180,252]).drawRectangle({x:0,y:0,width:180,height:252,
+      color:PDFLib.rgb(1,0,0)});
+    const back=source.addPage([180,252]);
+    back.drawRectangle({x:0,y:0,width:90,height:252,color:PDFLib.rgb(0,0,1)});
+    back.drawRectangle({x:90,y:0,width:90,height:252,color:PDFLib.rgb(0,1,0)});
+    await page.locator('#art').setInputFiles({name:'registration.pdf',
+      mimeType:'application/pdf',buffer:Buffer.from(await source.save())});
+    await page.waitForFunction(()=>!document.querySelector('#export').disabled);
+    await page.locator('#print_pairing').selectOption('alternating');
+    await page.locator('#print_back_x').evaluate(el=>{el.closest('details').open=true;});
+    const render=async(bytes)=>page.evaluate(async(data)=>{
+      const doc=await pdfjsLib.getDocument({data:Uint8Array.from(data)}).promise;
+      const sample=[];
+      for(const number of [1,2]){
+        const p=await doc.getPage(number),viewport=p.getViewport({scale:1});
+        const canvas=document.createElement('canvas');
+        canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);
+        const ctx=canvas.getContext('2d');
+        await p.render({canvasContext:ctx,viewport}).promise;
+        const x=number===1?126:489;
+        sample.push(Array.from(ctx.getImageData(x,Math.round(viewport.height-650),1,1).data));
+        canvas.width=0;canvas.height=0;
+      }
+      await doc.destroy();return sample;
+    },Array.from(bytes));
+    let download=page.waitForEvent('download',{timeout:50000});
+    await page.locator('#export').click();
+    const normal=await render(fs.readFileSync(await (await download).path()));
+    assert.ok(normal[0][0]>200&&normal[0][1]<60,'Front should be red');
+    assert.ok(normal[1][1]>200&&normal[1][2]<60,'Unshifted back should be green');
+    await page.locator('#print_back_x').fill('2');
+    await page.locator('#print_back_x').dispatchEvent('change');
+    download=page.waitForEvent('download',{timeout:50000});
+    await page.locator('#export').click();
+    const shifted=await render(fs.readFileSync(await (await download).path()));
+    assert.deepEqual(shifted[0],normal[0],'Back correction must leave fronts untouched');
+    assert.ok(shifted[1][2]>200&&shifted[1][1]<60,'Shifted back should be blue');
+    download=page.waitForEvent('download',{timeout:50000});
+    await page.locator('#saveProject').click();
+    const project=fs.readFileSync(await (await download).path());
+    await page.locator('#projectOpen').setInputFiles({
+      name:'registration-project.zip',mimeType:'application/zip',buffer:project});
+    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Project reopened'),
+      null,{timeout:30000});
+    assert.equal(await page.locator('#print_back_x').inputValue(),'2');
+    assert.equal(await page.locator('#print_back_y').inputValue(),'0');
+    assert.deepEqual(errors,[]);
+  }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
+});
