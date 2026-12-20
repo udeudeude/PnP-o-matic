@@ -15,7 +15,7 @@
   const MAX_META=5*1024*1024;
   const settingIds=Object.freeze([
     'profile','left','right','top','bottom','radius','dpi',
-    'print_paper','print_orientation','print_flip','print_cut',
+    'print_paper','print_orientation','print_flip','print_cut','print_sides',
     'print_size','print_width','print_height','print_pairing','print_bleed','print_fit','print_box','deck_side',
     'back','copies','overrides','make_print','make_digital',
     'target_core','target_tabletop_simulator','target_tabletop_playground',
@@ -28,6 +28,7 @@
     profile:['manual','panda','tgc'],
     print_paper:['letter','a4'],print_orientation:['portrait','landscape'],
     print_flip:['longEdge','shortEdge'],print_cut:['edgeMarks','fullLines'],
+    print_sides:['both','front','back'],
     print_size:['poker','source','bridge','euro','tarot','square','custom'],
     print_pairing:['shared','alternating','halves','separate'],
     print_bleed:['none','threeMillimeters'],print_fit:['fit','fill'],
@@ -48,7 +49,7 @@
     // Version-1 projects made before bleed and print fitting controls still open.
     if(!settings||typeof settings!=='object'||Array.isArray(settings))
       throw new TypeError('Project settings are incomplete or unsupported.');
-    const normalized={print_bleed:'none',print_fit:'fit',print_box:'automatic',deck_side:'pair',...settings};
+    const normalized={print_bleed:'none',print_fit:'fit',print_box:'automatic',print_sides:'both',deck_side:'pair',...settings};
     if(Object.keys(normalized).length!==settingIds.length||
       Object.keys(normalized).some(id=>!settingIds.includes(id)))
       throw new TypeError('Project settings are incomplete or unsupported.');

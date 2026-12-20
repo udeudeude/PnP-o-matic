@@ -9,7 +9,7 @@ function settings(overrides={}){
   const values={
     profile:'manual',left:'3',right:'3',top:'3',bottom:'3',radius:'3',
     dpi:'300',print_paper:'letter',print_orientation:'portrait',
-    print_flip:'longEdge',print_cut:'edgeMarks',print_size:'poker',
+    print_flip:'longEdge',print_cut:'edgeMarks',print_sides:'both',print_size:'poker',
     print_width:'63.5',print_height:'88.9',print_pairing:'shared',
     print_bleed:'none',print_fit:'fit',print_box:'automatic',deck_side:'pair',
     back:'none',copies:'1',overrides:'1:3',make_print:true,make_digital:true,
@@ -242,4 +242,28 @@ test('portable projects preserve PDF print page box and old archives default saf
   await assert.rejects(()=>Project.open(
     archiveFile(invalidBytes),{JSZip,CardPairs:Pair}),
     /Invalid project setting: print_box/);
+});
+
+test('portable projects retain print pass choice and migrate old duplex settings',async()=>{
+  const source={pageCount:2,frontCount:0,backCount:0};
+  const cards=Pair.createEditor(Pair.fromPages(2)).cards();
+  for(const sides of ['front','back','both']){
+    const raw=await save(source,cards,{settings:{print_sides:sides}});
+    const reopened=await Project.open(archiveFile(raw),{JSZip,CardPairs:Pair});
+    assert.equal(reopened.settings.print_sides,sides);
+  }
+  const raw=await save(source,cards,{settings:{print_sides:'back'}});
+  const zip=await JSZip.loadAsync(raw);
+  const meta=JSON.parse(await zip.file('project.json').async('string'));
+  delete meta.settings.print_sides;
+  zip.file('project.json',JSON.stringify(meta));
+  const old=await Project.open(archiveFile(await zip.generateAsync({type:'uint8array'})),
+    {JSZip,CardPairs:Pair});
+  assert.equal(old.settings.print_sides,'both');
+  meta.settings.print_sides='neither';
+  zip.file('project.json',JSON.stringify(meta));
+  const invalid=await zip.generateAsync({type:'uint8array'});
+  await assert.rejects(()=>Project.open(
+    archiveFile(invalid),{JSZip,CardPairs:Pair}),
+    /Invalid project setting: print_sides/);
 });

@@ -123,7 +123,7 @@
   async function build({source,PDFLib,PrintLayout,cards,paper='letter',
     orientation='portrait',flip='longEdge',cutStyle='edgeMarks',
     cardWidth,cardHeight,fit='fit',bleed=0,trimInsets=null,pageBox='automatic',CardLayout,
-    signal,onProgress}){
+    sides='both',signal,onProgress}){
     abortIfNeeded(signal);
     if(!source||typeof source.getPageCount!=='function'||
       !PDFLib||typeof PDFLib.PDFDocument?.create!=='function'||
@@ -141,7 +141,15 @@
       throw new TypeError('Page-box printing requires CardLayout.');
     const pageCount=source.getPageCount();
     const meta=checkCards(cards,pageCount);
-    // The first nonempty face is a safe default for custom card dimensions.
+    if(!['both','front','back'].includes(sides))
+      throw new RangeError('Print sides must be both, front, or back.');
+    if(sides==='front'&&!meta.fronts)
+      throw new RangeError('No front artwork to print. Choose back sheets or add fronts.');
+    if(sides==='back'&&!meta.backs)
+      throw new RangeError('No back artwork to print. Choose front sheets or add backs.');
+    // Front and back passes MUST keep the same cut frames as the combined
+    // duplex export. Selecting only back pages must not change their size
+    // when the backs' source PDF dimensions differ from the fronts.
     const first=cards.find(c=>c.frontPage!==null||c.backPage!==null);
     const firstSource=source.getPage(first.frontPage??first.backPage);
     // Native "PDF page size" means the chosen artwork boundary, not the
@@ -156,7 +164,10 @@
     const size={width:cardWidth??sourceSize.width,height:cardHeight??sourceSize.height};
     const layout=PrintLayout.layout({cardWidth:size.width,cardHeight:size.height,
       paper,orientation,cutStyle,bleed});
-    const pages=PrintLayout.pagePlan(meta.total,{fronts:meta.fronts,backs:meta.backs,flip,orientation});
+    const pages=PrintLayout.pagePlan(meta.total,{
+      fronts:meta.fronts&&sides!=='back',backs:meta.backs&&sides!=='front',
+      flip,orientation
+    });
     const instances=[];
     cards.forEach((card,index)=>{for(let j=0;j<(card.copies??1);j++)instances.push(index);});
     const output=await PDFLib.PDFDocument.create();

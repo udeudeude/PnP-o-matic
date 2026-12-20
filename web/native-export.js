@@ -108,6 +108,8 @@
       'preserved. Copy counts become repeated physical card positions.',
       'The original Mac project format stores print settings, not browser-only',
       'digital trims, rounded corners, templates, or online tabletop options.',
+      'Front-only/back-only printing is an export choice in the unified app,',
+      'not a preference stored in original Mac .pnpomatic project files.',
       'To preserve those too, separately save the portable editable project ZIP.',
       'This archive never changes your original project or source files.',
       ''
