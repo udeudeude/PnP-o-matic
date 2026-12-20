@@ -296,8 +296,12 @@ test('front-only and back-only passes preserve duplex sheet registration without
 
 test('print-side selection validates artwork and sizes against the selected side',async()=>{
   const source=await PDFLib.PDFDocument.create();
-  source.addPage([100,150]);
-  source.addPage([200,300]);
+  source.addPage([100,150]).drawRectangle({
+    x:0,y:0,width:100,height:150,color:PDFLib.rgb(1,0,0)
+  });
+  source.addPage([200,300]).drawRectangle({
+    x:0,y:0,width:200,height:300,color:PDFLib.rgb(0,0,1)
+  });
   const common={source,PDFLib,PrintLayout,cards:[{frontPage:0,backPage:1}]};
   const back=await PrintExport.build({...common,sides:'back'});
   const front=await PrintExport.build({...common,sides:'front'});
