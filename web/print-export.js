@@ -147,14 +147,11 @@
       throw new RangeError('No front artwork to print. Choose back sheets or add fronts.');
     if(sides==='back'&&!meta.backs)
       throw new RangeError('No back artwork to print. Choose front sheets or add backs.');
-    // Source-sized cards use the first face of the side actually being printed.
-    // This matters when a back-only deck has a different source page size.
-    const first=cards.find(c=>sides==='back'?c.backPage!==null:
-      sides==='front'?c.frontPage!==null:
-      c.frontPage!==null||c.backPage!==null);
-    const firstIndex=sides==='back'?first.backPage:
-      sides==='front'?first.frontPage:(first.frontPage??first.backPage);
-    const firstSource=source.getPage(firstIndex);
+    // Front and back passes MUST keep the same cut frames as the combined
+    // duplex export. Selecting only back pages must not change their size
+    // when the backs' source PDF dimensions differ from the fronts.
+    const first=cards.find(c=>c.frontPage!==null||c.backPage!==null);
+    const firstSource=source.getPage(first.frontPage??first.backPage);
     // Native "PDF page size" means the chosen artwork boundary, not the
     // MediaBox. Respect it when a source-sized print omits custom dimensions.
     let sourceSize={width:firstSource.getWidth(),height:firstSource.getHeight()};
