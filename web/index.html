@@ -485,7 +485,8 @@ function updateBudgetPreview(){
       const sides=$('print_sides').value;
       if(sides==='front'&&!hasFront)throw Error('No front artwork to print. Choose back sheets or add fronts.');
       if(sides==='back'&&!hasBack)throw Error('No back artwork to print. Choose front sheets or add backs.');
-      const sourceSizedBox=$('print_size').value==='source';
+      const sourceSizedBox=$('print_size').value==='source'&&
+        $('print_box').value!=='automatic';
       const size=printSize();
       // Actual PDF boundary dimensions are resolved on export, after loading
       // each source page. Do not claim 100% scale based on digital trim here.
@@ -1355,7 +1356,8 @@ $('export').onclick=async()=>{
     let output=digitalResult?.blob,printResult=null,printFilename='duplex-nine-up.pdf';
     if(wantsPrint){
       const cards=arranged.map((card,i)=>({...card,copies:quantityPlan.quantities[i]}));
-      const autoSourceSize=$('print_size').value==='source';
+      const autoSourceSize=$('print_size').value==='source'&&
+        $('print_box').value!=='automatic';
       const cardSize=autoSourceSize?null:printSize();
       $('status').textContent='Preparing nine-up sheets…';
       const sourceBleed=$('print_bleed').value==='threeMillimeters'?3*MM:0;
