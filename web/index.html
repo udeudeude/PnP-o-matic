@@ -1398,6 +1398,7 @@ $('export').onclick=async()=>{
     downloadUrl=URL.createObjectURL(output);
     const link=$('download');
     link.download=wantsPrint?(wantsDigital?'pnp-o-matic-outputs.zip':
+      $('print_sides').value==='both'?'pnp-o-matic-nine-up.pdf':
       'pnp-o-matic-'+printFilename):'pnp-o-matic-digital-cards.zip';
     link.textContent=wantsPrint?(wantsDigital?'Download all files':'Download printable PDF'):'Download digital cards';
     link.href=downloadUrl;link.hidden=false;
