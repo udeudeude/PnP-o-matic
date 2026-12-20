@@ -30,6 +30,16 @@
         throw new TypeError('Unsupported native print setting: '+key+'.');
       }
     }
+    // Legacy .pnpomatic has no field for printer registration corrections.
+    // Refuse to lose a nonzero correction silently; the portable ZIP retains it.
+    for(const id of ['print_back_x','print_back_y']){
+      const raw=settings[id]===undefined?'0':settings[id];
+      if(typeof raw!=='string'||raw.trim()===''||!Number.isFinite(Number(raw))||
+        Math.abs(Number(raw))>5)
+        throw new RangeError('Back registration offsets must be within ±5 mm.');
+      if(Number(raw)!==0)
+        throw new Error('The original Mac project format cannot store back registration offsets. Set both to 0 mm before Save Mac project, or save an editable portable project instead.');
+    }
     const side=settings.deck_side===undefined?'pair':settings.deck_side;
     if(!['pair','front','back'].includes(side))
       throw new TypeError('Unsupported native card-move preference.');
