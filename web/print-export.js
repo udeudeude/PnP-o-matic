@@ -123,13 +123,18 @@
   async function build({source,PDFLib,PrintLayout,cards,paper='letter',
     orientation='portrait',flip='longEdge',cutStyle='edgeMarks',
     cardWidth,cardHeight,fit='fit',bleed=0,trimInsets=null,pageBox='automatic',CardLayout,
-    sides='both',signal,onProgress}){
+    sides='both',backOffsetX=0,backOffsetY=0,signal,onProgress}){
     abortIfNeeded(signal);
     if(!source||typeof source.getPageCount!=='function'||
       !PDFLib||typeof PDFLib.PDFDocument?.create!=='function'||
       !PrintLayout||typeof PrintLayout.layout!=='function')
       throw new TypeError('Expected a PDF document, PDF library, and print planner.');
     if(!['fit','fill'].includes(fit))throw new RangeError('Fit must be fit or fill.');
+    // Registration correction moves back artwork only, not the cut guides.
+    // Defaults are zero, so all existing printed output is unchanged.
+    const maxOffset=5*(PrintLayout.MM||72/25.4);
+    if(![backOffsetX,backOffsetY].every(v=>Number.isFinite(v)&&Math.abs(v)<=maxOffset))
+      throw new RangeError('Back registration offsets must be within ±5 mm.');
     if(!Number.isFinite(bleed)||bleed<0||bleed>36)
       throw new RangeError('Print bleed must be between 0 and 36 PDF points.');
     if(pageBox!=='automatic'&&pageBox!=='pdfAuto'&&
@@ -184,6 +189,8 @@
       abortIfNeeded(signal);
       const plan=pages[pageIndex];
       const sheet=output.addPage([layout.width,layout.height]);
+      const dx=plan.side==='back'?backOffsetX:0;
+      const dy=plan.side==='back'?backOffsetY:0;
       for(const placement of plan.placements){
         abortIfNeeded(signal);
         const card=cards[instances[placement.cardIndex]];
@@ -195,6 +202,14 @@
           const bounds=sourceBounds(original,pageBox,trimInsets,CardLayout);
           const geometry=originalPlacement({...bounds,
             frame,bleed:layout.bleed,fit,CardLayout});
+          // The clipped gutter stays put while the back artwork shifts.
+          // Verify that the original source still reaches all gutter edges.
+          if(layout.bleed>0&&(
+            geometry.reach.left+dx+0.001<layout.bleed||
+            geometry.reach.right-dx+0.001<layout.bleed||
+            geometry.reach.bottom+dy+0.001<layout.bleed||
+            geometry.reach.top-dy+0.001<layout.bleed))
+            throw new RangeError('Back registration offset exceeds available source bleed. Reduce the offset or print without bleed.');
           // Page embedding preserves PDF vectors and rotation metadata is
           // handled explicitly. Clip each enlarged rectangle to its own gutter.
           if(!originalEmbeds.has(sourceIndex))
@@ -204,7 +219,7 @@
             PDFLib.rectangle(frame.x-layout.bleed,frame.y-layout.bleed,
               frame.width+2*layout.bleed,frame.height+2*layout.bleed),
             PDFLib.clip(),PDFLib.endPath());
-          sheet.drawPage(embedded,{x:geometry.draw.x,y:geometry.draw.y,
+          sheet.drawPage(embedded,{x:geometry.draw.x+dx,y:geometry.draw.y+dy,
             width:geometry.draw.width,height:geometry.draw.height,
             rotate:PDFLib.degrees(geometry.draw.angle)});
           sheet.pushOperators(PDFLib.popGraphicsState());
@@ -220,8 +235,8 @@
           sheet.pushOperators(PDFLib.pushGraphicsState(),
             PDFLib.rectangle(frame.x,frame.y,frame.width,frame.height),
             PDFLib.clip(),PDFLib.endPath());
-          sheet.drawPage(embedded,{x:frame.x+(frame.width-w)/2,
-            y:frame.y+(frame.height-h)/2,width:w,height:h});
+          sheet.drawPage(embedded,{x:frame.x+(frame.width-w)/2+dx,
+            y:frame.y+(frame.height-h)/2+dy,width:w,height:h});
           sheet.pushOperators(PDFLib.popGraphicsState());
         }
       }
