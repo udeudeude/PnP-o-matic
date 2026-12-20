@@ -262,7 +262,8 @@ test('portable projects retain print pass choice and migrate old duplex settings
   assert.equal(old.settings.print_sides,'both');
   meta.settings.print_sides='neither';
   zip.file('project.json',JSON.stringify(meta));
+  const invalid=await zip.generateAsync({type:'uint8array'});
   await assert.rejects(()=>Project.open(
-    archiveFile(await zip.generateAsync({type:'uint8array'})),
-    {JSZip,CardPairs:Pair}),/Invalid project setting: print_sides/);
+    archiveFile(invalid),{JSZip,CardPairs:Pair}),
+    /Invalid project setting: print_sides/);
 });
