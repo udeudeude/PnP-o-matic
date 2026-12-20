@@ -268,3 +268,47 @@ test('PDF page-box insets remain display-relative for rotated, offset pages',()=
   assert.equal(placement.embedBox.bottom,20);
   assert.equal(placement.draw.angle,-90);
 });
+
+test('front-only and back-only passes preserve duplex sheet registration without blank companion pages',async()=>{
+  const source=await fixtures(12);
+  const cards=Array.from({length:10},(_,i)=>({frontPage:i,backPage:10+(i%2)}));
+  for(const orientation of ['portrait','landscape']){
+    for(const flip of ['longEdge','shortEdge']){
+      const config={source,PDFLib,PrintLayout,cards,orientation,flip};
+      const duplex=await PrintExport.build(config);
+      const fronts=await PrintExport.build({...config,sides:'front'});
+      const backs=await PrintExport.build({...config,sides:'back'});
+      assert.deepEqual(duplex.pages.map(p=>p.side),['front','back','front','back']);
+      assert.deepEqual(fronts.pages.map(p=>p.side),['front','front']);
+      assert.deepEqual(backs.pages.map(p=>p.side),['back','back']);
+      assert.equal((await PDFLib.PDFDocument.load(fronts.bytes)).getPageCount(),2);
+      assert.equal((await PDFLib.PDFDocument.load(backs.bytes)).getPageCount(),2);
+      assert.deepEqual(fronts.pages.map(p=>p.placements),
+        duplex.pages.filter(p=>p.side==='front').map(p=>p.placements));
+      assert.deepEqual(backs.pages.map(p=>p.placements),
+        duplex.pages.filter(p=>p.side==='back').map(p=>p.placements));
+      assert.equal(backs.pages[0].placements[0].physicalSlot,
+        PrintLayout.mirrorSlot(0,flip,orientation));
+      assert.equal(backs.pages[1].placements[0].cardIndex,9);
+    }
+  }
+});
+
+test('print-side selection validates artwork and sizes against the selected side',async()=>{
+  const source=await PDFLib.PDFDocument.create();
+  source.addPage([100,150]);
+  source.addPage([200,300]);
+  const common={source,PDFLib,PrintLayout,cards:[{frontPage:0,backPage:1}]};
+  const back=await PrintExport.build({...common,sides:'back'});
+  const front=await PrintExport.build({...common,sides:'front'});
+  assert.deepEqual(back.layout.requestedCardSize,{width:200,height:300});
+  assert.deepEqual(front.layout.requestedCardSize,{width:100,height:150});
+  assert.deepEqual(back.pages.map(p=>p.side),['back']);
+  await assert.rejects(()=>PrintExport.build({...common,sides:'none'}),/Print sides/);
+  await assert.rejects(()=>PrintExport.build({
+    ...common,sides:'back',cards:[{frontPage:0,backPage:null}]
+  }),/No back artwork/);
+  await assert.rejects(()=>PrintExport.build({
+    ...common,sides:'front',cards:[{frontPage:null,backPage:1}]
+  }),/No front artwork/);
+});
