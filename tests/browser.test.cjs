@@ -2575,6 +2575,7 @@ test('original Mac project opens with selected artwork, retains pairs and saves 
     for(const [url,file] of Object.entries(libs))
       await page.route(url,route=>route.fulfill({path:path.join(root,file)}));
     await page.goto('http://127.0.0.1:'+server.address().port+'/',{waitUntil:'load'});
+    await page.locator('#guided-alternative-source').evaluate(el=>{el.open=true;});
     await page.locator('#legacy-import').evaluate(el=>{el.open=true;});
     const fronts=await PDFLib.PDFDocument.create();
     for(const color of [PDFLib.rgb(.9,.15,.15),PDFLib.rgb(.15,.25,.9)]){
@@ -3012,6 +3013,7 @@ test('original Mac project ZIP round-trips through native importer with independ
     const art=Buffer.from(await zip.file('artwork.pdf').async('uint8array'));
     assert.equal((await PDFLib.PDFDocument.load(art)).getPageCount(),3);
     // Unzip is all that is required: both original Mac files are relative.
+    await page.locator('#guided-alternative-source').evaluate(el=>{el.open=true;});
     await page.locator('#legacy-import').evaluate(el=>{el.open=true;});
     await page.locator('#legacyFile').setInputFiles({name:'cards.pnpomatic',
       mimeType:'application/json',buffer:Buffer.from(nativeRaw)});
