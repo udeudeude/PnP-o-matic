@@ -63,6 +63,18 @@ function zipCompressionMethods(bytes) {
 // The online destinations are part of the primary workflow rather than the
 // advanced section. Existing tests that customize export targets must open
 // that disclosure as well as the expert settings.
+// The simplified interface hides legacy engine toggles behind Combine.
+async function setOutput(page,id,checked){
+  if(id==='make_digital'){
+    await page.locator('#make_digital').evaluate((el,selected)=>{
+      el.checked=selected;el.dispatchEvent(new Event('change',{bubbles:true}));
+    },checked);
+  }else{
+    await page.locator('#guided-combine').evaluate(el=>{el.open=true;});
+    if(checked)await page.locator('#'+id).check();
+    else await page.locator('#'+id).uncheck();
+  }
+}
 async function openAdvancedSettings(page){
   await page.locator('#guided-advanced').evaluate(el=>{el.open=true;});
   await page.locator('#guided-online').evaluate(el=>{el.open=true;});
@@ -84,9 +96,9 @@ test('full PDF-to-ZIP workflow with true-alpha corners and TTS-friendly texture'
     for(const [url,file] of Object.entries(libs))await page.route(url,route=>route.fulfill({path:path.join(root,file)}));
     await page.goto('http://127.0.0.1:'+server.address().port+'/',{waitUntil:'load'});
     assert.equal(await page.locator('#export').textContent(),'Make finished cards');
-    await page.locator('#make_print').check();
+    await setOutput(page,'make_print',true);
     assert.equal(await page.locator('#export').textContent(),'Make printable and digital files');
-    await page.locator('#make_print').uncheck();
+    await setOutput(page,'make_print',false);
     // Legacy acceptance scenarios exercise advanced controls explicitly.
     await openAdvancedSettings(page);
     await page.locator('#art').setInputFiles({name:'example.pdf',mimeType:'application/pdf',buffer:await fixture(true)});
@@ -857,7 +869,7 @@ test('selective exports omit unselected platform payloads and recover after chan
     await page.locator('#target_tabletop_simulator').uncheck();
     assert.equal(await page.locator('#export').isDisabled(),true,
       'Export must require one selected target.');
-    await page.locator('#target_core').check();
+    await setOutput(page,'target_core',true);
     assert.equal(await page.locator('#export').isEnabled(),true);
     download=page.waitForEvent('download',{timeout:80000});
     await page.locator('#export').click();
@@ -870,7 +882,7 @@ test('selective exports omit unselected platform payloads and recover after chan
     assert.equal(zip.file('tabletop-simulator/deck-01.png'),null);
     assert.equal(zip.file('tabletop-playground/cards-01.png'),null);
 
-    await page.locator('#target_core').uncheck();
+    await setOutput(page,'target_core',false);
     await page.locator('#target_tabletopia').check();
     download=page.waitForEvent('download',{timeout:80000});
     await page.locator('#export').click();
@@ -1725,7 +1737,7 @@ test('online tabletop export is discoverable, independently selectable and recov
     await openImportPage(page,server);
     assert.equal(await page.locator('#guided-advanced').evaluate(el=>el.open),false);
     assert.equal(await page.locator('#guided-online summary').textContent(),'Online tabletops (choose a platform)');
-    assert.equal(await page.locator('#target_core').isVisible(),true);
+    assert.equal(await page.locator('#guided-task-picker').isVisible(),true);
     assert.equal(await page.locator('#export').textContent(),'Make finished cards');
     assert.deepEqual(await page.locator('#guided-online input[type=checkbox]').evaluateAll(
       els=>els.filter(el=>el.checked).map(el=>el.id)),[]);
@@ -1751,12 +1763,12 @@ test('online tabletop export is discoverable, independently selectable and recov
     assert.ok(coreZip.file('individual-cards/card-001.png'));
     assert.equal(coreZip.file('tabletop-simulator/deck-01.png'),null);
     assert.equal(coreZip.file('tabletopia/back.png'),null);
-    await page.locator('#target_core').uncheck();
+    await setOutput(page,'target_core',false);
     assert.equal(await page.locator('#guided-online').evaluate(el=>el.open),true);
     assert.equal(await page.locator('#export').isDisabled(),true);
     assert.ok((await page.locator('#output-validation').textContent()).length>10,
       'A blocked output must explain the problem outside advanced settings');
-    await page.locator('#make_digital').uncheck();
+    await setOutput(page,'make_digital',false);
     await page.locator('#target_tabletop_simulator').check();
     assert.equal(await page.locator('#make_digital').isChecked(),true,
       'Choosing an online destination should also enable digital export.');
@@ -1771,9 +1783,9 @@ test('online tabletop export is discoverable, independently selectable and recov
     assert.equal(zip.file('individual-cards/card-001.png'),null);
     // Choosing individual cards from print-only mode should likewise turn on
     // digital output, without quietly selecting online services.
-    await page.locator('#make_digital').uncheck();
+    await setOutput(page,'make_digital',false);
     await page.locator('#target_tabletop_simulator').uncheck();
-    await page.locator('#target_core').check();
+    await setOutput(page,'target_core',true);
     assert.equal(await page.locator('#make_digital').isChecked(),true);
     assert.equal(await page.locator('#export').textContent(),'Make finished cards');
     assert.equal(await page.locator('#guided-online summary').textContent(),'Online tabletops (choose a platform)');
@@ -1824,8 +1836,8 @@ test('a print-only ZIP contains real nine-up duplex PDF sheets without digital e
     const page=await browser.newPage({acceptDownloads:true});
     const errors=[];page.on('pageerror',error=>errors.push(String(error)));
     await openImportPage(page,server);
-    await page.locator('#make_digital').uncheck();
-    await page.locator('#make_print').check();
+    await setOutput(page,'make_digital',false);
+    await setOutput(page,'make_print',true);
     assert.equal(await page.locator('#export').textContent(),'Make printable PDF');
     const archive=new JSZip();
     for(let i=1;i<=10;i++)archive.file('card-'+i+'.png',generatedCard([10+i*13,80,140]));
@@ -1943,8 +1955,8 @@ test('half-deck and alternating page imports produce distinct duplex backs', {ti
       assert.ok(Math.abs(pixel[0]-red)<15,mode+' back was incorrect: '+pixel);
       assert.ok(Math.abs(pixel[1]-80)<12,mode+' back was incorrect: '+pixel);
     }
-    await page.locator('#make_print').uncheck();
-    await page.locator('#make_digital').check();
+    await setOutput(page,'make_print',false);
+    await setOutput(page,'make_digital',true);
     assert.equal(await page.locator('#back').isDisabled(),true,
       'A paired digital deck must not offer an unrelated shared-back selector.');
     await page.locator('#print_pairing').selectOption('shared');
@@ -2057,7 +2069,7 @@ test('distinct and missing backs survive a combined print and digital export', {
       null,{timeout:25000});
     await openAdvancedSettings(page);
     assert.equal(await page.locator('#make_digital').isDisabled(),false);
-    await page.locator('#make_digital').check();
+    await setOutput(page,'make_digital',true);
     for(const name of ['tabletop_simulator','tabletop_playground','tabletopia','playingcards_io',
       'screentop','board_game_arena','virtualtabletop_io'])
       await page.locator('#target_'+name).uncheck();
@@ -2106,8 +2118,8 @@ test('alternating front and back page order supports digital-only export', {time
       null,{timeout:30000});
     await openAdvancedSettings(page);
     await page.locator('#print_pairing').selectOption('alternating');
-    await page.locator('#make_digital').check();
-    await page.locator('#make_print').uncheck();
+    await setOutput(page,'make_digital',true);
+    await setOutput(page,'make_print',false);
     for(const name of ['tabletop_simulator','tabletop_playground','tabletopia','playingcards_io',
       'screentop','board_game_arena','virtualtabletop_io'])
       await page.locator('#target_'+name).uncheck();
@@ -2141,8 +2153,8 @@ test('online tabletop assets retain real individual backs instead of silently us
       null,{timeout:30000});
     await openAdvancedSettings(page);
     await page.locator('#print_pairing').selectOption('alternating');
-    await page.locator('#make_digital').check();
-    await page.locator('#make_print').uncheck();
+    await setOutput(page,'make_digital',true);
+    await setOutput(page,'make_print',false);
     const dl=page.waitForEvent('download',{timeout:90000});
     await page.locator('#export').click();
     const zip=await JSZip.loadAsync(fs.readFileSync(await (await dl).path()));
@@ -2180,7 +2192,7 @@ test('one rearranged deck has the same order in digital cards and nine-up PDF', 
     assert.match(await page.locator('#deck-list li').first().textContent(),/Front page 1/);
     await page.locator('#deck-redo').click();
     assert.match(await page.locator('#deck-list li').first().textContent(),/Front page 2/);
-    await page.locator('#make_print').check();
+    await setOutput(page,'make_print',true);
     await openAdvancedSettings(page);
     await page.locator('#overrides').fill('1:3');
     assert.match(await page.locator('#quantitySummary').textContent(),/5 cards across 3 faces/);
@@ -2493,8 +2505,8 @@ test('shared slot editor replaces artwork, copies sides, reopens projects, and p
     assert.match(await meta(0),/Front page 3.*no back/);
     assert.match(await meta(1),/Front page 2.*Back page 1/);
     assert.match(await meta(2),/Front page 2.*Back page 1/);
-    await page.locator('#make_print').check();
-    await page.locator('#make_digital').uncheck();
+    await setOutput(page,'make_print',true);
+    await setOutput(page,'make_digital',false);
     const printedDownload=page.waitForEvent('download',{timeout:60000});
     await page.locator('#export').click();
     const printed=fs.readFileSync(await (await printedDownload).path());
@@ -2554,8 +2566,8 @@ test('range back fill skips assigned artwork, is undoable, and survives project 
       null,{timeout:30000});
     assert.match(await meta(1),/Back page 2/);
     assert.match(await meta(3),/Back page 4/);
-    await page.locator('#make_print').check();
-    await page.locator('#make_digital').uncheck();
+    await setOutput(page,'make_print',true);
+    await setOutput(page,'make_digital',false);
     const downloading=page.waitForEvent('download',{timeout:60000});
     await page.locator('#export').click();
     const result=fs.readFileSync(await (await downloading).path());
@@ -2682,13 +2694,13 @@ test('original Mac project opens with selected artwork, retains pairs and saves 
     assert.equal(await page.locator('#deck-undo').isDisabled(),true,
       'Reopening must not let Undo expose synthetic import placeholders');
     // Digital export must not silently discard blank fronts; print keeps slots.
-    await page.locator('#make_digital').check();
+    await setOutput(page,'make_digital',true);
     assert.match(await page.locator('#budgetSummary').textContent(),
       /Digital cards need front artwork in every slot/);
     assert.equal(await page.locator('#export').isDisabled(),true);
     assert.equal(await page.locator('#blank-front-warning').isVisible(),true,
       'Digital incompatibility must be explained beside the output choice');
-    await page.locator('#make_digital').uncheck();
+    await setOutput(page,'make_digital',false);
     assert.equal(await page.locator('#blank-front-warning').isVisible(),false);
     const printed=page.waitForEvent('download',{timeout:60000});
     await page.locator('#export').click();
@@ -2819,8 +2831,8 @@ test('drag artwork between front/back slots, including empty positions, while ro
     assert.match(await meta(0),/Original face 4/);
     await page.locator('#deck-undo').click();
     assert.match(await meta(0),/Original face 1/);
-    await page.locator('#make_print').check();
-    await page.locator('#make_digital').uncheck();
+    await setOutput(page,'make_print',true);
+    await setOutput(page,'make_digital',false);
     const downloading=page.waitForEvent('download',{timeout:60000});
     await page.locator('#export').click();
     const printed=await PDFLib.PDFDocument.load(fs.readFileSync(await (await downloading).path()));
@@ -2847,8 +2859,8 @@ test('print source bleed renders real outer artwork and preserves cut-edge geome
       mimeType:'application/pdf',buffer:Buffer.from(await pdf.save())});
     await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Applied explicit artwork TrimBox'));
     assert.ok(Math.abs(Number(await page.locator('#left').inputValue())-10*25.4/72)<.001);
-    await page.locator('#make_digital').uncheck();
-    await page.locator('#make_print').check();
+    await setOutput(page,'make_digital',false);
+    await setOutput(page,'make_print',true);
     await page.locator('#print_bleed').selectOption('threeMillimeters');
     const dl=page.waitForEvent('download',{timeout:60000});
     await page.locator('#export').click();
@@ -2898,8 +2910,8 @@ test('print Fit/Fill selection changes actual PDF artwork and survives project r
     await page.waitForFunction(()=>!document.querySelector('#saveProject').disabled);
     for(const id of ['left','right','top','bottom'])
       await page.locator('#'+id).fill('0');
-    await page.locator('#make_digital').uncheck();
-    await page.locator('#make_print').check();
+    await setOutput(page,'make_digital',false);
+    await setOutput(page,'make_print',true);
     assert.equal(await page.locator('#print_fit').inputValue(),'fit');
     const print=async()=>{
       const download=page.waitForEvent('download',{timeout:60000});
@@ -2958,8 +2970,8 @@ test('PDF page-box print mode reveals source artwork hidden outside CropBox and 
     await page.locator('#art').setInputFiles({name:'cropped-but-not-empty.pdf',
       mimeType:'application/pdf',buffer:Buffer.from(await doc.save())});
     await page.waitForFunction(()=>!document.querySelector('#saveProject').disabled);
-    await page.locator('#make_digital').uncheck();
-    await page.locator('#make_print').check();
+    await setOutput(page,'make_digital',false);
+    await setOutput(page,'make_print',true);
     await page.locator('#print_box').selectOption('crop');
     await page.locator('#print_bleed').selectOption('threeMillimeters');
     const dl=page.waitForEvent('download',{timeout:60000});
@@ -3114,8 +3126,8 @@ test('one browser/Mac workflow exports separate front and duplex-mirrored back p
     const errors=[];page.on('pageerror',error=>errors.push(String(error)));
     await openImportPage(page,server);
     await openAdvancedSettings(page);
-    await page.locator('#make_digital').uncheck();
-    await page.locator('#make_print').check();
+    await setOutput(page,'make_digital',false);
+    await setOutput(page,'make_print',true);
     const doc=await PDFLib.PDFDocument.create();
     const colors=[
       PDFLib.rgb(.8,.1,.1),PDFLib.rgb(.1,.8,.1),
@@ -3198,8 +3210,8 @@ test('back registration changes rendered back ink only and survives portable pro
     page.on('pageerror',error=>errors.push(String(error)));
     await openImportPage(page,server);
     await openAdvancedSettings(page);
-    await page.locator('#make_digital').uncheck();
-    await page.locator('#make_print').check();
+    await setOutput(page,'make_digital',false);
+    await setOutput(page,'make_print',true);
     const source=await PDFLib.PDFDocument.create();
     source.addPage([180,252]).drawRectangle({x:0,y:0,width:180,height:252,
       color:PDFLib.rgb(1,0,0)});
@@ -3267,7 +3279,7 @@ test('primary source picker reopens a saved project; alternative source methods 
     assert.equal(await page.locator('#projectOpen').isVisible(),false);
     assert.equal(await page.locator('#legacyFile').isVisible(),false);
     assert.match(await page.locator('#source-help').textContent(),/saved project/);
-    assert.equal(await page.locator('#make_print').isVisible(),true);
+    assert.equal(await page.locator('#guided-task-picker [data-task="print"]').isVisible(),true);
     assert.equal(await page.locator('#target_core').isVisible(),true);
     await page.locator('#guided-alternative-source summary').first().click();
     assert.equal(await page.locator('#folder').isVisible(),true);
@@ -3279,8 +3291,8 @@ test('primary source picker reopens a saved project; alternative source methods 
     });
     await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('image cards loaded'),
       null,{timeout:30000});
-    await page.locator('#make_print').check();
-    await page.locator('#make_digital').uncheck();
+    await setOutput(page,'make_print',true);
+    await setOutput(page,'make_digital',false);
     const downloading=page.waitForEvent('download',{timeout:30000});
     await page.locator('#saveProject').click();
     const saved=fs.readFileSync(await (await downloading).path());
@@ -3296,6 +3308,63 @@ test('primary source picker reopens a saved project; alternative source methods 
     assert.match(await page.locator('#project-name').textContent(),/reopen-through-primary.zip/);
     assert.equal(await page.locator('#export').isDisabled(),false);
     assert.equal(await page.locator('#guided-alternative-source').evaluate(el=>el.open),false);
+    assert.deepEqual(errors,[]);
+  }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
+});
+
+
+test('purpose-first tasks switch exclusively, platforms require a choice, and combinations are deliberate',
+  {timeout:90000},async()=>{
+  const server=await serve(),browser=await browserType.launch({
+    headless:true,...(browserType===chromium?{args:['--no-sandbox']}:{})
+  });
+  try{
+    const page=await browser.newPage({acceptDownloads:true}),errors=[];
+    page.on('pageerror',error=>errors.push(String(error)));
+    await openImportPage(page,server);
+    const task=mode=>page.locator('#guided-task-picker [data-task="'+mode+'"]');
+    assert.equal(await task('cards').getAttribute('aria-pressed'),'true');
+    assert.equal(await page.locator('#guided-combine').evaluate(el=>el.open),false);
+    assert.equal(await page.locator('#target_core').isVisible(),false);
+    await task('print').click();
+    assert.equal(await task('print').getAttribute('aria-pressed'),'true');
+    assert.equal(await page.locator('#make_print').isChecked(),true);
+    assert.equal(await page.locator('#make_digital').isChecked(),false);
+    assert.equal(await page.locator('#target_core').isChecked(),false);
+    assert.equal(await page.locator('#export').textContent(),'Make printable PDF');
+    await task('cards').click();
+    assert.equal(await page.locator('#make_print').isChecked(),false);
+    assert.equal(await page.locator('#make_digital').isChecked(),true);
+    assert.equal(await page.locator('#target_core').isChecked(),true);
+    await task('online').click();
+    assert.equal(await page.locator('#guided-online').evaluate(el=>el.open),true);
+    assert.equal(await page.locator('#target_core').isChecked(),false);
+    assert.match(await page.locator('#guided-choice').textContent(),/Choose an online platform/);
+    await page.locator('#art').setInputFiles({
+      name:'card.png',mimeType:'image/png',buffer:generatedCard([80,140,200])
+    });
+    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('image cards loaded'),null,{timeout:30000});
+    assert.equal(await page.locator('#export').isDisabled(),true);
+    await page.locator('#target_tabletop_simulator').check();
+    assert.equal(await page.locator('#export').isDisabled(),false);
+    assert.equal(await page.locator('#export').textContent(),'Make online tabletop files');
+    // Adding print requires opening the explicit Combine disclosure.
+    assert.equal(await page.locator('#guided-combine').evaluate(el=>el.open),false);
+    await setOutput(page,'make_print',true);
+    assert.match(await page.locator('#guided-combine summary').textContent(),/2 selected/);
+    assert.match(await page.locator('#guided-choice').textContent(),/print sheets.*online platform/);
+    assert.equal(await page.locator('#export').textContent(),'Make printable and digital files');
+    // A primary task button replaces, rather than silently accumulating, outputs.
+    await task('print').click();
+    assert.equal(await page.locator('#make_print').isChecked(),true);
+    assert.equal(await page.locator('#make_digital').isChecked(),false);
+    assert.equal(await page.locator('#target_tabletop_simulator').isChecked(),false);
+    assert.equal(await page.locator('#guided-combine').evaluate(el=>el.open),false);
+    const waiting=page.waitForEvent('download',{timeout:50000});
+    await page.locator('#export').click();
+    const file=await waiting;
+    assert.match(file.suggestedFilename(),/\.pdf$/);
+    assert.ok((fs.readFileSync(await file.path())).subarray(0,5).toString().startsWith('%PDF-'));
     assert.deepEqual(errors,[]);
   }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
 });
