@@ -1755,6 +1755,11 @@ test('online tabletop export is discoverable, independently selectable and recov
     assert.equal(await page.locator('#guided-online summary').textContent(),'Online tabletops (7 of 7 selected)');
     await page.getByRole('button',{name:'Clear all'}).click();
     assert.equal(await page.locator('#guided-online summary').textContent(),'Online tabletops (choose a platform)');
+    // The online task remains selected, with no destination. Clearing online
+    // services does not unexpectedly re-enable finished cards.
+    assert.equal(await page.locator('#target_core').isChecked(),false);
+    assert.equal(await page.locator('#export').textContent(),'Make digital files');
+    await page.locator('#guided-task-picker [data-task="cards"]').click();
     assert.equal(await page.locator('#export').textContent(),'Make finished cards');
     await page.locator('#art').setInputFiles({
       name:'front.png',mimeType:'image/png',buffer:generatedCard([80,140,200])
