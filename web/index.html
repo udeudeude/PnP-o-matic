@@ -1701,11 +1701,17 @@ function updateChoices(){
 }
 function setTask(mode){
   if(!$('cancel').hidden)return;
-  $('make_print').checked=mode==='print';$('make_digital').checked=mode!=='print';
-  $('target_core').checked=mode==='cards';
-  for(const x of onlineTargets)x.checked=false;
-  for(const x of [$('make_print'),$('make_digital'),$('target_core'),...onlineTargets])
-    x.dispatchEvent(new Event('change',{bubbles:true}));
+  // Clicking the current task must not erase an already prepared download or
+  // the platforms the user has painstakingly selected.
+  if(taskButtons[mode].getAttribute('aria-pressed')==='true')return;
+  const changes=[[$('make_print'),mode==='print'],
+    [$('make_digital'),mode!=='print'],[$('target_core'),mode==='cards'],
+    ...onlineTargets.map(input=>[input,false])];
+  for(const [input,value] of changes){
+    if(input.checked===value)continue;
+    input.checked=value;
+    input.dispatchEvent(new Event('change',{bubbles:true}));
+  }
   combine.open=false;online.open=mode==='online';updateChoices();
   if(mode==='online')onlineTitle.focus();
 }
