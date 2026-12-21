@@ -2079,8 +2079,18 @@ test('distinct and missing backs survive a combined print and digital export', {
       'screentop','board_game_arena','virtualtabletop_io'])
       if(name==='core')await setOutput(page,'target_core',false);
       else await page.locator('#target_'+name).uncheck();
+    const diagnostic=await page.evaluate(()=>({
+      makePrint:document.querySelector('#make_print').checked,
+      makeDigital:document.querySelector('#make_digital').checked,
+      targetCore:document.querySelector('#target_core').checked,
+      exportDisabled:document.querySelector('#export').disabled,
+      issue:document.querySelector('#output-validation').textContent,
+      status:document.querySelector('#status').textContent,
+      budget:document.querySelector('#budgetSummary').textContent
+    }));
+    assert.equal(diagnostic.exportDisabled,false,JSON.stringify(diagnostic));
     const dl=page.waitForEvent('download',{timeout:90000});
-    await page.locator('#export').click();
+    await page.locator('#export').click({timeout:12000});
     const download=await dl;
     assert.match(download.suggestedFilename(),/outputs\.zip$/);
     const zip=await JSZip.loadAsync(fs.readFileSync(await download.path()));
