@@ -1655,10 +1655,15 @@ header p,footer{display:none}
  // Primary tasks are exclusive; combining retains the original controls and engine.
 const printLabel=$('make_print').closest('label');
 const coreLabel=$('target_core').closest('label');
+const finishedOption=document.createElement('label');
+const finishedToggle=document.createElement('input');finishedToggle.type='checkbox';
+finishedToggle.id='include-finished';
+finishedOption.append(finishedToggle,document.createTextNode(' Finished cards (PNG and PDF)'));
 const combine=document.createElement('details');combine.id='guided-combine';
 const combineTitle=document.createElement('summary');combineTitle.textContent='Combine outputs';
 digitalModeLabel.hidden=true;
-combine.append(combineTitle,printLabel,coreLabel,digitalModeLabel);
+coreLabel.hidden=true;
+combine.append(combineTitle,printLabel,finishedOption,coreLabel,digitalModeLabel);
 const choices=document.createElement('div');choices.id='guided-task-picker';
 choices.setAttribute('role','group');choices.setAttribute('aria-label','Choose what to make');
 const taskButtons={};
@@ -1672,6 +1677,7 @@ const choiceMessage=document.createElement('p');choiceMessage.id='guided-choice'
 choiceMessage.setAttribute('role','status');choiceMessage.setAttribute('aria-live','polite');
 digitalSubsets.remove();outputs.append(choices,online,combine,choiceMessage);
 function updateChoices(){
+  finishedToggle.checked=$('make_digital').checked&&$('target_core').checked;
   const print=$('make_print').checked,digital=$('make_digital').checked;
   const core=digital&&$('target_core').checked,platforms=digital?onlineTargets.filter(x=>x.checked).length:0;
   const count=Number(print)+Number(core)+Number(platforms>0);
@@ -1694,12 +1700,26 @@ function setTask(mode){
   combine.open=false;online.open=mode==='online';updateChoices();
   if(mode==='online')onlineTitle.focus();
 }
+finishedToggle.addEventListener('change',()=>{
+  const active=finishedToggle.checked;
+  if(!active&&!onlineTargets.some(x=>x.checked)){
+    $('make_digital').checked=false;
+    $('make_digital').dispatchEvent(new Event('change',{bubbles:true}));
+  }
+  $('target_core').checked=active;
+  if(active)$('make_digital').checked=true;
+  $('target_core').dispatchEvent(new Event('change',{bubbles:true}));
+  if(active)$('make_digital').dispatchEvent(new Event('change',{bubbles:true}));
+  if(!active&&!onlineTargets.some(x=>x.checked)&&!$('make_print').checked)online.open=true;
+  updateChoices();
+});
 for(const [mode,b] of Object.entries(taskButtons))b.addEventListener('click',()=>setTask(mode));
 for(const x of [$('make_print'),$('make_digital'),$('target_core'),...onlineTargets])
   x.addEventListener('change',updateChoices);
 new MutationObserver(()=>{
   const locked=!$('cancel').hidden;
   for(const b of Object.values(taskButtons))b.disabled=locked;
+  finishedToggle.disabled=locked;
   for(const b of onlineActions.querySelectorAll('button'))b.disabled=locked;
 }).observe($('cancel'),{attributes:true,attributeFilter:['hidden']});
 updateChoices();
