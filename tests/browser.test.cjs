@@ -79,6 +79,7 @@ async function setOutput(page,id,checked){
 async function openAdvancedSettings(page){
   await page.locator('#guided-advanced').evaluate(el=>{el.open=true;});
   await page.locator('#guided-online').evaluate(el=>{el.open=true;});
+  await page.locator('#guided-combine').evaluate(el=>{el.open=true;});
   // Older export-focused acceptance tests deliberately exercise all platforms.
   // The actual first-run product default is now core-only, verified separately.
   await page.getByRole('button',{name:'Select all'}).click();
@@ -3343,6 +3344,14 @@ test('purpose-first tasks switch exclusively, platforms require a choice, and co
     assert.equal(await task('cards').getAttribute('aria-pressed'),'true');
     assert.equal(await page.locator('#guided-combine').evaluate(el=>el.open),false);
     assert.equal(await page.locator('#target_core').isVisible(),false);
+    // A platform chosen directly from the initial card task is a switch, not
+    // an accidental extra export.
+    await page.locator('#guided-online').evaluate(el=>{el.open=true;});
+    await page.locator('#target_tabletop_simulator').check();
+    assert.equal(await page.locator('#make_print').isChecked(),false);
+    assert.equal(await page.locator('#target_core').isChecked(),false);
+    assert.equal(await task('online').getAttribute('aria-pressed'),'true');
+    await task('cards').click();
     await task('print').click();
     assert.equal(await task('print').getAttribute('aria-pressed'),'true');
     assert.equal(await page.locator('#make_print').isChecked(),true);
