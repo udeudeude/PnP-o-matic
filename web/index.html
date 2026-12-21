@@ -471,6 +471,8 @@ function updateQuantityPreview(){
 }
 function updateBudgetPreview(){
   const el=$('budgetSummary');
+  const outputIssue=$('output-validation');
+  if(outputIssue)outputIssue.textContent='';
   if(!art||!firstPageSize){$('blank-front-warning').hidden=true;el.textContent='Load artwork to estimate export resources.';return null;}
   try{
     const digital=$('make_digital').checked,printing=$('make_print').checked;
@@ -526,7 +528,11 @@ function updateBudgetPreview(){
       'These are uncompressed pixel workloads, NOT predicted ZIP sizes.';
     el.style.color=b.risk==='normal'?'#bac6d7':'#ffc7bd';
     return b;
-  }catch(e){el.textContent='Preflight: '+e.message;el.style.color='#ffc7bd';return null;}
+  }catch(e){
+    el.textContent='Preflight: '+e.message;el.style.color='#ffc7bd';
+    if(outputIssue)outputIssue.textContent=e.message;
+    return null;
+  }
 }
 function dimensions(w,h){const l=num('left')*MM,r=num('right')*MM,t=num('top')*MM,b=num('bottom')*MM;const cw=w-l-r,ch=h-t-b,rad=num('radius')*MM;if(![l,r,t,b,rad].every(v=>Number.isFinite(v)&&v>=0)||cw<=0||ch<=0||rad>Math.min(cw,ch)/2)throw Error('Invalid trim or corner radius. Check measurements.');return {l,r,t,b,cw,ch,rad};}
 function roundPath(ctx,x,y,w,h,r){
@@ -1447,8 +1453,8 @@ header{padding:22px max(18px,calc((100vw - 850px)/2))}
 header p,footer{display:none}
 #guided-source{order:1}
 #guided-preview{order:2}
-#guided-export{order:3}
-#guided-advanced{order:4}
+#guided-export{order:4}
+#guided-advanced{order:3}
 #guided-source input[type=file]{border:2px dashed #739b99;background:#142c32;padding:22px 12px;border-radius:12px;cursor:pointer}
 #guided-source label[for=art]{font-size:1.04rem;font-weight:700}
 #guided-preview .preview{min-height:250px}
@@ -1463,7 +1469,18 @@ header p,footer{display:none}
 #guided-status[data-state=error]{background:#4b3031;color:#ffe0e0}
 #guided-status[data-state=ready]{background:#204639;color:#d0ffe8}
 #status{margin:12px 0 0}
-#guided-export .targets{display:none}
+#digital-subsets{margin:5px 0 3px 28px;padding-left:14px;border-left:2px solid #5b7b8b}
+#digital-subsets.is-off{opacity:.55}
+#digital-subsets>label{font-size:.93rem;min-height:40px}
+#guided-online{margin:5px 0}
+#guided-online summary{font-size:.95rem;font-weight:700;color:#c2eadc;cursor:pointer;padding:10px 0;min-height:42px}
+#guided-online .targets{margin:4px 0;padding:8px 12px}
+#guided-online .targets label{font-size:.88rem}
+#guided-online .online-actions{display:flex;gap:8px;flex-wrap:wrap;margin:5px 0 9px}
+#guided-online .online-actions button{font-size:.8rem;padding:7px 12px;margin:0}
+#output-validation:not(:empty){margin:9px 0 2px;color:#ffc7bd;font-size:.87rem}
+#guided-source #outputKinds{margin-top:12px}
+#guided-source #outputKinds>label{font-weight:650}
 #separate-backs{margin:12px 0;padding-top:10px;border-top:1px solid #42566b}
 #separate-backs summary{cursor:pointer;font-weight:650;color:#dbe9ff}
 #separate-backs input{margin-top:8px}
@@ -1482,12 +1499,11 @@ header p,footer{display:none}
  const sourcePanel=source[0],trimPanel=source[1],exportPanel=source[2];
  sourcePanel.id='guided-source';preview.id='guided-preview';exportPanel.id='guided-export';
  const advanced=document.createElement('details');advanced.id='guided-advanced';
- const summary=document.createElement('summary');summary.textContent='Adjust settings and outputs';
+ const summary=document.createElement('summary');summary.textContent='Adjust cut, backs and printing';
  advanced.append(summary,trimPanel);
- // Preserve export selections in the advanced settings section.
+ // Online destinations are a first-class task choice, not a hidden advanced option.
  const targets=exportPanel.querySelector('.targets');
- if(targets)trimPanel.append(targets);
- main.append(sourcePanel,preview,exportPanel,advanced);
+ main.append(sourcePanel,preview,advanced,exportPanel);
  const banner=document.createElement('div');banner.id='guided-status';
  banner.setAttribute('role','status');banner.setAttribute('aria-live','polite');
  main.prepend(banner);
@@ -1523,28 +1539,80 @@ header p,footer{display:none}
  const backInput=$('backArt'),backHelp=backInput.nextElementSibling;
  separate.append(separateTitle,backLabel,backInput,backHelp,$('repeatBackSequence'));
  sourcePanel.append(separate);
- const outputs=$('outputKinds');if(outputs)sourcePanel.append(outputs);
- // The primary action must name what will actually be created.
+ const outputs=$('outputKinds');
+ const folderLabel=sourcePanel.querySelector('label[for="folder"]');
+ if(outputs)sourcePanel.insertBefore(outputs,folderLabel||null);
+ const digitalModeLabel=$('make_digital').closest('label');
+ if(digitalModeLabel.lastChild.nodeType===Node.TEXT_NODE)
+   digitalModeLabel.lastChild.textContent=' Digital files (ZIP)';
+ const digitalSubsets=document.createElement('div');digitalSubsets.id='digital-subsets';
+ const online=document.createElement('details');online.id='guided-online';
+ const onlineTitle=document.createElement('summary');
+ const onlineActions=document.createElement('div');onlineActions.className='online-actions';
+ const onlineTargets=targets?Array.from(targets.querySelectorAll('input[type="checkbox"]'))
+   .filter(input=>input.id!=='target_core'):[];
+ if(targets){
+   const coreLabel=$('target_core').closest('label');
+   if(coreLabel.lastChild.nodeType===Node.TEXT_NODE)
+     coreLabel.lastChild.textContent=' Finished individual cards (PNG and PDF)';
+   digitalSubsets.append(coreLabel);
+   const legend=targets.querySelector('legend');if(legend)legend.textContent='Choose platforms';
+   const help=targets.querySelector('small');
+   if(help)help.textContent='Only selected platforms are included in the ZIP.';
+   online.append(onlineTitle,onlineActions,targets);
+   digitalSubsets.append(online);
+   outputs.append(digitalSubsets);
+   const updateOnline=()=>{
+     const count=onlineTargets.filter(input=>input.checked).length;
+     onlineTitle.textContent='Online tabletops ('+count+' of '+onlineTargets.length+' selected)';
+     digitalSubsets.classList.toggle('is-off',!$('make_digital').checked);
+   };
+   for(const [label,value] of [['Select all',true],['Clear all',false]]){
+     const button=document.createElement('button');
+     button.type='button';button.className='secondary';button.textContent=label;
+     button.addEventListener('click',()=>{
+       for(const input of onlineTargets){
+         if(input.checked===value)continue;
+         input.checked=value;input.dispatchEvent(new Event('change',{bubbles:true}));
+       }
+       updateOnline();
+     });
+     onlineActions.append(button);
+   }
+   for(const input of onlineTargets)input.addEventListener('change',updateOnline);
+   $('make_digital').addEventListener('change',updateOnline);
+   updateOnline();
+ }
+ const issue=document.createElement('p');issue.id='output-validation';
+ issue.setAttribute('role','status');issue.setAttribute('aria-live','polite');
+ outputs.append(issue);
  const updateActionLabel=()=>{
    const print=$('make_print').checked,digital=$('make_digital').checked;
+   const finished=$('target_core').checked;
+   const tabletop=onlineTargets.some(input=>input.checked);
+   const name=finished&&tabletop?'cards + online files':
+     finished?'finished cards':tabletop?'online tabletop files':'digital files';
    exportButton.textContent=print&&digital?'Make printable and digital files':
-     print?'Make printable PDF':digital?'Make digital cards':'Choose an output';
+     print?'Make printable PDF':digital?'Make '+name:'Choose an output';
  };
- $('make_print').addEventListener('change',updateActionLabel);
- $('make_digital').addEventListener('change',updateActionLabel);
+ for(const id of ['make_print','make_digital','target_core'])
+   $(id).addEventListener('change',updateActionLabel);
+ for(const input of onlineTargets)input.addEventListener('change',updateActionLabel);
  updateActionLabel();
  const render=()=>{
    const message=status.textContent.trim();
    const hasArt=(art.files&&art.files.length>0)||(folder.files&&folder.files.length>0);
    const error=/failed|invalid|error|cannot|mismatch|no unambiguous|unusable/i.test(message);
+   const selectionIssue=issue.textContent.trim();
    const complete=!download.hidden&&!!download.getAttribute('href');
    // Main app state lives inside its own closure; observe visible controls,
    // not inaccessible lexical variables from the other script.
    const working=!$('cancel').hidden;
    const loaded=!exportButton.disabled;
-   const state=error?'error':complete?'ready':working?'working':loaded?'loaded':'empty';
+   const state=error||selectionIssue?'error':complete?'ready':working?'working':loaded?'loaded':'empty';
    banner.dataset.state=state;
    banner.textContent=error?'Check settings: '+message
+     :selectionIssue?'Check output: '+selectionIssue
      :complete?'✓ Cards ready to download'
      :working?'Preparing cards… '+message
      :loaded?'✓ Cards loaded. Check the preview, then make your files.'
@@ -1554,6 +1622,7 @@ header p,footer{display:none}
  const observer=new MutationObserver(render);
  observer.observe(status,{childList:true,characterData:true,subtree:true});
  observer.observe(download,{attributes:true,attributeFilter:['hidden','href']});
+ observer.observe(issue,{childList:true,characterData:true,subtree:true});
  art.addEventListener('change',render);folder.addEventListener('change',render);
  render();
 })();
