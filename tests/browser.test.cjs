@@ -3341,9 +3341,20 @@ test('purpose-first tasks switch exclusively, platforms require a choice, and co
     });
     assert.equal(await page.locator('#make_digital').isChecked(),false);
     assert.equal(await page.locator('#include-finished').isChecked(),false);
+    // Inactive tabletop preferences must not hitchhike into a finished-card job.
+    await page.locator('#target_tabletop_playground').evaluate(el=>{el.checked=true;});
     await page.locator('#include-finished').check();
     assert.equal(await page.locator('#make_digital').isChecked(),true);
+    assert.equal(await page.locator('#target_tabletop_playground').isChecked(),false);
     assert.equal(await page.locator('#export').textContent(),'Make printable and digital files');
+    await task('print').click();
+    await page.locator('#target_core').evaluate(el=>{el.checked=true;});
+    await page.locator('#target_tabletop_playground').evaluate(el=>{el.checked=true;});
+    await page.locator('#guided-online').evaluate(el=>{el.open=true;});
+    await page.locator('#target_tabletop_simulator').check();
+    assert.equal(await page.locator('#target_core').isChecked(),false);
+    assert.equal(await page.locator('#target_tabletop_playground').isChecked(),false);
+    assert.equal(await page.locator('#make_digital').isChecked(),true);
     await task('cards').click();
     assert.equal(await page.locator('#make_print').isChecked(),false);
     assert.equal(await page.locator('#make_digital').isChecked(),true);
