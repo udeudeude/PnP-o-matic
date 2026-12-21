@@ -1,6 +1,6 @@
 # Digital Card Finisher: virtual tabletop export guide
 
-The **Include in ZIP** checkboxes determine which of the following platform folders appear. All eight output types are initially selected. To minimize download size and browser work, uncheck services you do not use. **Finished cards** independently includes `individual-cards/`, `trimmed-cards.pdf`, and `contact-sheet.pdf`. Tabletopia and VirtualTabletop.io automatically include the unique `individual-cards/` front images they require, even with Finished cards unchecked. `manifest.json` and `card-map.csv` are included with every selection.
+The unified interface starts with **Finished individual cards** selected, and no online tabletop service selected. Open **Online tabletops (choose a platform)** to choose only the services you need; **Select all** and **Clear all** are available for bulk changes. The checkboxes determine which platform folders appear in the downloaded ZIP. **Finished cards** independently includes `individual-cards/`, `trimmed-cards.pdf`, and `contact-sheet.pdf`. Tabletopia and VirtualTabletop.io automatically include the unique `individual-cards/` front images they require, even with Finished cards unchecked. `manifest.json` and `card-map.csv` are included with every selection.
 
 This guide distinguishes **format preparation** from **successful import into the actual platform**. The application currently has automated Chromium tests for the PDF-to-ZIP workflow, including sprite dimensions and archive contents. Direct third-party application imports have **not** been verified.
 
