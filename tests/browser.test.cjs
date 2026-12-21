@@ -73,7 +73,7 @@ test('full PDF-to-ZIP workflow with true-alpha corners and TTS-friendly texture'
     };
     for(const [url,file] of Object.entries(libs))await page.route(url,route=>route.fulfill({path:path.join(root,file)}));
     await page.goto('http://127.0.0.1:'+server.address().port+'/',{waitUntil:'load'});
-    assert.equal(await page.locator('#export').textContent(),'Make digital cards');
+    assert.equal(await page.locator('#export').textContent(),'Make cards + online files');
     await page.locator('#make_print').check();
     assert.equal(await page.locator('#export').textContent(),'Make printable and digital files');
     await page.locator('#make_print').uncheck();
@@ -1707,6 +1707,44 @@ async function openImportPage(page,server) {
   for(const [url,file] of Object.entries(libs))await page.route(url,route=>route.fulfill({path:path.join(root,file)}));
   await page.goto('http://127.0.0.1:'+server.address().port+'/',{waitUntil:'load'});
 }
+test('online tabletop export is discoverable, independently selectable and recoverable', {timeout:90000},async()=>{
+  const server=await serve(),browser=await browserType.launch({headless:true,...(browserType===chromium?{args:['--no-sandbox']}:{})});
+  try{
+    const page=await browser.newPage({acceptDownloads:true});
+    const errors=[];page.on('pageerror',error=>errors.push(String(error)));
+    await openImportPage(page,server);
+    assert.equal(await page.locator('#guided-advanced').evaluate(el=>el.open),false);
+    assert.equal(await page.locator('#guided-online summary').textContent(),'Online tabletops (7 of 7 selected)');
+    assert.equal(await page.locator('#target_core').isVisible(),true);
+    assert.equal(await page.locator('#guided-online').evaluate(el=>el.open),false);
+    const advanced=await page.locator('#guided-advanced').boundingBox();
+    const exportPanel=await page.locator('#guided-export').boundingBox();
+    assert.ok(advanced.y<exportPanel.y,'Settings should come before export in visual order');
+    await page.locator('#guided-online summary').click();
+    await page.getByRole('button',{name:'Clear all'}).click();
+    assert.equal(await page.locator('#guided-online summary').textContent(),'Online tabletops (0 of 7 selected)');
+    assert.equal(await page.locator('#export').textContent(),'Make finished cards');
+    await page.locator('#target_core').uncheck();
+    await page.locator('#art').setInputFiles({
+      name:'front.png',mimeType:'image/png',buffer:generatedCard([80,140,200])
+    });
+    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('image cards loaded'),null,{timeout:30000});
+    assert.equal(await page.locator('#export').isDisabled(),true);
+    assert.ok((await page.locator('#output-validation').textContent()).length>10,
+      'A blocked output must explain the problem outside advanced settings');
+    await page.locator('#target_tabletop_simulator').check();
+    assert.equal(await page.locator('#export').textContent(),'Make online tabletop files');
+    assert.equal(await page.locator('#guided-online summary').textContent(),'Online tabletops (1 of 7 selected)');
+    assert.equal(await page.locator('#output-validation').textContent(),'');
+    assert.equal(await page.locator('#export').isDisabled(),false);
+    const waiting=page.waitForEvent('download',{timeout:50000});
+    await page.locator('#export').click();
+    const zip=await JSZip.loadAsync(fs.readFileSync(await (await waiting).path()));
+    assert.ok(zip.file('tabletop-simulator/deck-01.png'));
+    assert.equal(zip.file('individual-cards/card-001.png'),null);
+    assert.deepEqual(errors,[]);
+  }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
+});
 test('guided workflow and ZIP deck import preserve natural ordering, shared back, and download', {timeout:90000},async()=>{
   const server=await serve(),browser=await browserType.launch({headless:true,...(browserType===chromium?{args:['--no-sandbox']}:{})});
   try{
