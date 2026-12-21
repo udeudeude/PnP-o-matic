@@ -1676,6 +1676,15 @@ for(const [mode,title,hint] of [['print','Print sheets','9-up PDF'],['cards','Fi
 const choiceMessage=document.createElement('p');choiceMessage.id='guided-choice';
 choiceMessage.setAttribute('role','status');choiceMessage.setAttribute('aria-live','polite');
 digitalSubsets.remove();outputs.append(choices,online,combine,choiceMessage);
+// A restored print-only project may remember inactive digital targets.
+// Selecting a new platform must not silently revive those other targets.
+outputs.addEventListener('change',event=>{
+  const selected=event.target;
+  if(onlineTargets.includes(selected)&&selected.checked&&!$('make_digital').checked){
+    $('target_core').checked=false;
+    for(const input of onlineTargets)if(input!==selected)input.checked=false;
+  }
+},true);
 function updateChoices(){
   finishedToggle.checked=$('make_digital').checked&&$('target_core').checked;
   const print=$('make_print').checked,digital=$('make_digital').checked;
@@ -1702,6 +1711,8 @@ function setTask(mode){
 }
 finishedToggle.addEventListener('change',()=>{
   const active=finishedToggle.checked;
+  if(active&&!$('make_digital').checked)
+    for(const input of onlineTargets)input.checked=false;
   if(!active&&!onlineTargets.some(x=>x.checked)){
     $('make_digital').checked=false;
     $('make_digital').dispatchEvent(new Event('change',{bubbles:true}));
