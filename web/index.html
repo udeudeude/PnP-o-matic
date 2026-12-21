@@ -1680,8 +1680,15 @@ digitalSubsets.remove();outputs.append(choices,online,combine,choiceMessage);
 // Selecting a new platform must not silently revive those other targets.
 outputs.addEventListener('change',event=>{
   const selected=event.target;
-  if(onlineTargets.includes(selected)&&selected.checked&&!$('make_digital').checked){
-    $('target_core').checked=false;
+  if(!onlineTargets.includes(selected)||!selected.checked||combine.open)return;
+  // Choosing a platform in the ordinary workflow selects Online play only.
+  // Combining it with print or finished files requires opening Combine first.
+  if($('make_print').checked){
+    $('make_print').checked=false;
+    $('make_print').dispatchEvent(new Event('change',{bubbles:true}));
+  }
+  $('target_core').checked=false;
+  if(!$('make_digital').checked){
     for(const input of onlineTargets)if(input!==selected)input.checked=false;
   }
 },true);
