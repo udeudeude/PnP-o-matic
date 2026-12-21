@@ -3280,7 +3280,7 @@ test('primary source picker reopens a saved project; alternative source methods 
     assert.equal(await page.locator('#legacyFile').isVisible(),false);
     assert.match(await page.locator('#source-help').textContent(),/saved project/);
     assert.equal(await page.locator('#guided-task-picker [data-task="print"]').isVisible(),true);
-    assert.equal(await page.locator('#target_core').isVisible(),true);
+    assert.equal(await page.locator('#target_core').isVisible(),false);
     await page.locator('#guided-alternative-source summary').first().click();
     assert.equal(await page.locator('#folder').isVisible(),true);
     assert.equal(await page.locator('#projectOpen').isVisible(),true);
