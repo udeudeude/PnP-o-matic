@@ -850,7 +850,8 @@ test('selective exports omit unselected platform payloads and recover after chan
     await page.locator('#dpi').dispatchEvent('change');
     for(const name of ['core','tabletop_playground','tabletopia','playingcards_io',
       'screentop','board_game_arena','virtualtabletop_io'])
-      await page.locator('#target_'+name).uncheck();
+      if(name==='core')await setOutput(page,'target_core',false);
+      else await page.locator('#target_'+name).uncheck();
     assert.equal(await page.locator('#export').isEnabled(),true);
     assert.equal(await page.locator('#download').isHidden(),true);
     let download=page.waitForEvent('download',{timeout:80000});
@@ -1593,7 +1594,8 @@ test('Board Game Arena export falls back to PNG when Safari-style WebP encoding 
       null,{timeout:15000});
     for(const name of ['core','tabletop_simulator','tabletop_playground','tabletopia',
       'playingcards_io','screentop','virtualtabletop_io'])
-      await page.locator('#target_'+name).uncheck();
+      if(name==='core')await setOutput(page,'target_core',false);
+      else await page.locator('#target_'+name).uncheck();
     await page.locator('#export').click();
     await page.waitForFunction(()=>!document.querySelector('#download').hidden,
       null,{timeout:120000});
@@ -1674,7 +1676,8 @@ test('600-dpi shared back is bounded for platform-only decks without a redundant
     await page.locator('#dpi').fill('600');
     for(const name of ['core','tabletop_playground','tabletopia','playingcards_io',
       'screentop','virtualtabletop_io'])
-      await page.locator('#target_'+name).uncheck();
+      if(name==='core')await setOutput(page,'target_core',false);
+      else await page.locator('#target_'+name).uncheck();
     await page.evaluate(()=>{
       const original=HTMLCanvasElement.prototype.toBlob;
       window.__backEncodingSizes=[];
@@ -1819,7 +1822,8 @@ test('guided workflow and ZIP deck import preserve natural ordering, shared back
     await page.locator('#dpi').fill('72');
     await page.locator('#dpi').dispatchEvent('change');
     for(const name of ['tabletop_simulator','tabletop_playground','tabletopia','playingcards_io','screentop','board_game_arena','virtualtabletop_io'])
-      await page.locator('#target_'+name).uncheck();
+      if(name==='core')await setOutput(page,'target_core',false);
+      else await page.locator('#target_'+name).uncheck();
     const waiting=page.waitForEvent('download',{timeout:50000});
     await page.locator('#export').click();
     const actual=await JSZip.loadAsync(fs.readFileSync(await (await waiting).path()));
@@ -2073,7 +2077,8 @@ test('distinct and missing backs survive a combined print and digital export', {
     await setOutput(page,'make_digital',true);
     for(const name of ['tabletop_simulator','tabletop_playground','tabletopia','playingcards_io',
       'screentop','board_game_arena','virtualtabletop_io'])
-      await page.locator('#target_'+name).uncheck();
+      if(name==='core')await setOutput(page,'target_core',false);
+      else await page.locator('#target_'+name).uncheck();
     const dl=page.waitForEvent('download',{timeout:90000});
     await page.locator('#export').click();
     const download=await dl;
@@ -2123,7 +2128,8 @@ test('alternating front and back page order supports digital-only export', {time
     await setOutput(page,'make_print',false);
     for(const name of ['tabletop_simulator','tabletop_playground','tabletopia','playingcards_io',
       'screentop','board_game_arena','virtualtabletop_io'])
-      await page.locator('#target_'+name).uncheck();
+      if(name==='core')await setOutput(page,'target_core',false);
+      else await page.locator('#target_'+name).uncheck();
     assert.equal(await page.locator('#export').isDisabled(),false);
     const dl=page.waitForEvent('download',{timeout:90000});
     await page.locator('#export').click();
@@ -3336,9 +3342,7 @@ test('purpose-first tasks switch exclusively, platforms require a choice, and co
     await page.locator('#guided-combine').evaluate(el=>{el.open=true;});
     // An old print-only project can retain inactive digital preferences.
     // The visible checkbox must represent actual exports, not latent settings.
-    await page.locator('#target_core').evaluate(el=>{
-      el.checked=true;el.dispatchEvent(new Event('change',{bubbles:true}));
-    });
+    await page.locator('#target_core').evaluate(el=>{el.checked=true;});
     assert.equal(await page.locator('#make_digital').isChecked(),false);
     assert.equal(await page.locator('#include-finished').isChecked(),false);
     // Inactive tabletop preferences must not hitchhike into a finished-card job.
