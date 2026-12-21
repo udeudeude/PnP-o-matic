@@ -71,8 +71,9 @@ async function setOutput(page,id,checked){
     },checked);
   }else{
     await page.locator('#guided-combine').evaluate(el=>{el.open=true;});
-    if(checked)await page.locator('#'+id).check();
-    else await page.locator('#'+id).uncheck();
+    const control='#'+(id==='target_core'?'include-finished':id);
+    if(checked)await page.locator(control).check();
+    else await page.locator(control).uncheck();
   }
 }
 async function openAdvancedSettings(page){
@@ -3332,6 +3333,17 @@ test('purpose-first tasks switch exclusively, platforms require a choice, and co
     assert.equal(await page.locator('#make_digital').isChecked(),false);
     assert.equal(await page.locator('#target_core').isChecked(),false);
     assert.equal(await page.locator('#export').textContent(),'Make printable PDF');
+    await page.locator('#guided-combine').evaluate(el=>{el.open=true;});
+    // An old print-only project can retain inactive digital preferences.
+    // The visible checkbox must represent actual exports, not latent settings.
+    await page.locator('#target_core').evaluate(el=>{
+      el.checked=true;el.dispatchEvent(new Event('change',{bubbles:true}));
+    });
+    assert.equal(await page.locator('#make_digital').isChecked(),false);
+    assert.equal(await page.locator('#include-finished').isChecked(),false);
+    await page.locator('#include-finished').check();
+    assert.equal(await page.locator('#make_digital').isChecked(),true);
+    assert.equal(await page.locator('#export').textContent(),'Make printable and digital files');
     await task('cards').click();
     assert.equal(await page.locator('#make_print').isChecked(),false);
     assert.equal(await page.locator('#make_digital').isChecked(),true);
