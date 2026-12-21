@@ -1630,6 +1630,10 @@ header p,footer{display:none}
    });
    // An online-only choice should expose the missing next decision immediately.
    $('target_core').addEventListener('change',()=>{
+     if($('target_core').checked&&!$('make_digital').checked){
+       $('make_digital').checked=true;
+       $('make_digital').dispatchEvent(new Event('change',{bubbles:true}));
+     }
      if($('make_digital').checked&&!$('target_core').checked&&
         !onlineTargets.some(input=>input.checked))online.open=true;
    });
