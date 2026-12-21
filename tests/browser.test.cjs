@@ -1769,6 +1769,14 @@ test('online tabletop export is discoverable, independently selectable and recov
     const zip=await JSZip.loadAsync(fs.readFileSync(await (await waiting).path()));
     assert.ok(zip.file('tabletop-simulator/deck-01.png'));
     assert.equal(zip.file('individual-cards/card-001.png'),null);
+    // Choosing individual cards from print-only mode should likewise turn on
+    // digital output, without quietly selecting online services.
+    await page.locator('#make_digital').uncheck();
+    await page.locator('#target_tabletop_simulator').uncheck();
+    await page.locator('#target_core').check();
+    assert.equal(await page.locator('#make_digital').isChecked(),true);
+    assert.equal(await page.locator('#export').textContent(),'Make finished cards');
+    assert.equal(await page.locator('#guided-online summary').textContent(),'Online tabletops (choose a platform)');
     assert.deepEqual(errors,[]);
   }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
 });
