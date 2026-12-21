@@ -752,6 +752,12 @@ async function loadArtwork(e){
     if(selected.length===1&&/\.zip$/i.test(selected[0].name)){
       $('status').textContent='Opening card ZIP…';
       const archive=await JSZip.loadAsync(selected[0],{checkCRC32:true});
+      if(token!==sourceLoadSeq)return;
+      // The primary picker also reopens portable project ZIPs.
+      if(archive.file('project.json')){
+        await openSavedProject(selected[0]);
+        return;
+      }
       const entries=Object.values(archive.files).filter(x=>!x.dir&&!x.name.startsWith('__MACOSX/')&&!/(^|\/)\./.test(x.name));
       if(entries.length>1000)throw Error('ZIP contains too many files (maximum 1000).');
       const imageEntries=entries.filter(x=>/\.(png|jpe?g|bmp|webp|tiff?|heic|heif)$/i.test(x.name));
@@ -1091,9 +1097,7 @@ $('saveNative').onclick=async()=>{
     updateQuantityPreview();
   }
 };
-$('projectOpen').addEventListener('change',async event=>{
-  const file=event.target.files[0];
-  event.target.value='';
+async function openSavedProject(file){
   if(!file||openingProject||busy)return;
   openingProject=true;
   $('saveProject').disabled=true;
@@ -1157,8 +1161,12 @@ $('projectOpen').addEventListener('change',async event=>{
     renderDeckEditor();
     updateQuantityPreview();
   }
+}
+$('projectOpen').addEventListener('change',event=>{
+  const file=event.target.files[0];
+  event.target.value='';
+  if(file)openSavedProject(file);
 });
-
 
 function legacyFiles(){
   return [...Array.from($('legacyArtwork').files||[]),
@@ -1481,6 +1489,14 @@ header p,footer{display:none}
 #output-validation:not(:empty){margin:9px 0 2px;color:#ffc7bd;font-size:.87rem}
 #guided-source #outputKinds{margin-top:12px}
 #guided-source #outputKinds>label{font-weight:650}
+#source-help{margin:6px 0 10px;font-size:.9rem;color:#bac6d7}
+#guided-alternative-source{margin:12px 0;border-top:1px solid #42566b;padding-top:6px}
+#guided-alternative-source>summary{cursor:pointer;font-weight:650;color:#c2eadc;padding:10px 0;min-height:44px}
+#guided-alternative-source .alternate-source-option{margin:10px 0;padding:9px 12px;background:#152334;border-radius:8px}
+#guided-alternative-source input[type=file]{padding:10px 8px;border:1px solid #53647a;background:#10202a}
+#guided-import-tips{margin:10px 0}
+#guided-import-tips summary{cursor:pointer;padding:6px 0}
+#guided-import-tips p{margin:5px 0 10px;font-size:.86rem}
 #separate-backs{margin:12px 0;padding-top:10px;border-top:1px solid #42566b}
 #separate-backs summary{cursor:pointer;font-weight:650;color:#dbe9ff}
 #separate-backs input{margin-top:8px}
@@ -1525,12 +1541,18 @@ header p,footer{display:none}
  }
  const q=$('quantitySummary');if(q)trimPanel.append(q);
  const budget=$('budgetSummary');if(budget)trimPanel.append(budget);
- const intro=sourcePanel.querySelector('p');if(intro)intro.hidden=true;
- const extra=sourcePanel.querySelectorAll('p');extra.forEach(p=>{if(p!==intro)p.hidden=true;});
+ const intro=sourcePanel.querySelector('p');
+ const extra=sourcePanel.querySelectorAll('p');extra.forEach(p=>{p.hidden=true;});
  const exportInfo=exportPanel.querySelectorAll('p');
  exportInfo.forEach(p=>{if(p.id!=='status')p.hidden=true;});
  const previewInfo=preview.querySelector('p');if(previewInfo)previewInfo.hidden=true;
- const help=document.createElement('p');help.textContent='Choose a PDF, ZIP, folder, or card images.';sourcePanel.append(help);
+ // One obvious picker handles PDFs, card archives and saved project ZIPs.
+ const mainFileLabel=sourcePanel.querySelector('label[for="art"]');
+ mainFileLabel.textContent='Choose card files';
+ const help=document.createElement('p');help.id='source-help';
+ help.textContent='One PDF, a ZIP of card images or a saved project, or several card images.';
+ art.after(help);
+ const projectName=$('project-name');help.after(projectName);
  // Source files belong in the first step, not buried among trim measurements.
  // Keep the second picker optional so a common-back deck stays one-step simple.
  const separate=document.createElement('details');separate.id='separate-backs';
@@ -1540,8 +1562,25 @@ header p,footer{display:none}
  separate.append(separateTitle,backLabel,backInput,backHelp,$('repeatBackSequence'));
  sourcePanel.append(separate);
  const outputs=$('outputKinds');
+ const alternatives=document.createElement('details');alternatives.id='guided-alternative-source';
+ const altTitle=document.createElement('summary');altTitle.textContent='Use a folder or reopen a project';
+ alternatives.append(altTitle);
  const folderLabel=sourcePanel.querySelector('label[for="folder"]');
- if(outputs)sourcePanel.insertBefore(outputs,folderLabel||null);
+ const projectLabel=sourcePanel.querySelector('label[for="projectOpen"]');
+ folderLabel.textContent='Choose a folder of card images';
+ projectLabel.textContent='Open a saved project ZIP';
+ const folderGroup=document.createElement('div');folderGroup.className='alternate-source-option';
+ folderGroup.append(folderLabel,folder);
+ const projectGroup=document.createElement('div');projectGroup.className='alternate-source-option';
+ projectGroup.append(projectLabel,$('projectOpen'));
+ alternatives.append(folderGroup,projectGroup,$('legacy-import'));
+ if(intro){
+   const tips=document.createElement('details');tips.id='guided-import-tips';
+   const tipsTitle=document.createElement('summary');tipsTitle.textContent='Formats and card order';
+   intro.hidden=false;tips.append(tipsTitle,intro);alternatives.append(tips);
+ }
+ if(outputs)projectName.after(alternatives,outputs);
+ else projectName.after(alternatives);
  const digitalModeLabel=$('make_digital').closest('label');
  if(digitalModeLabel.lastChild.nodeType===Node.TEXT_NODE)
    digitalModeLabel.lastChild.textContent=' Digital files (ZIP)';

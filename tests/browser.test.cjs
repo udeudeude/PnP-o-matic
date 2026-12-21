@@ -2575,6 +2575,7 @@ test('original Mac project opens with selected artwork, retains pairs and saves 
     for(const [url,file] of Object.entries(libs))
       await page.route(url,route=>route.fulfill({path:path.join(root,file)}));
     await page.goto('http://127.0.0.1:'+server.address().port+'/',{waitUntil:'load'});
+    await page.locator('#guided-alternative-source').evaluate(el=>{el.open=true;});
     await page.locator('#legacy-import').evaluate(el=>{el.open=true;});
     const fronts=await PDFLib.PDFDocument.create();
     for(const color of [PDFLib.rgb(.9,.15,.15),PDFLib.rgb(.15,.25,.9)]){
@@ -3012,6 +3013,7 @@ test('original Mac project ZIP round-trips through native importer with independ
     const art=Buffer.from(await zip.file('artwork.pdf').async('uint8array'));
     assert.equal((await PDFLib.PDFDocument.load(art)).getPageCount(),3);
     // Unzip is all that is required: both original Mac files are relative.
+    await page.locator('#guided-alternative-source').evaluate(el=>{el.open=true;});
     await page.locator('#legacy-import').evaluate(el=>{el.open=true;});
     await page.locator('#legacyFile').setInputFiles({name:'cards.pnpomatic',
       mimeType:'application/json',buffer:Buffer.from(nativeRaw)});
@@ -3217,6 +3219,55 @@ test('back registration changes rendered back ink only and survives portable pro
       null,{timeout:30000});
     assert.equal(await page.locator('#print_back_x').inputValue(),'2');
     assert.equal(await page.locator('#print_back_y').inputValue(),'0');
+    assert.deepEqual(errors,[]);
+  }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
+});
+
+
+test('primary source picker reopens a saved project; alternative source methods stay discoverable',
+  {timeout:90000},async()=>{
+  const server=await serve(),browser=await browserType.launch({
+    headless:true,...(browserType===chromium?{args:['--no-sandbox']}:{})
+  });
+  try{
+    const page=await browser.newPage({acceptDownloads:true}),errors=[];
+    page.on('pageerror',error=>errors.push(String(error)));
+    await openImportPage(page,server);
+    assert.equal(await page.locator('#guided-alternative-source').evaluate(el=>el.open),false);
+    assert.equal(await page.locator('#art').isVisible(),true);
+    assert.equal(await page.locator('#folder').isVisible(),false);
+    assert.equal(await page.locator('#projectOpen').isVisible(),false);
+    assert.equal(await page.locator('#legacyFile').isVisible(),false);
+    assert.match(await page.locator('#source-help').textContent(),/saved project/);
+    assert.equal(await page.locator('#make_print').isVisible(),true);
+    assert.equal(await page.locator('#target_core').isVisible(),true);
+    await page.locator('#guided-alternative-source summary').first().click();
+    assert.equal(await page.locator('#folder').isVisible(),true);
+    assert.equal(await page.locator('#projectOpen').isVisible(),true);
+    assert.equal(await page.locator('#legacy-import').isVisible(),true);
+    await page.locator('#guided-alternative-source summary').first().click();
+    await page.locator('#art').setInputFiles({
+      name:'card.png',mimeType:'image/png',buffer:generatedCard([80,120,160])
+    });
+    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('image cards loaded'),
+      null,{timeout:30000});
+    await page.locator('#make_print').check();
+    await page.locator('#make_digital').uncheck();
+    const downloading=page.waitForEvent('download',{timeout:30000});
+    await page.locator('#saveProject').click();
+    const saved=fs.readFileSync(await (await downloading).path());
+    const entries=await JSZip.loadAsync(saved);
+    assert.ok(entries.file('project.json'));
+    await page.locator('#art').setInputFiles({
+      name:'reopen-through-primary.zip',mimeType:'application/zip',buffer:saved
+    });
+    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Project reopened'),
+      null,{timeout:30000});
+    assert.equal(await page.locator('#make_print').isChecked(),true);
+    assert.equal(await page.locator('#make_digital').isChecked(),false);
+    assert.match(await page.locator('#project-name').textContent(),/reopen-through-primary.zip/);
+    assert.equal(await page.locator('#export').isDisabled(),false);
+    assert.equal(await page.locator('#guided-alternative-source').evaluate(el=>el.open),false);
     assert.deepEqual(errors,[]);
   }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
 });
