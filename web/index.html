@@ -1489,6 +1489,18 @@ header p,footer{display:none}
 #output-validation:not(:empty){margin:9px 0 2px;color:#ffc7bd;font-size:.87rem}
 #guided-source #outputKinds{margin-top:12px}
 #guided-source #outputKinds>label{font-weight:650}
+#guided-task-picker{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0}
+#guided-task-picker button{margin:0;min-width:0;min-height:78px;padding:10px 5px;background:#293d50;color:#e7f2fc;border:2px solid #53647a;font-size:.92rem;line-height:1.25}
+#guided-task-picker button[aria-pressed="true"]{background:#205044;color:#f5fffa;border-color:#81d4b0;box-shadow:inset 0 0 0 1px #81d4b0}
+#guided-task-picker button:focus-visible{outline:3px solid #d6e4ff;outline-offset:2px}
+#guided-task-picker small{display:block;margin-top:5px;color:inherit;font-weight:450;font-size:.74rem}
+#guided-combine{border-top:1px solid #476076;margin-top:10px;padding:8px 0 0}
+#guided-combine summary{min-height:44px;padding:10px 2px;cursor:pointer;color:#c2eadc;font-weight:650}
+#guided-combine label{display:flex;align-items:center;gap:10px;min-height:42px;margin:2px 0;cursor:pointer}
+#guided-combine label[hidden]{display:none!important}
+#guided-combine input{width:20px;height:20px;flex-shrink:0;accent-color:#81d4b0}
+#guided-choice{margin:8px 0;color:#d0e7f3;font-size:.87rem}
+@media(max-width:420px){#guided-task-picker{gap:5px}#guided-task-picker button{padding:10px 3px;font-size:.82rem}#guided-task-picker small{font-size:.68rem}}
 #source-help{margin:6px 0 10px;font-size:.9rem;color:#bac6d7}
 #guided-alternative-source{margin:12px 0;border-top:1px solid #42566b;padding-top:6px}
 #guided-alternative-source>summary{cursor:pointer;font-weight:650;color:#c2eadc;padding:10px 0;min-height:44px}
@@ -1640,7 +1652,58 @@ header p,footer{display:none}
    $('make_digital').addEventListener('change',updateOnline);
    updateOnline();
  }
- const issue=document.createElement('p');issue.id='output-validation';
+ // Primary tasks are exclusive; combining retains the original controls and engine.
+const printLabel=$('make_print').closest('label');
+const coreLabel=$('target_core').closest('label');
+const combine=document.createElement('details');combine.id='guided-combine';
+const combineTitle=document.createElement('summary');combineTitle.textContent='Combine outputs';
+digitalModeLabel.hidden=true;
+combine.append(combineTitle,printLabel,coreLabel,digitalModeLabel);
+const choices=document.createElement('div');choices.id='guided-task-picker';
+choices.setAttribute('role','group');choices.setAttribute('aria-label','Choose what to make');
+const taskButtons={};
+for(const [mode,title,hint] of [['print','Print sheets','9-up PDF'],['cards','Finished cards','Trimmed files'],['online','Online play','Choose platform']]){
+  const b=document.createElement('button');b.type='button';b.dataset.task=mode;b.setAttribute('aria-pressed','false');
+  b.append(document.createTextNode(title));
+  const sm=document.createElement('small');sm.textContent=hint;b.append(sm);
+  choices.append(b);taskButtons[mode]=b;
+}
+const choiceMessage=document.createElement('p');choiceMessage.id='guided-choice';
+choiceMessage.setAttribute('role','status');choiceMessage.setAttribute('aria-live','polite');
+digitalSubsets.remove();outputs.append(choices,online,combine,choiceMessage);
+function updateChoices(){
+  const print=$('make_print').checked,digital=$('make_digital').checked;
+  const core=digital&&$('target_core').checked,platforms=digital?onlineTargets.filter(x=>x.checked).length:0;
+  const count=Number(print)+Number(core)+Number(platforms>0);
+  taskButtons.print.setAttribute('aria-pressed',String(print&&!digital));
+  taskButtons.cards.setAttribute('aria-pressed',String(!print&&core&&!platforms));
+  taskButtons.online.setAttribute('aria-pressed',String(!print&&!core&&digital));
+  combineTitle.textContent=count>1?'Combined outputs ('+count+' selected)':'Combine outputs';
+  choiceMessage.textContent=count>1?'Combined download: '+[print?'print sheets':null,core?'finished cards':null,platforms?platforms+' online platform'+(platforms===1?'':'s'):null].filter(Boolean).join(' + ')+'.':
+    digital&&!core&&!platforms?'Choose an online platform to continue.':
+    count===0?'Choose one of the three outputs above.':'';
+  choiceMessage.hidden=!choiceMessage.textContent;
+}
+function setTask(mode){
+  if(!$('cancel').hidden)return;
+  $('make_print').checked=mode==='print';$('make_digital').checked=mode!=='print';
+  $('target_core').checked=mode==='cards';
+  for(const x of onlineTargets)x.checked=false;
+  for(const x of [$('make_print'),$('make_digital'),$('target_core'),...onlineTargets])
+    x.dispatchEvent(new Event('change',{bubbles:true}));
+  combine.open=false;online.open=mode==='online';updateChoices();
+  if(mode==='online')onlineTitle.focus();
+}
+for(const [mode,b] of Object.entries(taskButtons))b.addEventListener('click',()=>setTask(mode));
+for(const x of [$('make_print'),$('make_digital'),$('target_core'),...onlineTargets])
+  x.addEventListener('change',updateChoices);
+new MutationObserver(()=>{
+  const locked=!$('cancel').hidden;
+  for(const b of Object.values(taskButtons))b.disabled=locked;
+  for(const b of onlineActions.querySelectorAll('button'))b.disabled=locked;
+}).observe($('cancel'),{attributes:true,attributeFilter:['hidden']});
+updateChoices();
+const issue=document.createElement('p');issue.id='output-validation';
  issue.setAttribute('role','status');issue.setAttribute('aria-live','polite');
  outputs.append(issue);
  const updateActionLabel=()=>{
