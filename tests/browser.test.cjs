@@ -3371,6 +3371,11 @@ test('purpose-first tasks switch exclusively, platforms require a choice, and co
     await page.locator('#target_tabletop_simulator').check();
     assert.equal(await page.locator('#export').isDisabled(),false);
     assert.equal(await page.locator('#export').textContent(),'Make online tabletop files');
+    await page.locator('#guided-online').evaluate(el=>{el.open=false;});
+    await task('online').click();
+    assert.equal(await page.locator('#guided-online').evaluate(el=>el.open),true);
+    assert.equal(await page.locator('#target_tabletop_simulator').isChecked(),true,
+      'Reselecting Online play must retain the chosen platform');
     // Adding print requires opening the explicit Combine disclosure.
     assert.equal(await page.locator('#guided-combine').evaluate(el=>el.open),false);
     await setOutput(page,'make_print',true);
@@ -3388,6 +3393,10 @@ test('purpose-first tasks switch exclusively, platforms require a choice, and co
     const file=await waiting;
     assert.match(file.suggestedFilename(),/\.pdf$/);
     assert.ok((fs.readFileSync(await file.path())).subarray(0,5).toString().startsWith('%PDF-'));
+    const previousLink=await page.locator('#download').getAttribute('href');
+    await task('print').click();
+    assert.equal(await page.locator('#download').getAttribute('href'),previousLink,
+      'Reselecting the current output must not invalidate a completed download');
     assert.deepEqual(errors,[]);
   }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
 });
