@@ -66,6 +66,9 @@ function zipCompressionMethods(bytes) {
 async function openAdvancedSettings(page){
   await page.locator('#guided-advanced').evaluate(el=>{el.open=true;});
   await page.locator('#guided-online').evaluate(el=>{el.open=true;});
+  // Older export-focused acceptance tests deliberately exercise all platforms.
+  // The actual first-run product default is now core-only, verified separately.
+  await page.getByRole('button',{name:'Select all'}).click();
 }
 test('full PDF-to-ZIP workflow with true-alpha corners and TTS-friendly texture', {timeout:180000}, async()=>{
   const server=await serve(),browser=await browserType.launch({headless:true,...(browserType===chromium?{args:['--no-sandbox']}:{})});
@@ -80,7 +83,7 @@ test('full PDF-to-ZIP workflow with true-alpha corners and TTS-friendly texture'
     };
     for(const [url,file] of Object.entries(libs))await page.route(url,route=>route.fulfill({path:path.join(root,file)}));
     await page.goto('http://127.0.0.1:'+server.address().port+'/',{waitUntil:'load'});
-    assert.equal(await page.locator('#export').textContent(),'Make cards + online files');
+    assert.equal(await page.locator('#export').textContent(),'Make finished cards');
     await page.locator('#make_print').check();
     assert.equal(await page.locator('#export').textContent(),'Make printable and digital files');
     await page.locator('#make_print').uncheck();
@@ -1721,25 +1724,42 @@ test('online tabletop export is discoverable, independently selectable and recov
     const errors=[];page.on('pageerror',error=>errors.push(String(error)));
     await openImportPage(page,server);
     assert.equal(await page.locator('#guided-advanced').evaluate(el=>el.open),false);
-    assert.equal(await page.locator('#guided-online summary').textContent(),'Online tabletops (7 of 7 selected)');
+    assert.equal(await page.locator('#guided-online summary').textContent(),'Online tabletops (choose a platform)');
     assert.equal(await page.locator('#target_core').isVisible(),true);
+    assert.equal(await page.locator('#export').textContent(),'Make finished cards');
+    assert.deepEqual(await page.locator('#guided-online input[type=checkbox]').evaluateAll(
+      els=>els.filter(el=>el.checked).map(el=>el.id)),[]);
     assert.equal(await page.locator('#guided-online').evaluate(el=>el.open),false);
     const advanced=await page.locator('#guided-advanced').boundingBox();
     const exportPanel=await page.locator('#guided-export').boundingBox();
     assert.ok(advanced.y<exportPanel.y,'Settings should come before export in visual order');
     await page.locator('#guided-online summary').click();
+    await page.getByRole('button',{name:'Select all'}).click();
+    assert.equal(await page.locator('#guided-online summary').textContent(),'Online tabletops (7 of 7 selected)');
     await page.getByRole('button',{name:'Clear all'}).click();
-    assert.equal(await page.locator('#guided-online summary').textContent(),'Online tabletops (0 of 7 selected)');
+    assert.equal(await page.locator('#guided-online summary').textContent(),'Online tabletops (choose a platform)');
     assert.equal(await page.locator('#export').textContent(),'Make finished cards');
-    await page.locator('#target_core').uncheck();
     await page.locator('#art').setInputFiles({
       name:'front.png',mimeType:'image/png',buffer:generatedCard([80,140,200])
     });
     await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('image cards loaded'),null,{timeout:30000});
+    // The first-run ZIP should contain finished cards, not seven unrelated services.
+    let firstDownload=page.waitForEvent('download',{timeout:50000});
+    await page.locator('#export').click();
+    const coreZip=await JSZip.loadAsync(fs.readFileSync(await (await firstDownload).path()));
+    assert.deepEqual(JSON.parse(await coreZip.file('manifest.json').async('string')).selected_targets,['core']);
+    assert.ok(coreZip.file('individual-cards/card-001.png'));
+    assert.equal(coreZip.file('tabletop-simulator/deck-01.png'),null);
+    assert.equal(coreZip.file('tabletopia/back.png'),null);
+    await page.locator('#target_core').uncheck();
+    assert.equal(await page.locator('#guided-online').evaluate(el=>el.open),true);
     assert.equal(await page.locator('#export').isDisabled(),true);
     assert.ok((await page.locator('#output-validation').textContent()).length>10,
       'A blocked output must explain the problem outside advanced settings');
+    await page.locator('#make_digital').uncheck();
     await page.locator('#target_tabletop_simulator').check();
+    assert.equal(await page.locator('#make_digital').isChecked(),true,
+      'Choosing an online destination should also enable digital export.');
     assert.equal(await page.locator('#export').textContent(),'Make online tabletop files');
     assert.equal(await page.locator('#guided-online summary').textContent(),'Online tabletops (1 of 7 selected)');
     assert.equal(await page.locator('#output-validation').textContent(),'');
@@ -1749,6 +1769,14 @@ test('online tabletop export is discoverable, independently selectable and recov
     const zip=await JSZip.loadAsync(fs.readFileSync(await (await waiting).path()));
     assert.ok(zip.file('tabletop-simulator/deck-01.png'));
     assert.equal(zip.file('individual-cards/card-001.png'),null);
+    // Choosing individual cards from print-only mode should likewise turn on
+    // digital output, without quietly selecting online services.
+    await page.locator('#make_digital').uncheck();
+    await page.locator('#target_tabletop_simulator').uncheck();
+    await page.locator('#target_core').check();
+    assert.equal(await page.locator('#make_digital').isChecked(),true);
+    assert.equal(await page.locator('#export').textContent(),'Make finished cards');
+    assert.equal(await page.locator('#guided-online summary').textContent(),'Online tabletops (choose a platform)');
     assert.deepEqual(errors,[]);
   }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
 });
